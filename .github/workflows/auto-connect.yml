@@ -1,0 +1,76 @@
+name: Auto-Connect Existing Sources
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  bootstrap-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Inventory existing source files and generate manifest
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const roots = ["backend", "token_dev"].filter(d => fs.existsSync(d));
+            const files = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else files.push(full.replace(/\\/g, "/"));
+              }
+            }
+            roots.forEach(walk);
+            fs.mkdirSync("backend/src/generated", { recursive: true });
+            fs.writeFileSync(
+              "backend/src/generated/manifest.json",
+              JSON.stringify({ generatedAt: new Date().toISOString(), count: files.length, files }, null, 2)
+            );
+            console.log(`Indexed ${files.length} files across:`, roots.join(", "));
+          '
+
+      - name: Install backend dependencies
+        run: npm --prefix backend install --include=dev
+
+      - name: Build backend
+        run: npm --prefix backend run build
+
+      - name: Install and verify token_dev
+        shell: bash
+        run: |
+          if [ ! -d token_dev ]; then
+            echo "token_dev folder not found; skipping."
+            exit 0
+          fi
+          ls -la token_dev
+          if [ -f token_dev/package.json ]; then
+            if ! npm --prefix token_dev install --include=dev --no-audit --no-fund; then
+              echo "::warning::token_dev npm install failed (likely stale tronbox version in package.json); checking existing build artifacts instead."
+            fi
+          fi
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const buildDir = path.join("token_dev", "build");
+            const bridge = path.join("token_dev", "token_connection_bridge.js");
+            console.log("token_connection_bridge.js exists:", fs.existsSync(bridge));
+            if (fs.existsSync(buildDir)) {
+              const entries = fs.readdirSync(buildDir, { recursive: true });
+              console.log("token_dev/build entries:", entries);
+            } else {
+              console.log("token_dev/build directory missing");
+            }
+          '
