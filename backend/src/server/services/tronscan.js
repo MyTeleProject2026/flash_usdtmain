@@ -1,15 +1,13 @@
-import TronWeb from 'tronweb';
-import dotenv from 'dotenv'
+import { getTronWeb } from "./tronService.js";
 
-dotenv.config();
-
-const tronWeb = new TronWeb({
-  fullHost: 'https://api.trongrid.io',
-  privateKey: process.env.TRON_PRIVATE_KEY
-});
-
-
-export const createAccount = async () => {
-  const account = await tronWeb.createAccount();
-  return { address: account.address, privateKey: account.privateKey };
-};
+// Read-only TRON client. Account creation and private-key custody stay in the
+// user's wallet; this server must never generate, store, or return wallet keys.
+export async function getAccount(address) {
+  const tronWeb = getTronWeb();
+  if (!tronWeb.isAddress(address)) throw new Error("Invalid TRON address");
+  const [account, resources] = await Promise.all([
+    tronWeb.trx.getAccount(address),
+    tronWeb.trx.getAccountResources(address)
+  ]);
+  return { address, account, resources };
+}
