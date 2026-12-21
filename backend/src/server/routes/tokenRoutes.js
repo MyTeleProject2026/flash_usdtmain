@@ -1,15 +1,6 @@
-import express from 'express';
-const router = express.Router();
-import * as tokenController from '../controllers/tokenController.js';
-import auth from '../middleware/auth.js';
-
-router.get('/balance', auth, tokenController.getBalance);
-router.get('/allowance', auth, tokenController.getAllowance);
-
-router.post('/transfer', auth, tokenController.transfer);
-router.post('/mint', auth, tokenController.mint);
-router.post('/burn', auth, tokenController.burn);
-router.post('/approve', auth, tokenController.approve);
-router.post('/tranferFrom', auth, tokenController.transferFrom);
-
+import express from "express";
+import auth from "../middleware/auth.js";
+import {getNetwork,getBalance,getAllowance,verifyTransaction,unsupportedWrite} from "../controllers/tokenController.js";
+const router=express.Router();router.get("/network",auth,getNetwork);router.get("/balance",auth,getBalance);router.get("/allowance",auth,getAllowance);router.get("/transactions/:txID",auth,verifyTransaction);
+for(const action of ["transfer","mint","burn","approve","transferFrom"])router.post(`/${action}`,auth,unsupportedWrite);
 export default router;
