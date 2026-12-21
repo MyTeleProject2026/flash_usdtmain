@@ -1,114 +1,56 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-
 class authprovider with ChangeNotifier {
-    String? _token;
-  String? _userId;
-  String? _address;
-  String? _privatekey;
- bool _isLoading = false;
+  static const String _baseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://flash-usdt-2.onrender.com');
+  String? _token, _userId, _name, _email, _error;
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+  bool get isAuthenticated => _token != null;
+  String? get token => _token;
+  String? get userId => _userId;
+  String? get name => _name;
+  String? get email => _email;
+  String? get error => _error;
 
-  bool  get isLoading => _isLoading;
-
-
-  Future<void> register(String _name,String _email,String _password) async {
-    // Replace with your backend URL
-    final url = Uri.parse('https://flash-usdt-2.onrender.com/api/auth/register');
-    _isLoading=true;
+  Future<void> _saveSession(Map<String,dynamic> data) async {
+    final user = Map<String,dynamic>.from(data['user'] as Map);
+    final token = data['token'] as String?;
+    if (token == null || token.isEmpty) throw Exception('API did not return a session token');
+    _token=token; _userId=user['userId']?.toString(); _name=user['name']?.toString(); _email=user['email']?.toString();
+    final prefs=await SharedPreferences.getInstance();
+    await prefs.setString('token',token);
+    if(_userId!=null) await prefs.setString('userId',_userId!);
+    if(_name!=null) await prefs.setString('name',_name!);
+    if(_email!=null) await prefs.setString('email',_email!);
     notifyListeners();
-    
+  }
+
+  Future<void> restoreSession() async {
+    final prefs=await SharedPreferences.getInstance();
+    _token=prefs.getString('token'); _userId=prefs.getString('userId'); _name=prefs.getString('name'); _email=prefs.getString('email');
+    notifyListeners();
+  }
+
+  Future<void> register(String name,String email,String password) => _requestSession('/api/auth/register', {'name':name.trim(),'email':email.trim(),'password':password}, {200,201});
+  Future<void> login({required String email,required String password}) => _requestSession('/api/auth/login', {'email':email.trim(),'password':password}, {200});
+
+  Future<void> _requestSession(String path,Map<String,dynamic> body,Set<int> successCodes) async {
+    _isLoading=true; _error=null; notifyListeners();
     try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'name': _name,
-          'email': _email,
-          'password': _password,
-        }),
-      );
- _isLoading=true;
-    notifyListeners();
-      if (response.statusCode == 200) {
-        // Handle success
- final data = json.decode(response.body);
-        _token = data['token'];
-        final payload = decodeJWT(_token!);
-        _userId = data['user']['userId'];
-        _address = data['user']['address'];
-         _privatekey = data['user']['privateKey'];
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('token', _token!);
-        await prefs.setString('userId', _userId!);
-        await prefs.setString('userType', _address!);
-        await prefs.setString('userType', _privatekey!);
-
-
-        print('Registration successful.........................');
-        // Optionally, navigate to another screen or show a success message
-      } else {
-        // Handle failure
-        print('Registration failed: ${response.reasonPhrase}...............................');
-        // Optionally, show an error message to the user
-      throw Exception('Failed to register');
-      }
-    } catch (e) {
-      print('An error occurred: $e.......................................');
-      throw Exception('Failed to register');
-      // Optionally, show an error message to the user
-    }
-  }
-  
-  decodeJWT(String s) {}
-
- String _email = '';
-  String _password = '';
-
-  void updateEmail(String email) {
-    _email = email;
-    notifyListeners();
+      final response=await http.post(Uri.parse('$_baseUrl$path'),headers: const {'Content-Type':'application/json'},body:jsonEncode(body)).timeout(const Duration(seconds:25));
+      final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
+      if(!successCodes.contains(response.statusCode)) throw Exception(decoded['message']?.toString() ?? 'Request failed (${response.statusCode})');
+      await _saveSession(decoded);
+    } catch(e) { _error=e.toString().replaceFirst('Exception: ',''); rethrow; }
+    finally { _isLoading=false; notifyListeners(); }
   }
 
-  void updatePassword(String password) {
-    _password = password;
-    notifyListeners();
+  Future<void> logout() async {
+    final prefs=await SharedPreferences.getInstance();
+    for(final key in ['token','userId','name','email']) { await prefs.remove(key); }
+    _token=null; _userId=null; _name=null; _email=null; notifyListeners();
   }
-
-  Future<void> login() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      final response = await http.post(
-        Uri.parse('https://your-backend-api.com/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': _email,
-          'password': _password,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        // Handle successful login
-        print('Login successful');
-      } else {
-        // Handle error response
-        print('Login failed');
-      }
-    } catch (e) {
-      print('Error occurred: $e');
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-
-
-
-
-  
 }
