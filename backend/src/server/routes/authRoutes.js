@@ -1,8 +1,4 @@
-import express from 'express';
-const router = express.Router();
-import * as authController from '../controllers/authController.js';
-
-router.post('/register', authController.register);
-router.post('/login', authController.login);
-
-export default router;
+import express from "express";
+import {register,login,me} from "../controllers/authController.js";
+import auth from "../middleware/auth.js";
+const router=express.Router();router.post("/register",register);router.post("/login",login);router.get("/me",auth,me);export default router;
