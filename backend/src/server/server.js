@@ -1,41 +1,36 @@
-// Import necessary modules
-import express, { json } from "express";
-import connectDb from "./config/dbconnection.js";
+import "dotenv/config";
+import express from "express";
 import cors from "cors";
-import authRoutes from "./routes/authRoutes.js"
-import tokenRoutes from "./routes/authRoutes.js"
-import {FRONTEND_URL} from "./constants.js"
+import connectDb from "./config/dbconnection.js";
+import authRoutes from "./routes/authRoutes.js";
+import tokenRoutes from "./routes/tokenRoutes.js";
+import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import { getNetworkConfig } from "./services/tronService.js";
 
-// Connect to MongoDB
-connectDb();
-
-// Initialize Express app
 const app = express();
-const port = process.env.PORT || 3002;
-
-// Set up JSON middleware
-app.use(json());
-app.use(express.urlencoded({ extended: true }));
-
-
-// Enable CORS
-app.use(
-  cors({
-    origin: `${FRONTEND_URL}`,
-    methods: ["GET", "POST", "PUT", "DELETE"],
-    credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
-
-// Use routes
-app.use('/api/auth', authRoutes);
-app.use('/api/token', tokenRoutes);
-app.get("/",(req,res)=>{
-  res.send("server is working");
-})
-
-// Start the server
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
+const port = Number(process.env.PORT || 3002);
+const origins = (process.env.FRONTEND_URL || "http://localhost:3000").split(",").map(x => x.trim()).filter(Boolean);
+app.disable("x-powered-by");
+app.use(cors({ origin(origin, cb) {
+  if (!origin || origins.includes("*") || origins.includes(origin)) return cb(null, true);
+  return cb(new Error("Origin is not allowed by CORS"));
+}, credentials: true }));
+app.use(express.json({ limit: "32kb" }));
+app.get("/health", (_req, res) => {
+  let network = "misconfigured";
+  try { network = getNetworkConfig().network; } catch {}
+  res.json({ status: "ok", service: "mtp-tron-api", network, timestamp: new Date().toISOString() });
 });
+app.use("/api/auth", authRoutes);
+app.use("/api/token", tokenRoutes);
+app.use(notFound);
+app.use(errorHandler);
+
+async function start() {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
+  await connectDb();
+  getNetworkConfig();
+  app.listen(port, () => console.log(`API listening on ${port}`));
+}
+start().catch(error => { console.error("Startup failed:", error.message); process.exit(1); });
+export default app;
