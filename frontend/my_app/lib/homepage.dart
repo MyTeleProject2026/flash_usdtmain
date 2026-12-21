@@ -1,210 +1,58 @@
-import 'dart:io';
-import 'package:flutter/cupertino.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
+import 'package:http/http.dart' as http;
+import 'package:my_app/provider/authprovider.dart';
+import 'package:provider/provider.dart';
 
-class HomeScreen extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Platform.isIOS ? _buildCupertinoHomePage() : _buildMaterialHomePage();
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override State<HomeScreen> createState()=>_HomeScreenState();
+}
+class _HomeScreenState extends State<HomeScreen> {
+  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
+  final _address=TextEditingController();
+  Map<String,dynamic>? _result;
+  bool _loading=false;
+  String? _error;
+  @override void dispose(){_address.dispose();super.dispose();}
+  Future<void> _loadBalance() async {
+    final token=context.read<authprovider>().token;
+    if(token==null){setState(()=>_error='Please sign in again.');return;}
+    if(_address.text.trim().isEmpty){setState(()=>_error='Enter a public TRON address.');return;}
+    setState((){_loading=true;_error=null;});
+    try {
+      final uri=Uri.parse('$_baseUrl/api/token/balance').replace(queryParameters:{'address':_address.text.trim()});
+      final response=await http.get(uri,headers:{'Authorization':'Bearer $token'}).timeout(const Duration(seconds:25));
+      final data=jsonDecode(response.body) as Map<String,dynamic>;
+      if(response.statusCode!=200)throw Exception(data['message']?.toString()??'Balance lookup failed');
+      if(!mounted)return;setState(()=>_result=data);
+    } catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
+    finally{if(mounted)setState(()=>_loading=false);}
   }
-
-  Widget _buildCupertinoHomePage() {
-    return CupertinoPageScaffold(
-      backgroundColor: const Color.fromARGB(255, 17, 3, 54),
-      child: _buildCommonContent(isIOS: true),
-    );
-  }
-
-  Widget _buildMaterialHomePage() {
-    return Scaffold(
-      body: _buildCommonContent(isIOS: false),
-      backgroundColor: const Color.fromARGB(255, 17, 3, 54),
-    );
-  }
-
-  Widget _buildCommonContent({required bool isIOS}) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildMainCard(),
-            SizedBox(height: 20),
-            _buildTokensTabs(),
-            Expanded(child: _buildTokensList()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMainCard() {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Colors.blue.shade400, const Color.fromARGB(255, 18, 104, 190)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(),
-            SizedBox(height: 20),
-            _buildMainBalance(),
-            SizedBox(height: 20),
-            _buildActionButtons(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          'Hello, Jade',
-          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-        CircleAvatar(
-          radius: 20,
-          backgroundImage: AssetImage('assets/images/profile_image.jpg'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMainBalance() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Main Balance • in USD',
-          style: TextStyle(color: Colors.white70, fontSize: 16),
-        ),
-        SizedBox(height: 8),
-        Row(
-          children: [
-            Text(
-              '\$789,67,00',
-              style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(width: 8),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActionButtons() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _buildActionButton('Send', Iconsax.send_1),
-        _buildActionButton('Receive', Iconsax.receive_square),
-      ],
-    );
-  }
-
-  Widget _buildActionButton(String label, IconData icon) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: Colors.white, size: 20),
-          SizedBox(width: 8),
-          Text(label, style: TextStyle(color: Colors.white)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTokensTabs() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          children: [
-            _buildTab('Tokens', isSelected: true),
-            SizedBox(width: 16),
-            _buildTab('Flash USDT', isSelected: false),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTab(String label, {required bool isSelected}) {
-    return Text(
-      label,
-      style: TextStyle(
-        color: isSelected ? Colors.white : Colors.white60,
-        fontSize: 18,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-      ),
-    );
-  }
-
-  Widget _buildTokensList() {
-    final tokens = [
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('abbdbbdhuwiqwjiq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('uquiqqkkieyuchiq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('isjhcgcbicbnjhcn', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('cjsjnmcxkzkmxngq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('abbdbbdhuwiqwjiq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('uquiqqkkieyuchiq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('isjhcgcbicbnjhcn', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('cjsjnmcxkzkmxngq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('abbdbbdhuwiqwjiq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('uquiqqkkieyuchiq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('isjhcgcbicbnjhcn', '9.80 FUSDT', '\$789,67,00', 24.90),
-      ('cjsjnmcxkzkmxngq', '9.80 FUSDT', '\$789,67,00', -340.90),
-      ('xnbwhbnwuhujqioq', '9.80 FUSDT', '\$789,67,00', 44890.45),
-      ('oqodijdinwnoicja', '9.80 FUSDT', '\$789,67,00', 24.90),
-    ];
-
-    return ListView.separated(
-      itemCount: tokens.length,
-      separatorBuilder: (context, index) => Divider(color: Colors.white24),
-      itemBuilder: (context, index) {
-        final token = tokens[index];
-        return ListTile(
-          leading: CircleAvatar(
-            // backgroundImage: AssetImage(token.$4),
-          ),
-          title: Text(token.$1, style: TextStyle(color: Colors.white)),
-          subtitle: Text(token.$2, style: TextStyle(color: Colors.white70)),
-          trailing: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(token.$3, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ],
-          ),
-        );
-      },
-    );
+  @override Widget build(BuildContext context) {
+    final auth=context.watch<authprovider>();
+    return Scaffold(backgroundColor:const Color(0xFF110336),body:SafeArea(child:ListView(padding:const EdgeInsets.all(20),children:[
+      Text('Hello, ${auth.name??'User'}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),
+      const Text('TRON testnet token balance',style:TextStyle(color:Colors.white70)),
+      const SizedBox(height:24),
+      TextField(controller:_address,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Public TRON address',labelStyle:TextStyle(color:Colors.white70),hintText:'T...',hintStyle:TextStyle(color:Colors.white38),enabledBorder:OutlineInputBorder(borderSide:BorderSide(color:Colors.white38)),focusedBorder:OutlineInputBorder(borderSide:BorderSide(color:Colors.blue)))),
+      const SizedBox(height:12),
+      FilledButton(onPressed:_loading?null:_loadBalance,child:_loading?const CircularProgressIndicator():const Text('Verify on-chain balance')),
+      if(_error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(_error!,style:const TextStyle(color:Colors.redAccent))),
+      if(_result!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('${_result!['name']} (${_result!['symbol']})',style:const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        Text('${_result!['balance']}',style:const TextStyle(color:Colors.white,fontSize:32,fontWeight:FontWeight.bold)),
+        Text('Network: ${_result!['network']}',style:const TextStyle(color:Colors.white70)),
+        Text('Contract: ${_result!['contractAddress']}',style:const TextStyle(color:Colors.white70)),
+        Text('Address: ${_result!['address']}',style:const TextStyle(color:Colors.white70)),
+        Text('Raw units: ${_result!['rawBalance']}',style:const TextStyle(color:Colors.white70)),
+      ]))),
+      const SizedBox(height:18),
+      const Text('Balances are read from the configured on-chain contract. No sample balance is displayed as a real asset.',style:TextStyle(color:Colors.white60)),
+      const SizedBox(height:12),
+      TextButton(onPressed:()=>auth.logout(),child:const Text('Sign out')),
+    ])));
   }
 }
