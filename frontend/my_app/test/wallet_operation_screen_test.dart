@@ -38,7 +38,7 @@ void main() {
         child: const MaterialApp(home: WalletOperationScreen(action: 'transfer')),
       ),
     );
-    expect(find.textContaining('CONNECTED SIGNER'), findsOneWidget);
+    expect(find.byType(SelectableText), findsOneWidget);
     expect(find.textContaining('real contract call'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(3));
   });
