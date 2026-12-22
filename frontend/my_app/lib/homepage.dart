@@ -6,8 +6,9 @@ import 'package:provider/provider.dart';
 import 'package:my_app/vexa_ui.dart';
 
 class HomeScreen extends StatefulWidget {
- const HomeScreen({super.key, this.onNavigate});
+ const HomeScreen({super.key, this.onNavigate, this.onOpenOperation});
  final ValueChanged<int>? onNavigate;
+ final ValueChanged<String>? onOpenOperation;
  @override State<HomeScreen> createState()=>_HomeScreenState();
 }
 class _HomeScreenState extends State<HomeScreen>{
@@ -147,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen>{
           child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
         ),
         const SizedBox(height: 18),
-        const VexaSectionTitle('Quick actions', subtitle: 'Open wallet tools directly'),
+        const VexaSectionTitle('Quick actions', subtitle: 'Open each wallet function directly'),
         Row(children: [
           _actionTile(Icons.arrow_upward_rounded, 'Send', 'Token', () => widget.onOpenOperation?.call('send')),
           const SizedBox(width: 10),
