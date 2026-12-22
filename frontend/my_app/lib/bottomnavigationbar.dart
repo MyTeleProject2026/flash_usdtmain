@@ -4,28 +4,61 @@ import 'package:my_app/AllowencPage.dart';
 import 'package:my_app/homepage.dart';
 import 'package:my_app/mintAndBurn.dart';
 import 'package:my_app/wallet_backup_screen.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
-  @override State<HomePage> createState()=>_HomePageState();
+  @override State<HomePage> createState() => _HomePageState();
 }
 class _HomePageState extends State<HomePage> {
-  int _selectedIndex=0;
-  late final List<Widget> _screens=[const HomeScreen(),const SwapScreen(),const AllowancePage(),const WalletBackupScreen()];
-  @override Widget build(BuildContext context)=>Scaffold(
-    body:_screens[_selectedIndex],
-    bottomNavigationBar:BottomNavigationBar(
-      backgroundColor:const Color(0xFF0A2038),
-      currentIndex:_selectedIndex,
-      unselectedItemColor:Colors.white,
-      selectedItemColor:const Color(0xFF35D7FF),
-      onTap:(index)=>setState(()=>_selectedIndex=index),
-      items:const [
-        BottomNavigationBarItem(icon:Icon(Iconsax.home),label:'Home'),
-        BottomNavigationBarItem(icon:Icon(Iconsax.send_1),label:'Test Token'),
-        BottomNavigationBarItem(icon:Icon(Iconsax.money),label:'Allowance'),
-        BottomNavigationBarItem(icon:Icon(Icons.shield_outlined),label:'Backup'),
-      ],
+  int _selectedIndex = 0;
+  late final List<Widget> _screens = [
+    const HomeScreen(), const SwapScreen(), const AllowancePage(), const WalletBackupScreen()
+  ];
+  static const _items = [
+    (Iconsax.home_2, Iconsax.home_25, 'Home'),
+    (Iconsax.arrow_swap, Iconsax.arrow_swap, 'Transfer'),
+    (Iconsax.shield_tick, Iconsax.shield_tick, 'Allowance'),
+    (Iconsax.wallet_2, Iconsax.wallet_2, 'Backup'),
+  ];
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: VexaColors.navy,
+    extendBody: true,
+    body: IndexedStack(index: _selectedIndex, children: _screens),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xF20A2038),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFF28557D)),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.32), blurRadius: 22, offset: const Offset(0, 8))],
+        ),
+        child: Row(children: List.generate(_items.length, (i) {
+          final active = i == _selectedIndex;
+          final item = _items[i];
+          return Expanded(child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _selectedIndex = i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              decoration: BoxDecoration(
+                color: active ? VexaColors.blue.withOpacity(.22) : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(active ? item.$2 : item.$1, color: active ? VexaColors.cyan : VexaColors.muted, size: 21),
+                const SizedBox(height: 4),
+                Text(item.$3, style: TextStyle(color: active ? Colors.white : VexaColors.muted, fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+              ]),
+            ),
+          ));
+        })),
+      ),
     ),
   );
 }
