@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag } from "../src/server/services/tronService.js";
 
 const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID"];
 
@@ -68,4 +68,14 @@ test("requires a valid operator-provided hexadecimal chain identifier", () => {
     TRON_RPC_URL: "https://testnet.example/rpc",
     TRON_CHAIN_ID: "not-a-chain-id",
   }, () => assert.throws(() => getNetworkConfig(), /hexadecimal chain identifier/));
+});
+
+test("maps each token operation to its Render feature flag", () => {
+  assert.equal(getTokenActionFeatureFlag("transfer"), "TRON_TRANSFER_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("token-withdraw"), "TRON_TOKEN_WITHDRAW_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("mint"), "TRON_MINT_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("burn"), "TRON_BURN_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("approve"), "TRON_APPROVE_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("transferFrom"), "TRON_TRANSFER_FROM_ENABLED");
+  assert.equal(getTokenActionFeatureFlag("unknown"), null);
 });
