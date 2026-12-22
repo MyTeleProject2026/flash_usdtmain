@@ -1,4 +1,4 @@
 import {Schema,model} from "mongoose";
 const transactionSchema=new Schema({txID:{type:String,required:true},network:{type:String,required:true},contractAddress:{type:String,required:true},status:{type:String,enum:["confirmed"],required:true},timestamp:{type:Date,default:Date.now}},{_id:false});
-const userSchema=new Schema({name:{type:String,required:true,trim:true,maxlength:80},email:{type:String,required:true,unique:true,lowercase:true,trim:true},password:{type:String,required:true,select:false},transactions:{type:[transactionSchema],default:[]}},{timestamps:true});
+const userSchema=new Schema({name:{type:String,required:true,trim:true,maxlength:80},email:{type:String,required:true,unique:true,lowercase:true,trim:true},walletAddress:{type:String,required:true,unique:true,uppercase:true,trim:true},password:{type:String,required:true,select:false},transactions:{type:[transactionSchema],default:[]}},{timestamps:true});
 export default model("User",userSchema);
