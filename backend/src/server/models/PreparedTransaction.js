@@ -4,6 +4,7 @@ const preparedTransactionSchema=new Schema({
  action:{type:String,enum:["transfer","mint","burn","approve","transferFrom","trx-transfer"],required:true},
  network:{type:String,required:true},chainId:{type:String,required:true},signerAddress:{type:String,required:true},
  contractAddress:{type:String,default:null},status:{type:String,enum:["prepared","signing","submitted","confirmed","failed","rejected","expired"],default:"prepared"},
+ blockNumber:{type:Number,default:null},blockTimeStamp:{type:Date,default:null},failureReason:{type:String,default:null},
  expiresAt:{type:Date,required:true,index:{expires:0}}
 },{timestamps:true});
 export default model("PreparedTransaction",preparedTransactionSchema);
