@@ -11,7 +11,7 @@ import 'package:my_app/services/wallet_backup_crypto.dart';
 class authprovider with ChangeNotifier {
   static const _secureStorage=FlutterSecureStorage();
   static const _walletKeyStorageKey='vexawallet.tron.private_key';
-  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-i41s.onrender.com');
+  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
   String? _token,_userId,_name,_email,_error,_walletAddress;
   bool _isLoading=false;
   bool get isLoading=>_isLoading;
