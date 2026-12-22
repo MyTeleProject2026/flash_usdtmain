@@ -1,18 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/provider/authprovider.dart';
+import 'package:provider/provider.dart';
 
-class SwapScreen extends StatelessWidget {
-  const SwapScreen({super.key});
-  @override Widget build(BuildContext context)=>Scaffold(
-    backgroundColor:const Color(0xFF110336),
-    appBar:AppBar(title:const Text('Test token operations'),backgroundColor:const Color(0xFF29025A)),
-    body:const Padding(padding:EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('MTP test token',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),
-      SizedBox(height:12),
-      Text('Minting is restricted to the deployed test-token contract owner. Burning is limited to tokens held by the connected wallet.',style:TextStyle(color:Colors.white70)),
-      SizedBox(height:16),
-      Text('Wallet signing is not configured in this app build. No mint, burn, transfer, or approval will be reported as successful until the wallet signs the transaction and the network confirms it.',style:TextStyle(color:Colors.orangeAccent)),
-      SizedBox(height:16),
-      Text('Use a test wallet and a clearly labeled test token only. Never enter a private key or recovery phrase into this application.',style:TextStyle(color:Colors.white70)),
-    ])),
-  );
+class SwapScreen extends StatefulWidget{
+ const SwapScreen({super.key});
+ @override State<SwapScreen> createState()=>_SwapScreenState();
+}
+class _SwapScreenState extends State<SwapScreen>{
+ static const _actions=['transfer','approve','transferFrom','mint','burn'];
+ String _action='transfer';
+ final _contract=TextEditingController(),_recipient=TextEditingController(),_owner=TextEditingController(),_spender=TextEditingController(),_amount=TextEditingController();
+ bool _busy=false;String? _message;bool? _success;
+ @override void dispose(){_contract.dispose();_recipient.dispose();_owner.dispose();_spender.dispose();_amount.dispose();super.dispose();}
+ Future<void> _submit()async{
+  final auth=context.read<authprovider>(),wallet=auth.walletAddress;
+  if(wallet==null){setState(()=>_message='Connect TronLink on the Home tab first.');return;}
+  if(_amount.text.trim().isEmpty||int.tryParse(_amount.text.trim())==null||int.parse(_amount.text.trim())<=0){setState(()=>_message='Enter a positive integer amount in the token smallest units.');return;}
+  final args=<String,dynamic>{'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim(),'amountRaw':_amount.text.trim()};
+  if(_action=='transfer'||_action=='approve'||_action=='burn')args['ownerAddress']=wallet;
+  if(_action=='transfer'||_action=='mint'||_action=='transferFrom')args['recipientAddress']=_recipient.text.trim();
+  if(_action=='approve')args['spenderAddress']=_spender.text.trim();
+  if(_action=='transferFrom'){args['ownerAddress']=_owner.text.trim();args['spenderAddress']=wallet;}
+  setState(()=>_busy=true);_message=null;_success=null;
+  try{
+   final result=await auth.executeTokenAction(_action,args);
+   if(!mounted)return;
+   final confirmed=result['confirmed']==true;
+   setState(()=>{_success=confirmed,_message:confirmed?'Confirmed on-chain. Transaction: ${result['transactionHash']}':'Submitted but not yet confirmed. Transaction: ${result['transactionHash']}. ${result['message']??''}'});
+  }catch(e){if(mounted)setState(()=>{_success=false,_message=e.toString().replaceFirst('Exception: ','')});}
+  finally{if(mounted)setState(()=>_busy=false);}
+ }
+ @override Widget build(BuildContext context){
+  final wallet=context.watch<authprovider>().walletAddress;
+  return Scaffold(backgroundColor:const Color(0xFF110336),appBar:AppBar(title:const Text('TRON token operations'),backgroundColor:const Color(0xFF29025A)),
+   body:ListView(padding:const EdgeInsets.all(18),children:[
+    Text('Connected signer: ${wallet??'Not connected'}',style:const TextStyle(color:Colors.white70)),
+    const SizedBox(height:14),
+    DropdownButtonFormField<String>(value:_action,dropdownColor:const Color(0xFF21124D),decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
+    const SizedBox(height:12),
+    TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract (optional)',labelStyle:TextStyle(color:Colors.white70))),
+    if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
+    if(_action=='transfer'||_action=='transferFrom'||_action=='mint')TextField(controller:_recipient,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Recipient address',labelStyle:TextStyle(color:Colors.white70))),
+    if(_action=='approve')TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
+    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Amount in smallest token units (raw integer)',labelStyle:TextStyle(color:Colors.white70))),
+    const SizedBox(height:10),
+    const Text('The wallet will show the transaction for your approval. Mint requires contract mint permission; burn must be supported by the token; transferFrom requires allowance. Network confirmation is checked separately.',style:TextStyle(color:Colors.white60)),
+    const SizedBox(height:16),
+    FilledButton(onPressed:_busy?null:_submit,child:_busy?const CircularProgressIndicator():const Text('Prepare and sign with TronLink')),
+    if(_message!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(_message!,style:TextStyle(color:_success==true?Colors.greenAccent:Colors.orangeAccent))),
+   ]));
+ }
 }
