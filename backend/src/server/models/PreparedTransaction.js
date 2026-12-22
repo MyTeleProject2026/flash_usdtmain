@@ -1,7 +1,7 @@
 import { Schema, model } from "mongoose";
 const preparedTransactionSchema=new Schema({
  txID:{type:String,required:true,unique:true,index:true},userId:{type:Schema.Types.ObjectId,ref:"User",required:true,index:true},
- action:{type:String,enum:["transfer","mint","burn","approve","transferFrom","trx-transfer"],required:true},
+ action:{type:String,enum:["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"],required:true},
  network:{type:String,required:true},chainId:{type:String,required:true},signerAddress:{type:String,required:true},
  contractAddress:{type:String,default:null},status:{type:String,enum:["prepared","signing","submitted","confirmed","failed","rejected","expired"],default:"prepared"},
  blockNumber:{type:Number,default:null},blockTimeStamp:{type:Date,default:null},failureReason:{type:String,default:null},
