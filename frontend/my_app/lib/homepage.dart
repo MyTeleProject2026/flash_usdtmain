@@ -10,7 +10,7 @@ class HomeScreen extends StatefulWidget {
  @override State<HomeScreen> createState()=>_HomeScreenState();
 }
 class _HomeScreenState extends State<HomeScreen>{
- static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-i41s.onrender.com');
+ static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_simulation;
  bool _loading=false;
