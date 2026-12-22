@@ -47,6 +47,19 @@ export async function getTokenContract(addressOverride) {
   if (allowed.length && !allowed.includes(contractAddress)) throw new Error("Token contract is not in TRON_ALLOWED_CONTRACT_ADDRESSES");
   return { tronWeb, config, contractAddress, contract: await tronWeb.contract().at(contractAddress) };
 }
+
+/**
+ * Classify a solidified TRON transaction receipt conservatively.
+ * Missing/unknown receipt data is not proof of failure; keep it pending until
+ * the node returns an explicit execution result.
+ */
+export function classifyConfirmedReceipt(receiptResult) {
+  const result = String(receiptResult || "").trim().toUpperCase();
+  if (result === "SUCCESS") return "confirmed";
+  if (!result || result === "UNKNOWN" || result === "PENDING") return "pending";
+  return "failed";
+}
+
 async function readHistoryJson(response, source) {
   const contentType = response.headers.get("content-type") || "unknown content-type";
   const body = await response.text();
