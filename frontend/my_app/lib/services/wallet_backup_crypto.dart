@@ -10,7 +10,7 @@ class WalletBackupCrypto {
     return Uint8List.fromList(List<int>.generate(length, (_) => random.nextInt(256)));
   }
   static Uint8List _derive(String password, Uint8List salt) {
-    final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
+    final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 32))
       ..init(Pbkdf2Parameters(salt, iterations, 32));
     return derivator.process(Uint8List.fromList(utf8.encode(password)));
   }
@@ -33,7 +33,7 @@ class WalletBackupCrypto {
     final encrypted = Uint8List.fromList(base64Decode(backup['ciphertext'] as String));
     final rounds = backup['kdfIterations'] as int;
     if (rounds < 100000 || rounds > 2000000) throw const FormatException('Invalid backup parameters.');
-    final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
+    final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 32))
       ..init(Pbkdf2Parameters(salt, rounds, 32));
     final key = derivator.process(Uint8List.fromList(utf8.encode(recoveryPassword)));
     final cipher = GCMBlockCipher(AESEngine())
