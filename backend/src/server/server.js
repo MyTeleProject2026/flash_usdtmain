@@ -16,11 +16,13 @@ app.use(cors({ origin(origin, cb) {
   return cb(new Error("Origin is not allowed by CORS"));
 }, credentials: true }));
 app.use(express.json({ limit: "32kb" }));
-app.get("/health", (_req, res) => {
+const healthHandler = (_req, res) => {
   let network = "misconfigured";
   try { network = getNetworkConfig().network; } catch {}
   res.json({ status: "ok", service: "mtp-tron-api", network, timestamp: new Date().toISOString() });
-});
+};
+app.get("/health", healthHandler);
+app.get("/api/health", healthHandler);
 app.use("/api/auth", authRoutes);
 app.use("/api/token", tokenRoutes);
 app.use(notFound);
