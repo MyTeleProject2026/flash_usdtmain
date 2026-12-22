@@ -19,9 +19,25 @@ class _HomeScreenState extends State<HomeScreen>{
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
-  final r=await http.get(Uri.parse('$_baseUrl$path'),headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
-  final data=jsonDecode(r.body) as Map<String,dynamic>;
-  if(r.statusCode<200||r.statusCode>=300)throw Exception(data['message']?.toString()??'Request failed (${r.statusCode})');
+  final uri=Uri.parse('$_baseUrl$path');
+  final r=await http.get(uri,headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
+  Map<String,dynamic> data={};
+  if(r.body.trim().isNotEmpty){
+   try{
+    final decoded=jsonDecode(r.body);
+    if(decoded is Map<String,dynamic>){data=decoded;}
+    else if(r.statusCode>=200&&r.statusCode<300){throw Exception('The API returned an unexpected response format.');}
+   }on FormatException{
+    final type=r.headers['content-type']??'';
+    final detail=type.contains('text/html')
+      ? 'The API returned an HTML page instead of JSON. Check the Render backend URL and service status.'
+      : 'The API returned an invalid JSON response (HTTP ${r.statusCode}).';
+    throw Exception(detail);
+   }
+  }
+  if(r.statusCode<200||r.statusCode>=300){
+   throw Exception(data['message']?.toString()??'API request failed (HTTP ${r.statusCode}).');
+  }
   return data;
  }
  Future<void> _refresh()async{
