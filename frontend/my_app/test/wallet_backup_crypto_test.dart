@@ -5,9 +5,13 @@ void main() {
   const privateKey =
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   const password = 'correct horse battery staple 2026';
+  late Map<String, dynamic> backup;
+
+  setUpAll(() {
+    backup = WalletBackupCrypto.encrypt(privateKey, password);
+  });
 
   test('encrypted backup round-trips the wallet key', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
     expect(backup['version'], 1);
     expect(WalletBackupCrypto.decrypt(backup, password), privateKey);
     expect(backup['ciphertext'], isNot(contains(privateKey)));
@@ -22,7 +26,6 @@ void main() {
   });
 
   test('wrong recovery password cannot decrypt the backup', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
     expect(
       () => WalletBackupCrypto.decrypt(backup, 'a different password 2026'),
       throwsA(anything),
@@ -44,42 +47,39 @@ void main() {
   });
 
   test('rejects unsupported backup versions', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
-    backup['version'] = 2;
+    final altered = Map<String, dynamic>.from(backup)..['version'] = 2;
     expect(
-      () => WalletBackupCrypto.decrypt(backup, password),
+      () => WalletBackupCrypto.decrypt(altered, password),
       throwsFormatException,
     );
   });
 
   test('rejects unsafe key-derivation iteration counts', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
-    backup['kdfIterations'] = 99999;
+    final altered = Map<String, dynamic>.from(backup);
+    altered['kdfIterations'] = 99999;
     expect(
-      () => WalletBackupCrypto.decrypt(backup, password),
+      () => WalletBackupCrypto.decrypt(altered, password),
       throwsFormatException,
     );
-    backup['kdfIterations'] = 2000001;
+    altered['kdfIterations'] = 2000001;
     expect(
-      () => WalletBackupCrypto.decrypt(backup, password),
+      () => WalletBackupCrypto.decrypt(altered, password),
       throwsFormatException,
     );
   });
 
   test('rejects malformed Base64 fields', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
-    backup['iv'] = 'not-base64!';
+    final altered = Map<String, dynamic>.from(backup)..['iv'] = 'not-base64!';
     expect(
-      () => WalletBackupCrypto.decrypt(backup, password),
+      () => WalletBackupCrypto.decrypt(altered, password),
       throwsFormatException,
     );
   });
 
   test('rejects truncated authentication ciphertext', () {
-    final backup = WalletBackupCrypto.encrypt(privateKey, password);
-    backup['ciphertext'] = 'AAAA';
+    final altered = Map<String, dynamic>.from(backup)..['ciphertext'] = 'AAAA';
     expect(
-      () => WalletBackupCrypto.decrypt(backup, password),
+      () => WalletBackupCrypto.decrypt(altered, password),
       throwsFormatException,
     );
   });
