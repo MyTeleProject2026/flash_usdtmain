@@ -28,7 +28,7 @@ export function getNetworkConfig() {
   // Keep REST API origin separately; never combine /jsonrpc with walletsolidity paths.
   const rpcUrl = new URL(fullHost);
   const nodeBaseUrl = rpcUrl.origin;
-  const apiUrl = (process.env.TRON_API_URL || rpcUrl.origin).replace(/\\/$/, "");
+  const apiUrl = (process.env.TRON_API_URL || rpcUrl.origin).replace(/\/$/, "");
   return { network, chainId, fullHost: nodeBaseUrl, apiUrl,
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
