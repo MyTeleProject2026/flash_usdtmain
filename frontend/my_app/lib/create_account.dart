@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:my_app/bottomnavigationbar.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({super.key});
@@ -56,16 +57,15 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<authprovider>();
     return Scaffold(
-      backgroundColor: const Color(0xFF061426),
-      body: SafeArea(child: Center(child: SingleChildScrollView(
+      backgroundColor: VexaColors.navy,
+      body: VexaBackground(child: SafeArea(child: Center(child: SingleChildScrollView(
         padding: const EdgeInsets.all(22),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Form(key: _form, child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: SizedBox(width: 88, height: 88,
-                child: SvgPicture.asset('assets/images/vexawallet_logo.svg'))),
+              const Center(child: VexaLogo(size: 82)),
               const SizedBox(height: 10),
               const Text('Create your VexaWallet', textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.bold)),
@@ -112,7 +112,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             ],
           )),
         ),
-      ))),
+      )))),
     );
   }
 }
