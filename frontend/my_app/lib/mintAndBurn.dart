@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class SwapScreen extends StatefulWidget{
  const SwapScreen({super.key});
@@ -33,8 +34,9 @@ class _SwapScreenState extends State<SwapScreen>{
  }
  @override Widget build(BuildContext context){
   final wallet=context.watch<authprovider>().walletAddress;
-  return Scaffold(backgroundColor:const Color(0xFF061426),appBar:AppBar(title:const Text('TRON token operations'),backgroundColor:const Color(0xFF0A2038)),
-   body:ListView(padding:const EdgeInsets.all(18),children:[
+  return Scaffold(backgroundColor:VexaColors.navy,appBar:AppBar(title:const Text('Token operations'),backgroundColor:VexaColors.deep,elevation:0,leading:const Padding(padding:EdgeInsets.all(10),child:VexaLogo(size:30))),
+   body:VexaBackground(child:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,30),children:[
+    const VexaSectionTitle('Send & manage tokens',subtitle:'Prepare a transaction and confirm it in your connected wallet'),
     Text('Connected signer: ${wallet??'Not connected'}',style:const TextStyle(color:Colors.white70)),
     const SizedBox(height:14),
     DropdownButtonFormField<String>(value:_action,dropdownColor:const Color(0xFF102B49),decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
@@ -49,6 +51,6 @@ class _SwapScreenState extends State<SwapScreen>{
     const SizedBox(height:16),
     FilledButton(onPressed:_busy?null:_submit,child:_busy?const CircularProgressIndicator():const Text('Prepare and sign with TronLink')),
     if(_message!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(_message!,style:TextStyle(color:_success==true?Colors.greenAccent:Colors.orangeAccent))),
-   ]));
+   ])));
  }
 }
