@@ -15,6 +15,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   bool _loading = false;
   String? _error;
   List<Map<String, dynamic>> _transactions = const [];
+  final Set<String> _refreshingTxIds = <String>{};
 
   @override
   void initState() {
@@ -37,6 +38,47 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _refreshTransaction(Map<String, dynamic> item) async {
+    final hash = item['transactionHash']?.toString() ?? '';
+    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    setState(() => _refreshingTxIds.add(hash));
+    try {
+      final verified = await context
+          .read<authprovider>()
+          .refreshTransactionStatus(hash);
+      if (!mounted) return;
+      setState(() {
+        final index = _transactions.indexWhere(
+          (entry) => entry['transactionHash']?.toString() == hash,
+        );
+        if (index >= 0) {
+          _transactions[index] = {
+            ..._transactions[index],
+            'status': verified['status'] ?? _transactions[index]['status'],
+            'network': verified['network'] ?? _transactions[index]['network'],
+            'blockNumber': verified['blockNumber'],
+            'confirmed': verified['confirmed'] == true,
+            'finality': verified['finality'],
+          };
+        }
+      });
+      final status = verified['status']?.toString() ?? 'pending';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Transaction status: ${status.toUpperCase()}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshingTxIds.remove(hash));
     }
   }
 
@@ -131,6 +173,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final hash = item['transactionHash']?.toString() ?? '';
     final action = item['action']?.toString() ?? 'transaction';
     final network = item['network']?.toString() ?? 'network unknown';
+    final refreshing = _refreshingTxIds.contains(hash);
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: VexaPanel(
@@ -181,20 +224,33 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.4),
             ),
             if (hash.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: hash));
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Transaction ID copied.')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 14),
-                  label: const Text('Copy ID'),
-                ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: refreshing ? null : () => _refreshTransaction(item),
+                    icon: refreshing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.verified_outlined, size: 15),
+                    label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: hash));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Transaction ID copied.')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    label: const Text('Copy ID'),
+                  ),
+                ],
               ),
             const Divider(color: Colors.white12, height: 16),
             Text(
@@ -208,11 +264,16 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: VexaColors.muted, fontSize: 10),
               ),
-            if (status == 'submitted' || status == 'signing' || status == 'prepared')
+            if (item['blockNumber'] != null)
+              Text(
+                'Solidified block: ${item['blockNumber']}',
+                style: const TextStyle(color: VexaColors.green, fontSize: 10),
+              ),
+            if (status == 'submitted' || status == 'signing' || status == 'prepared' || status == 'pending')
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  'This record is not confirmed yet. A submitted transaction must be checked against the configured TRON network before it can be marked confirmed.',
+                  'Not confirmed yet. Verify again after the transaction is included in a solidified TRON block.',
                   style: TextStyle(color: Colors.orangeAccent, fontSize: 10, height: 1.35),
                 ),
               ),
