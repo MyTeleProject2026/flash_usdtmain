@@ -44,6 +44,7 @@ class authprovider with ChangeNotifier {
     if(_userId!=null)await prefs.setString('userId',_userId!);
     if(_name!=null)await prefs.setString('name',_name!);
     if(_email!=null)await prefs.setString('email',_email!);
+    if(_walletAddress!=null)await prefs.setString('tronWalletAddress',_walletAddress!);
     notifyListeners();
   }
   Future<void> restoreSession() async {
