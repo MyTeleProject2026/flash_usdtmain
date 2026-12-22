@@ -13,4 +13,8 @@ fi
 export PATH="$FLUTTER_HOME/bin:$PATH"
 flutter config --no-analytics
 flutter pub get
+
+# Fail the deployment on analyzer or test regressions before publishing web assets.
+flutter analyze --no-pub
+flutter test --no-pub --reporter expanded
 flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
