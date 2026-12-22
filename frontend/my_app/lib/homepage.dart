@@ -57,8 +57,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   return Scaffold(backgroundColor:const Color(0xFF062D27),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
-   Text('Hello, ${auth.name??'User'}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
-   const SizedBox(height:6),const Text('TRON network dashboard',style:TextStyle(color:Colors.white70)),
+   Text('VexaWallet',style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
+   const SizedBox(height:6),Text('Welcome, ${auth.name??'User'} · TRON wallet dashboard',style:const TextStyle(color:Colors.white70)),
    const SizedBox(height:18),
    Card(color:const Color(0xFF06483B),child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[const Icon(Icons.verified_user,color:Color(0xFF5CF2C2)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Imported TRON wallet',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(auth.walletAddress??'Wallet address unavailable',style:const TextStyle(color:Colors.white70),overflow:TextOverflow.ellipsis)]))]))),
    const SizedBox(height:12),
