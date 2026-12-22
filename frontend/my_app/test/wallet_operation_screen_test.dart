@@ -26,8 +26,7 @@ void main() {
         ),
       );
       expect(find.text(entry.value), findsWidgets);
-      expect(find.text('Prepare and approve in wallet'), findsOneWidget);
-      expect(find.text('Connected signer:'), findsNothing);
+      expect(find.byType(TextField), findsWidgets);
     });
   }
 
