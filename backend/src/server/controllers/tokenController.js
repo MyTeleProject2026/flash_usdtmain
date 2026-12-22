@@ -33,7 +33,33 @@ export const createWalletSign=asyncHandler(async(req,res)=>{const web=getTronWeb
 export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,message,address,transactionHash,successful}=req.body||{},token=String(req.query.token||"");if(typeof actionId!=="string"||!/^[0-9a-f-]{36}$/i.test(actionId)||!Number.isInteger(Number(code))||token.length<32)return res.status(400).json({message:"Invalid wallet callback"});const record=await WalletRequest.findOne({actionId,status:"pending",expiresAt:{$gt:new Date()}}).select("+callbackTokenHash");if(!record)return res.status(404).json({message:"Wallet request not found or expired"});const suppliedHash=createHash("sha256").update(token).digest("hex");if(suppliedHash!==record.callbackTokenHash)return res.status(401).json({message:"Wallet callback token is invalid"});if(record.action==="login"&&Number(code)===0&&!validAddress(getTronWeb(),address))return res.status(400).json({message:"Wallet returned an invalid TRON address"});if(transactionHash&&!/^[0-9a-f]{64}$/i.test(transactionHash))return res.status(400).json({message:"Invalid transaction hash"});
   if(record.action==="sign"&&Number(code)===0&&String(transactionHash||"").toLowerCase()!==String(record.txID||"").toLowerCase())return res.status(400).json({message:"Wallet callback transaction hash does not match the transaction approved by the app"});record.callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||null,successful:successful===true,receivedAt:new Date()};record.status="callback_received";await record.save();if(record.action==="sign"&&record.preparedTransactionId){await PreparedTransaction.updateOne({_id:record.preparedTransactionId},{$set:{status:Number(code)===0?"submitted":"rejected"}});}res.json({accepted:true,actionId});});
 export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
-export const verifyTransaction=asyncHandler(async(req,res)=>{const txID=String(req.params.txID||"");if(!/^[0-9a-fA-F]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});const c=getNetworkConfig(),web=getTronWeb(),[tx,info]=await Promise.all([web.trx.getTransaction(txID),web.trx.getTransactionInfo(txID)]);if(!tx?.txID||!info?.id)return res.status(404).json({status:"not_found",txID});const result=info.receipt?.result||info.result||"PENDING",confirmed=result==="SUCCESS";if(confirmed)await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status:"confirmed"}});else if(result!=="PENDING")await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status:"failed"}});if(confirmed)await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:c.network,contractAddress:tx.raw_data?.contract?.[0]?.parameter?.value?.contract_address||"unknown",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});res.json({txID,network:c.network,blockNumber:info.blockNumber??null,status:confirmed?"confirmed":result==="PENDING"?"pending":"failed",confirmed});});
+export const verifyTransaction=asyncHandler(async(req,res)=>{
+  const txID=String(req.params.txID||"").toLowerCase();
+  if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
+  const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id});
+  if(!prepared)return res.status(404).json({message:"Transaction record not found for this account"});
+  const config=getNetworkConfig();
+  if(prepared.network!==config.network||prepared.chainId!==config.chainId)return res.status(409).json({message:"Transaction network configuration differs from the network used when it was prepared",status:prepared.status});
+  const web=getTronWeb();
+  const confirmedTx=await web.trx.getConfirmedTransaction(txID).catch(()=>null);
+  if(!confirmedTx?.txID){
+    if(prepared.status!=="confirmed"&&prepared.status!=="failed")return res.json({txID,network:prepared.network,status:"pending",confirmed:false,finality:"not_solidified",blockNumber:null});
+    return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",finality:prepared.status==="confirmed"?"solidified":"failed",blockNumber:prepared.blockNumber??null});
+  }
+  if(String(confirmedTx.txID).toLowerCase()!==txID)return res.status(502).json({message:"Configured TRON node returned a mismatched transaction"});
+  const contract=confirmedTx.raw_data?.contract?.[0];
+  const value=contract?.parameter?.value||{};
+  const actualContract=value.contract_address&&web.address.fromHex(value.contract_address);
+  if(prepared.contractAddress&&actualContract&&actualContract!==prepared.contractAddress)return res.status(409).json({message:"Confirmed transaction contract does not match the prepared transaction"});
+  const info=await web.trx.getTransactionInfo(txID);
+  if(!info?.id||String(info.id).toLowerCase()!==txID)return res.status(502).json({message:"Confirmed transaction receipt is not available from the configured node"});
+  const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"UNKNOWN").toUpperCase();
+  const succeeded=receiptResult==="SUCCESS";
+  const status=succeeded?"confirmed":"failed";
+  await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:succeeded?null:receiptResult}});
+  if(succeeded)await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
+  res.json({txID,network:prepared.network,status,confirmed:succeeded,finality:"solidified",receiptResult,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null});
+});
 
 export const listPreparedTransactions=asyncHandler(async(req,res)=>{
   const limit=Math.max(1,Math.min(Number(req.query.limit)||50,100));
