@@ -24,7 +24,12 @@ export function getNetworkConfig() {
   const chainId = String(process.env.TRON_CHAIN_ID || "").trim().toLowerCase();
   if (!chainId) throw new Error("TRON_CHAIN_ID is required and must match the selected TRON_NETWORK and RPC endpoint");
   if (!/^(0x)?[0-9a-f]+$/.test(chainId)) throw new Error("TRON_CHAIN_ID must be a hexadecimal chain identifier");
-  return { network, chainId, fullHost, apiUrl: process.env.TRON_API_URL || new URL(fullHost).origin,
+  // TronWeb expects the node base URL, not a JSON-RPC path such as /jsonrpc.
+  // Keep REST API origin separately; never combine /jsonrpc with walletsolidity paths.
+  const rpcUrl = new URL(fullHost);
+  const nodeBaseUrl = rpcUrl.origin;
+  const apiUrl = (process.env.TRON_API_URL || rpcUrl.origin).replace(/\\/$/, "");
+  return { network, chainId, fullHost: nodeBaseUrl, apiUrl,
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
 }
