@@ -1,11 +1,20 @@
 import asyncHandler from "express-async-handler";
 import WalletBackup from "../models/WalletBackup.js";
 
-const base64 = value => typeof value === "string" && value.length > 0 && value.length <= 12000 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
+const decodeBase64 = value => {
+  if (typeof value !== "string" || value.length === 0 || value.length > 12000 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return null;
+  try { return Buffer.from(value, "base64"); } catch { return null; }
+};
 
 export const saveWalletBackup = asyncHandler(async (req, res) => {
   const { ciphertext, iv, salt, kdfIterations, version } = req.body || {};
-  if (!base64(ciphertext) || !base64(iv) || !base64(salt) ||
+  const encryptedBytes = decodeBase64(ciphertext);
+  const ivBytes = decodeBase64(iv);
+  const saltBytes = decodeBase64(salt);
+  if (!encryptedBytes || encryptedBytes.length < 17 || encryptedBytes.length > 256 ||
+      !ivBytes || ivBytes.length !== 12 ||
+      !saltBytes || saltBytes.length !== 16 ||
       !Number.isInteger(kdfIterations) || kdfIterations < 100000 || kdfIterations > 2000000 ||
       version !== 1) {
     return res.status(400).json({ message: "Invalid encrypted wallet backup payload" });
