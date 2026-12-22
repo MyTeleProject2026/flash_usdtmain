@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import 'package:my_app/AllowencPage.dart';
 import 'package:my_app/homepage.dart';
 import 'package:my_app/mintAndBurn.dart';
@@ -16,10 +15,10 @@ class _HomePageState extends State<HomePage> {
     const HomeScreen(), const SwapScreen(), const AllowancePage(), const WalletBackupScreen()
   ];
   static const _items = [
-    (Iconsax.home_2, Iconsax.home_25, 'Home'),
-    (Iconsax.arrow_swap, Iconsax.arrow_swap, 'Transfer'),
-    (Iconsax.shield_tick, Iconsax.shield_tick, 'Allowance'),
-    (Iconsax.wallet_2, Iconsax.wallet_2, 'Backup'),
+    (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.swap_horiz_outlined, Icons.swap_horiz_rounded, 'Transfer'),
+    (Icons.shield_outlined, Icons.shield_rounded, 'Allowance'),
+    (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Backup'),
   ];
   @override
   Widget build(BuildContext context) => Scaffold(
