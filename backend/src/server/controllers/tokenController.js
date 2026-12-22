@@ -1,76 +1,18 @@
+import { randomUUID } from "node:crypto";
 import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
-import { getNetworkConfig, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction } from "../services/tronService.js";
-
-const validAddress = (web, address) => typeof address === "string" && web.isAddress(address);
-const formatUnits = (raw, decimals) => {
-  const value = BigInt(raw.toString());
-  const base = 10n ** BigInt(decimals);
-  const whole = value / base;
-  const fraction = (value % base).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
-};
-
-export const getNetwork = asyncHandler(async (_req, res) => {
-  const c = getNetworkConfig();
-  res.json({ network: c.network, contractAddress: c.contractAddress || null });
-});
-
-export const getBalance = asyncHandler(async (req, res) => {
-  const address = String(req.query.address || "");
-  const { tronWeb, config, contract, contractAddress } = await getTokenContract(req.query.contractAddress);
-  if (!validAddress(tronWeb, address)) return res.status(400).json({ message: "Valid TRON address required" });
-  const [raw, decimalsValue, symbolValue, nameValue] = await Promise.all([
-    contract.balanceOf(address).call(),
-    contract.decimals().call().catch(() => config.decimals),
-    contract.symbol().call().catch(() => "UNKNOWN"),
-    contract.name().call().catch(() => "Unknown token"),
-  ]);
-  const decimals = Number(decimalsValue);
-  res.json({ address, network: config.network, contractAddress, name: nameValue, symbol: symbolValue, decimals, rawBalance: raw.toString(), balance: formatUnits(raw, decimals) });
-});
-
-export const getAllowance = asyncHandler(async (req, res) => {
-  const { owner, spender } = req.query;
-  const { tronWeb, config, contract, contractAddress } = await getTokenContract(req.query.contractAddress);
-  if (!validAddress(tronWeb, owner) || !validAddress(tronWeb, spender)) return res.status(400).json({ message: "Valid owner and spender addresses required" });
-  const [raw, decimalsValue] = await Promise.all([contract.allowance(owner, spender).call(), contract.decimals().call().catch(() => config.decimals)]);
-  const decimals = Number(decimalsValue);
-  res.json({ network: config.network, contractAddress, rawAllowance: raw.toString(), allowance: formatUnits(raw, decimals), decimals });
-});
-
-export const getNativeBalance = asyncHandler(async (req, res) => {
-  const web = getTronWeb();
-  const address = String(req.query.address || "");
-  if (!validAddress(web, address)) return res.status(400).json({ message: "Valid TRON address required" });
-  const [sun, resources] = await Promise.all([web.trx.getBalance(address), web.trx.getAccountResources(address)]);
-  res.json({
-    network: getNetworkConfig().network, address, trxSun: String(sun), trx: (Number(sun) / 1e6).toFixed(6),
-    bandwidth: { freeNetUsed: resources.freeNetUsed || 0, freeNetLimit: resources.freeNetLimit || 0, netUsed: resources.NetUsed || 0, netLimit: resources.NetLimit || 0 },
-    energy: { energyUsed: resources.EnergyUsed || 0, energyLimit: resources.EnergyLimit || 0 },
-  });
-});
-
-export const getHistory = asyncHandler(async (req, res) => {
-  const address = String(req.query.address || "");
-  const limit = Number(req.query.limit || 20);
-  const data = await getAccountHistory(address, limit);
-  res.json({ network: getNetworkConfig().network, address, ...data });
-});
-
-export const prepareTransaction = asyncHandler(async (req, res) => {
-  const result = await buildUnsignedTokenTransaction({ ...req.body, action: req.params.action });
-  res.status(200).json(result);
-});
-
-export const verifyTransaction = asyncHandler(async (req, res) => {
-  const txID = String(req.params.txID || "");
-  if (!/^[0-9a-fA-F]{64}$/.test(txID)) return res.status(400).json({ message: "Invalid transaction ID" });
-  const c = getNetworkConfig(), web = getTronWeb();
-  const [tx, info] = await Promise.all([web.trx.getTransaction(txID), web.trx.getTransactionInfo(txID)]);
-  if (!tx?.txID || !info?.id) return res.status(404).json({ status: "not_found", txID });
-  const result = info.receipt?.result || info.result || "PENDING";
-  const confirmed = result === "SUCCESS";
-  if (confirmed) await User.updateOne({ _id: req.user._id }, { $addToSet: { transactions: { txID, network: c.network, contractAddress: tx.raw_data?.contract?.[0]?.parameter?.value?.contract_address || "unknown", status: "confirmed", timestamp: info.blockTimeStamp ? new Date(info.blockTimeStamp) : new Date() } } });
-  res.json({ txID, network: c.network, blockNumber: info.blockNumber ?? null, status: confirmed ? "confirmed" : result === "PENDING" ? "pending" : "failed", confirmed });
-});
+import WalletRequest from "../models/WalletRequest.js";
+import { getNetworkConfig, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, createTronLinkDeepLink, getWalletDappConfig } from "../services/tronService.js";
+const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
+const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
+export const getNetwork=asyncHandler(async(_req,res)=>{const c=getNetworkConfig();res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null});});
+export const getBalance=asyncHandler(async(req,res)=>{const address=String(req.query.address||"");const{tronWeb,config,contract,contractAddress}=await getTokenContract(req.query.contractAddress);if(!validAddress(tronWeb,address))return res.status(400).json({message:"Valid TRON address required"});const[raw,dv,sv,nv]=await Promise.all([contract.balanceOf(address).call(),contract.decimals().call().catch(()=>config.decimals),contract.symbol().call().catch(()=>"UNKNOWN"),contract.name().call().catch(()=>"Unknown token")]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");res.json({address,network:config.network,contractAddress,name:nv,symbol:sv,decimals,rawBalance:raw.toString(),balance:formatUnits(raw,decimals)});});
+export const getAllowance=asyncHandler(async(req,res)=>{const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress}=await getTokenContract(req.query.contractAddress);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),contract.decimals().call().catch(()=>config.decimals)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getNativeBalance=asyncHandler(async(req,res)=>{const web=getTronWeb(),address=String(req.query.address||"");if(!validAddress(web,address))return res.status(400).json({message:"Valid TRON address required"});const[sun,r]=await Promise.all([web.trx.getBalance(address),web.trx.getAccountResources(address)]);res.json({network:getNetworkConfig().network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),bandwidth:{freeNetUsed:r.freeNetUsed||0,freeNetLimit:r.freeNetLimit||0,netUsed:r.NetUsed||0,netLimit:r.NetLimit||0},energy:{energyUsed:r.EnergyUsed||0,energyLimit:r.EnergyLimit||0}});});
+export const getHistory=asyncHandler(async(req,res)=>{const address=String(req.query.address||""),limit=Number(req.query.limit||20),data=await getAccountHistory(address,limit);res.json({network:getNetworkConfig().network,address,...data});});
+export const prepareTransaction=asyncHandler(async(req,res)=>{const result=await buildUnsignedTokenTransaction({...req.body,action:req.params.action});res.status(200).json(result);});
+export const createWalletConnect=asyncHandler(async(req,res)=>{getTronWeb();const c=getWalletDappConfig(),actionId=randomUUID(),expiresAt=new Date(Date.now()+5*60*1000);await WalletRequest.create({actionId,userId:req.user._id,action:"login",network:c.network,chainId:c.chainId,expiresAt});const request={url:c.dappUrl,callbackUrl:c.callbackUrl,dappName:process.env.TRON_DAPP_NAME||"MTP Test Wallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"login",actionId};res.json({actionId,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt});});
+export const createWalletSign=asyncHandler(async(req,res)=>{const web=getTronWeb(),c=getWalletDappConfig(),{transaction,loginAddress,method}=req.body||{};if(!validAddress(web,loginAddress))return res.status(400).json({message:"Valid connected wallet address required"});if(!transaction||typeof transaction!=="object"||!/^[0-9a-f]{64}$/i.test(String(transaction.txID||""))||!transaction.raw_data||!transaction.raw_data_hex)return res.status(400).json({message:"A complete unsigned TRON transaction is required"});if(!Array.isArray(transaction.raw_data.contract)||transaction.raw_data.contract.length!==1)return res.status(400).json({message:"Only one-contract transactions are supported"});const contract=transaction.raw_data.contract[0],v=contract?.parameter?.value||{};if(String(v.owner_address||"").toLowerCase()!==web.address.toHex(loginAddress).toLowerCase())return res.status(403).json({message:"Transaction owner does not match the connected wallet"});if(contract.type!=="TriggerSmartContract"||!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Only TRC20 smart-contract transactions are supported"});const target=web.address.fromHex(v.contract_address),allow=(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES||"").split(",").map(x=>x.trim()).filter(Boolean);if(allow.length&&!allow.includes(target))return res.status(403).json({message:"Transaction contract is not allowed"});const actionId=randomUUID(),expiresAt=new Date(Date.now()+5*60*1000),methodName=String(method||"TRON contract transaction");await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});const request={url:c.dappUrl,callbackUrl:c.callbackUrl,dappName:process.env.TRON_DAPP_NAME||"MTP Test Wallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"sign",actionId,loginAddress,signType:"signTransaction",method:methodName,data:JSON.stringify(transaction)};res.json({actionId,txID:transaction.txID,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt,status:"awaiting_wallet_approval"});});
+export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,message,address,transactionHash,successful}=req.body||{};if(typeof actionId!=="string"||!/^[0-9a-f-]{36}$/i.test(actionId)||!Number.isInteger(Number(code)))return res.status(400).json({message:"Invalid wallet callback"});const record=await WalletRequest.findOne({actionId,status:"pending",expiresAt:{$gt:new Date()}});if(!record)return res.status(404).json({message:"Wallet request not found or expired"});if(record.action==="login"&&Number(code)===0&&!validAddress(getTronWeb(),address))return res.status(400).json({message:"Wallet returned an invalid TRON address"});if(transactionHash&&!/^[0-9a-f]{64}$/i.test(transactionHash))return res.status(400).json({message:"Invalid transaction hash"});record.callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||null,successful:successful===true,receivedAt:new Date()};record.status="callback_received";await record.save();res.json({accepted:true,actionId});});
+export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
+export const verifyTransaction=asyncHandler(async(req,res)=>{const txID=String(req.params.txID||"");if(!/^[0-9a-fA-F]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});const c=getNetworkConfig(),web=getTronWeb(),[tx,info]=await Promise.all([web.trx.getTransaction(txID),web.trx.getTransactionInfo(txID)]);if(!tx?.txID||!info?.id)return res.status(404).json({status:"not_found",txID});const result=info.receipt?.result||info.result||"PENDING",confirmed=result==="SUCCESS";if(confirmed)await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:c.network,contractAddress:tx.raw_data?.contract?.[0]?.parameter?.value?.contract_address||"unknown",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});res.json({txID,network:c.network,blockNumber:info.blockNumber??null,status:confirmed?"confirmed":result==="PENDING"?"pending":"failed",confirmed});});
