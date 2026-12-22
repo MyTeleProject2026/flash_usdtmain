@@ -39,7 +39,7 @@ class _SwapScreenState extends State<SwapScreen>{
     const VexaSectionTitle('Send & manage tokens',subtitle:'Prepare a transaction and confirm it in your connected wallet'),
     Text('Connected signer: ${wallet??'Not connected'}',style:const TextStyle(color:Colors.white70)),
     const SizedBox(height:14),
-    DropdownButtonFormField<String>(value:_action,dropdownColor:const Color(0xFF102B49),decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
+    DropdownButtonFormField<String>(value:_action,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
     const SizedBox(height:12),
     TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract (optional)',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
