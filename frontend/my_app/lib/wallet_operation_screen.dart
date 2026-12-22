@@ -24,7 +24,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   bool? _confirmed;
 
   bool get _isNative => widget.action == 'withdraw';
-  String get _apiAction => _isNative ? 'trx-transfer' : widget.action;
+  String get _apiAction => _isNative ? 'trx-transfer' : widget.action == 'send' ? 'transfer' : widget.action;
   String get _title => switch (widget.action) {
     'mint' => 'Mint tokens',
     'burn' => 'Burn tokens',
@@ -52,7 +52,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     super.didChangeDependencies();
     final wallet = context.read<authprovider>().walletAddress;
     if (_owner.text.isEmpty && wallet != null &&
-        (widget.action == 'burn' || widget.action == 'transferFrom')) {
+        widget.action == 'burn') {
       _owner.text = wallet;
     }
   }
@@ -76,7 +76,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     }
     final raw = _amount.text.trim();
     if (!RegExp(r'^\d+$').hasMatch(raw) || BigInt.tryParse(raw) == null ||
-        BigInt.parse(raw) <= BigInt.zero) {
+        (BigInt.parse(raw) < BigInt.zero || (BigInt.parse(raw) == BigInt.zero && widget.action != 'approve'))) {
       setState(() => _message = 'Enter a positive whole-number amount in the asset’s smallest units.');
       return;
     }
@@ -203,7 +203,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     'transferFrom' => Icons.swap_horiz_rounded,
     'approve' => Icons.verified_user_outlined,
     'withdraw' => Icons.account_balance_wallet_outlined,
-    _ => Icons.token_outlined,
+    _ => Icons.token_rounded,
   };
 }
 
