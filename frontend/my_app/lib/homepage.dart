@@ -44,9 +44,12 @@ class _HomeScreenState extends State<HomeScreen>{
    final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
-   final results=await Future.wait([_get(tokenPath,token),_get(nativePath,token),_get(historyPath,token)]);
+   final results=await Future.wait([_get(nativePath,token),_get(historyPath,token)]);
+   Map<String,dynamic>? tokenData;
+   String? tokenError;
+   try{tokenData=await _get(tokenPath,token);}catch(e){tokenError=e.toString().replaceFirst('Exception: ','');}
    if(!mounted)return;
-   setState((){_token=results[0];_native=results[1];_history=results[2];});
+   setState((){_native=results[0];_history=results[1];_token=tokenData;_error=tokenError;});
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
