@@ -62,6 +62,29 @@ The transaction feature flags default to disabled. Enable only the operations yo
 
 The custom mint/burn function signatures are configured by TRON_MINT_FUNCTION and TRON_BURN_FUNCTION; they must exactly match the target contract ABI. Mint requires the connected wallet to hold mint permission. Burn must be implemented and permitted by the contract. transferFrom requires an existing allowance from the token owner to the connected spender. A wallet approval is not proof of a successful transaction: the app separately verifies the transaction on-chain.
 
+## Render deployment configuration
+
+This repository now includes a root Dockerfile for the backend and
+frontend/my_app/render-build.sh for Flutter Web.
+
+- Backend Web Service: use this repository, branch main, Docker runtime, root
+  directory /, Dockerfile path ./Dockerfile, and health check /api/health.
+- Flutter Static Site: use this repository, branch main, root directory
+  frontend/my_app, build command bash render-build.sh, publish directory
+  build/web, and build environment variable API_BASE_URL set to the deployed
+  backend HTTPS URL.
+- Set TRON_DAPP_URL to the public Flutter web URL and
+  TRON_WALLET_CALLBACK_URL to the backend URL ending in
+  /api/token/wallet/callback.
+- Do not copy secrets into source control. Configure MONGODB_URI, JWT_SECRET,
+  TRON_RPC_URL, TRON_API_URL, and TRON_API_KEY only in Render's secret
+  environment settings.
+
+The existing Render services must point to this repository and the exact
+case-sensitive root directory above before these commits can be deployed
+there. A successful GitHub Actions run does not itself prove a Render deploy
+is live.
+
 ## Simulation settings
 
 - TRON_SIMULATION_ENABLED=false by default
