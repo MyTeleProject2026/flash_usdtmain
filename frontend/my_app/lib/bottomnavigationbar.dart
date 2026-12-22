@@ -12,7 +12,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int _selectedIndex = 0;
   late final List<Widget> _screens = [
-    const HomeScreen(), const SwapScreen(), const AllowancePage(), const WalletBackupScreen()
+    HomeScreen(onNavigate: _selectTab),
+    const SwapScreen(), const AllowancePage(), const WalletBackupScreen()
   ];
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
@@ -20,6 +21,10 @@ class _HomePageState extends State<HomePage> {
     (Icons.shield_outlined, Icons.shield_rounded, 'Allowance'),
     (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Backup'),
   ];
+  void _selectTab(int index) {
+    if (index < 0 || index >= _screens.length) return;
+    setState(() => _selectedIndex = index);
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: VexaColors.navy,
@@ -31,9 +36,9 @@ class _HomePageState extends State<HomePage> {
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
         decoration: BoxDecoration(
-          color: const Color(0xF20A2038),
+          color: const Color(0xF20A281B),
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFF28557D)),
+          border: Border.all(color: const Color(0xFF397A56)),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(.32), blurRadius: 22, offset: const Offset(0, 8))],
         ),
         child: Row(children: List.generate(_items.length, (i) {
@@ -41,7 +46,7 @@ class _HomePageState extends State<HomePage> {
           final item = _items[i];
           return Expanded(child: InkWell(
             borderRadius: BorderRadius.circular(16),
-            onTap: () => setState(() => _selectedIndex = i),
+            onTap: () => _selectTab(i),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(vertical: 7),
