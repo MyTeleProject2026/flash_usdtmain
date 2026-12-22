@@ -74,7 +74,21 @@ class _HomeScreenState extends State<HomeScreen>{
           IconButton(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh_rounded, color: VexaColors.cyan)),
           const Icon(Icons.notifications_none_rounded, color: VexaColors.muted),
         ]),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
+        Row(children: [
+          VexaStatusBadge(
+            label: auth.walletAddress == null ? 'Wallet not connected' : 'Wallet connected',
+            icon: auth.walletAddress == null ? Icons.link_off_rounded : Icons.link_rounded,
+            color: auth.walletAddress == null ? Colors.orangeAccent : VexaColors.green,
+          ),
+          const Spacer(),
+          if (_loading) const Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: 7),
+            Text('Updating', style: TextStyle(color: VexaColors.muted, fontSize: 11)),
+          ]),
+        ]),
+        const SizedBox(height: 18),
         VexaPanel(
           padding: const EdgeInsets.all(20),
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1269B5), Color(0xFF0B3F78), Color(0xFF09213F)]),
@@ -98,7 +112,10 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
           ]),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+        if (_error != null) Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
+        ),
         const SizedBox(height: 18),
         const VexaSectionTitle('Quick actions', subtitle: 'Open wallet tools directly'),
         Row(children: [
@@ -122,8 +139,14 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 20),
         const VexaSectionTitle('Recent activity', subtitle: 'Latest transactions returned by the selected network'),
         VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (_history == null) const Text('Refresh your wallet to load recent activity.', style: TextStyle(color: VexaColors.muted, fontSize: 12)),
-          if (_history != null && txs.isEmpty && tokenTxs.isEmpty) const Text('No recent transactions found for this address.', style: TextStyle(color: VexaColors.muted, fontSize: 12)),
+          if (_history == null) const VexaNotice(
+            message: 'Refresh your wallet to load recent on-chain activity.',
+            icon: Icons.history_rounded,
+          ),
+          if (_history != null && txs.isEmpty && tokenTxs.isEmpty) const VexaNotice(
+            message: 'No recent transactions were returned for this address.',
+            icon: Icons.inbox_outlined,
+          ),
           ...txs.take(5).map((tx) => _transactionRow(tx['txID']?.toString() ?? 'TRX transaction', 'Block ${tx['blockNumber'] ?? '—'}', Icons.currency_exchange_rounded)),
           ...tokenTxs.take(5).map((tx) => _transactionRow('${tx['token_info']?['symbol'] ?? 'TRC20'} transfer', 'ID: ${tx['transaction_id'] ?? '—'}', Icons.token_rounded)),
         ])),
