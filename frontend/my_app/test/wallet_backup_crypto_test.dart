@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_app/services/wallet_backup_crypto.dart';
 
 void main() {
-  const privateKey = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  const privateKey =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   const password = 'correct horse battery staple 2026';
 
   test('encrypted backup round-trips the wallet key', () {
@@ -32,6 +33,54 @@ void main() {
     expect(
       () => WalletBackupCrypto.encrypt(privateKey, 'short'),
       throwsArgumentError,
+    );
+  });
+
+  test('rejects an empty wallet key before encryption', () {
+    expect(
+      () => WalletBackupCrypto.encrypt('   ', password),
+      throwsArgumentError,
+    );
+  });
+
+  test('rejects unsupported backup versions', () {
+    final backup = WalletBackupCrypto.encrypt(privateKey, password);
+    backup['version'] = 2;
+    expect(
+      () => WalletBackupCrypto.decrypt(backup, password),
+      throwsFormatException,
+    );
+  });
+
+  test('rejects unsafe key-derivation iteration counts', () {
+    final backup = WalletBackupCrypto.encrypt(privateKey, password);
+    backup['kdfIterations'] = 99999;
+    expect(
+      () => WalletBackupCrypto.decrypt(backup, password),
+      throwsFormatException,
+    );
+    backup['kdfIterations'] = 2000001;
+    expect(
+      () => WalletBackupCrypto.decrypt(backup, password),
+      throwsFormatException,
+    );
+  });
+
+  test('rejects malformed Base64 fields', () {
+    final backup = WalletBackupCrypto.encrypt(privateKey, password);
+    backup['iv'] = 'not-base64!';
+    expect(
+      () => WalletBackupCrypto.decrypt(backup, password),
+      throwsFormatException,
+    );
+  });
+
+  test('rejects truncated authentication ciphertext', () {
+    final backup = WalletBackupCrypto.encrypt(privateKey, password);
+    backup['ciphertext'] = 'AAAA';
+    expect(
+      () => WalletBackupCrypto.decrypt(backup, password),
+      throwsFormatException,
     );
   });
 }
