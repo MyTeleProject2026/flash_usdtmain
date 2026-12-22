@@ -6,7 +6,7 @@ void main() {
   testWidgets('login screen renders when no saved session exists', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
-    await tester.pumpAndSettle();
+    // Advance the async session restore without waiting for decorative animations.\n    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Email address'), findsOneWidget);
