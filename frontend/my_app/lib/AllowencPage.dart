@@ -47,9 +47,10 @@ class _AllowancePageState extends State<AllowancePage>{
   if(_owner.text.isEmpty&&auth.walletAddress!=null)_owner.text=auth.walletAddress!;
   return Scaffold(backgroundColor:VexaColors.navy,appBar:AppBar(title:const Text('Allowance & approvals'),backgroundColor:VexaColors.deep,elevation:0,leading:const Padding(padding:EdgeInsets.all(10),child:VexaLogo(size:30))),
    body:VexaBackground(child:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,30),children:[
-    const VexaSectionTitle('Token allowance',subtitle:'Inspect permissions and approve a spender on-chain'),
-    Text('Connected wallet: ${auth.walletAddress??'Not connected'}',style:const TextStyle(color:Colors.white70)),
-    const SizedBox(height:12),const Text('Check current on-chain allowance or approve a spender. Approval requires an explicit wallet confirmation.',style:TextStyle(color:Colors.white70)),
+    const VexaPageIntro(icon:Icons.verified_user_outlined,title:'Allowance & approvals',subtitle:'Review token permissions and manage spender approval with an explicit wallet confirmation.'),
+    VexaStatusBadge(label:auth.walletAddress==null?'Wallet not connected':'Wallet connected',icon:auth.walletAddress==null?Icons.link_off_rounded:Icons.link_rounded,color:auth.walletAddress==null?Colors.orangeAccent:VexaColors.green),
+    const SizedBox(height:12),
+    const VexaNotice(message:'Only approve a spender and amount you recognize. Confirm the contract, network, and requested allowance in your wallet before signing.',icon:Icons.shield_outlined),
     TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract address (optional)',labelStyle:TextStyle(color:Colors.white70))),
     TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
     TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
@@ -61,12 +62,16 @@ class _AllowancePageState extends State<AllowancePage>{
     if(_loading)const Padding(padding:EdgeInsets.all(8),child:Center(child:CircularProgressIndicator())),
     if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.redAccent)),
     if(_actionMessage!=null)Text(_actionMessage!,style:const TextStyle(color:Colors.orangeAccent)),
-    if(_data!=null)VexaPanel(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-     Text('Allowance: ${_data!['allowance']}',style:const TextStyle(color:Colors.white,fontSize:22)),
-     Text('Network: ${_data!['network']}',style:const TextStyle(color:Colors.white70)),
-     Text('Contract: ${_data!['contractAddress']}',style:const TextStyle(color:Colors.white70)),
-     Text('Raw units: ${_data!['rawAllowance']}',style:const TextStyle(color:Colors.white70)),
-    ]))),
+    if(_data!=null)VexaPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const VexaSectionTitle('Allowance details',subtitle:'Values returned by the selected TRON network'),
+     Text(' ${_data!['allowance']}',style:const TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.w800)),
+     const SizedBox(height:14),
+     VexaInfoRow(label:'Network',value:'${_data!['network']}',icon:Icons.hub_outlined),
+     const Divider(color:Colors.white12,height:22),
+     VexaInfoRow(label:'Contract',value:'${_data!['contractAddress']}',icon:Icons.token_outlined),
+     const Divider(color:Colors.white12,height:22),
+     VexaInfoRow(label:'Raw units',value:'${_data!['rawAllowance']}',icon:Icons.numbers_rounded),
+    ])),
    ])));
  }
 }
