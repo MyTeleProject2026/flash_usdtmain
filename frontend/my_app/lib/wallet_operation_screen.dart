@@ -23,7 +23,6 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   String? _message;
   bool? _confirmed;
 
-  bool get _isNative => false;
   bool get _isTokenWithdrawal => widget.action == 'withdraw';
   String get _apiAction => _isTokenWithdrawal ? 'token-withdraw' : widget.action == 'send' ? 'transfer' : widget.action;
   String get _title => switch (widget.action) {
@@ -43,7 +42,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     'transferFrom' => 'Move another owner’s tokens using an existing on-chain allowance.',
     'approve' => 'Authorize a spender to use a limited amount of your tokens.',
     'send' => 'Send an on-chain TRC-20 token transfer.',
-    'withdraw' => 'Withdraw configured TRC-20 tokens from your connected wallet to an external TRON address.',
+    'withdraw' => 'Withdraw the configured TRC-20 token from your connected wallet to an external TRON address. The contract must allow the transfer.',
     _ => 'Review all details before signing.',
   };
   bool _validAddress(String value) => _addressPattern.hasMatch(value.trim());
@@ -82,13 +81,12 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       return;
     }
     final contract = _contract.text.trim();
-    if (!_isNative && contract.isNotEmpty && !_validAddress(contract)) {
+    if (contract.isNotEmpty && !_validAddress(contract)) {
       setState(() => _message = 'Enter a valid TRON token contract address.');
       return;
     }
     if ((widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw' ||
-        widget.action == 'transferFrom' || widget.action == 'mint' ||
-        widget.action == 'withdraw') && !_validAddress(_recipient.text)) {
+        widget.action == 'transferFrom' || widget.action == 'mint') && !_validAddress(_recipient.text)) {
       setState(() => _message = 'Enter a valid recipient address.');
       return;
     }
