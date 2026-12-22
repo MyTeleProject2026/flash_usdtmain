@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class authprovider with ChangeNotifier {
-  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
+  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-i41s.onrender.com');
   String? _token,_userId,_name,_email,_error,_walletAddress;
   bool _isLoading=false;
   bool get isLoading=>_isLoading;
