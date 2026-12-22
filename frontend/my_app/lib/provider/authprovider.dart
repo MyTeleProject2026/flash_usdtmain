@@ -1,56 +1,115 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class authprovider with ChangeNotifier {
-  static const String _baseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://flash-usdt-2.onrender.com');
-  String? _token, _userId, _name, _email, _error;
-  bool _isLoading = false;
-  bool get isLoading => _isLoading;
-  bool get isAuthenticated => _token != null;
-  String? get token => _token;
-  String? get userId => _userId;
-  String? get name => _name;
-  String? get email => _email;
-  String? get error => _error;
+  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
+  String? _token,_userId,_name,_email,_error,_walletAddress;
+  bool _isLoading=false;
+  bool get isLoading=>_isLoading;
+  bool get isAuthenticated=>_token!=null;
+  String? get token=>_token;
+  String? get userId=>_userId;
+  String? get name=>_name;
+  String? get email=>_email;
+  String? get error=>_error;
+  String? get walletAddress=>_walletAddress;
 
+  Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body}) async {
+    final headers=<String,String>{'Accept':'application/json'};
+    if(_token!=null)headers['Authorization']='Bearer $_token';
+    if(body!=null)headers['Content-Type']='application/json';
+    final uri=Uri.parse('$_baseUrl$path');
+    final response=method=='GET'
+      ?await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
+      :await http.post(uri,headers:headers,body:body==null?null:jsonEncode(body)).timeout(const Duration(seconds:30));
+    final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
+    if(response.statusCode<200||response.statusCode>=300)throw Exception(decoded['message']?.toString()??'Request failed (${response.statusCode})');
+    return decoded;
+  }
   Future<void> _saveSession(Map<String,dynamic> data) async {
-    final user = Map<String,dynamic>.from(data['user'] as Map);
-    final token = data['token'] as String?;
-    if (token == null || token.isEmpty) throw Exception('API did not return a session token');
-    _token=token; _userId=user['userId']?.toString(); _name=user['name']?.toString(); _email=user['email']?.toString();
+    final user=Map<String,dynamic>.from(data['user'] as Map);
+    final newToken=data['token'] as String?;
+    if(newToken==null||newToken.isEmpty)throw Exception('API did not return a session token');
+    _token=newToken;_userId=user['userId']?.toString();_name=user['name']?.toString();_email=user['email']?.toString();
     final prefs=await SharedPreferences.getInstance();
-    await prefs.setString('token',token);
-    if(_userId!=null) await prefs.setString('userId',_userId!);
-    if(_name!=null) await prefs.setString('name',_name!);
-    if(_email!=null) await prefs.setString('email',_email!);
+    await prefs.setString('token',newToken);
+    if(_userId!=null)await prefs.setString('userId',_userId!);
+    if(_name!=null)await prefs.setString('name',_name!);
+    if(_email!=null)await prefs.setString('email',_email!);
     notifyListeners();
   }
-
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
-    _token=prefs.getString('token'); _userId=prefs.getString('userId'); _name=prefs.getString('name'); _email=prefs.getString('email');
+    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');
     notifyListeners();
   }
-
-  Future<void> register(String name,String email,String password) => _requestSession('/api/auth/register', {'name':name.trim(),'email':email.trim(),'password':password}, {200,201});
-  Future<void> login({required String email,required String password}) => _requestSession('/api/auth/login', {'email':email.trim(),'password':password}, {200});
-
+  Future<void> register(String name,String email,String password)=>_requestSession('/api/auth/register',{'name':name.trim(),'email':email.trim(),'password':password},{200,201});
+  Future<void> login({required String email,required String password})=>_requestSession('/api/auth/login',{'email':email.trim(),'password':password},{200});
   Future<void> _requestSession(String path,Map<String,dynamic> body,Set<int> successCodes) async {
-    _isLoading=true; _error=null; notifyListeners();
-    try {
-      final response=await http.post(Uri.parse('$_baseUrl$path'),headers: const {'Content-Type':'application/json'},body:jsonEncode(body)).timeout(const Duration(seconds:25));
+    _isLoading=true;_error=null;notifyListeners();
+    try{
+      final response=await http.post(Uri.parse('$_baseUrl$path'),headers:const{'Content-Type':'application/json'},body:jsonEncode(body)).timeout(const Duration(seconds:25));
       final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
-      if(!successCodes.contains(response.statusCode)) throw Exception(decoded['message']?.toString() ?? 'Request failed (${response.statusCode})');
+      if(!successCodes.contains(response.statusCode))throw Exception(decoded['message']?.toString()??'Request failed (${response.statusCode})');
       await _saveSession(decoded);
-    } catch(e) { _error=e.toString().replaceFirst('Exception: ',''); rethrow; }
-    finally { _isLoading=false; notifyListeners(); }
+    }catch(e){_error=e.toString().replaceFirst('Exception: ','');rethrow;}
+    finally{_isLoading=false;notifyListeners();}
   }
-
+  Future<String> _launchWalletRequest(String endpoint,Map<String,dynamic>? body,String action) async {
+    if(_token==null)throw Exception('Please sign in first');
+    final request=await _request('POST',endpoint,body:body);
+    final launched=await launchUrl(Uri.parse(request['deepLink'].toString()),mode:LaunchMode.externalApplication);
+    if(!launched)throw Exception('Could not open TronLink. Install TronLink and try again.');
+    final actionId=request['actionId'].toString();
+    for(var i=0;i<60;i++){
+      await Future<void>.delayed(const Duration(seconds:2));
+      final status=await _request('GET','/api/token/wallet/requests/$actionId');
+      if(status['status']=='expired')throw Exception('Wallet request expired. Please try again.');
+      if(status['status']=='callback_received'){
+        final callback=Map<String,dynamic>.from(status['callback'] as Map? ?? {});
+        if(callback['code']!=0)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet request was rejected.');
+        if(action=='connect'){
+          final address=callback['address']?.toString();
+          if(address==null||address.isEmpty)throw Exception('Wallet did not return an address.');
+          _walletAddress=address;
+          final prefs=await SharedPreferences.getInstance();
+          await prefs.setString('tronWalletAddress',address);
+          notifyListeners();
+          return address;
+        }
+        final hash=callback['transactionHash']?.toString();
+        if(hash==null||hash.isEmpty)throw Exception('Wallet callback did not include a transaction hash.');
+        return hash;
+      }
+    }
+    throw Exception('No response received from TronLink. Return to the app and retry the request.');
+  }
+  Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',null,'connect');
+  Future<Map<String,dynamic>> executeTokenAction(String action,Map<String,dynamic> params) async {
+    final address=_walletAddress;
+    if(address==null)throw Exception('Connect your TRON wallet first.');
+    final prepared=await _request('POST','/api/token/prepare/$action',body:{...params,'signerAddress':address});
+    final tx=Map<String,dynamic>.from(prepared['transaction'] as Map);
+    final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign');
+    var lastStatus='pending';
+    for(var i=0;i<30;i++){
+      await Future<void>.delayed(const Duration(seconds:2));
+      try{
+        final verified=await _request('GET','/api/token/transactions/$hash');
+        lastStatus=verified['status']?.toString()??'pending';
+        if(lastStatus=='confirmed')return {...verified,'transactionHash':hash};
+        if(lastStatus=='failed')throw Exception('The TRON network reported a failed transaction.');
+      }catch(e){if(e.toString().contains('failed transaction'))rethrow;}
+    }
+    return {'transactionHash':hash,'status':lastStatus,'confirmed':false,'message':'Wallet submitted the transaction. On-chain confirmation is still pending; verify it again shortly.'};
+  }
   Future<void> logout() async {
     final prefs=await SharedPreferences.getInstance();
-    for(final key in ['token','userId','name','email']) { await prefs.remove(key); }
-    _token=null; _userId=null; _name=null; _email=null; notifyListeners();
+    for(final key in ['token','userId','name','email','tronWalletAddress']){await prefs.remove(key);}
+    _token=null;_userId=null;_name=null;_email=null;_walletAddress=null;notifyListeners();
   }
 }
