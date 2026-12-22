@@ -14,7 +14,8 @@ class _HomeScreenState extends State<HomeScreen>{
  Map<String,dynamic>? _token,_native,_history,_simulation;
  bool _loading=false,_connecting=false;
  String? _error;
- @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}\n @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
+ @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
+ @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   final r=await http.get(Uri.parse('$_baseUrl$path'),headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
   final data=jsonDecode(r.body) as Map<String,dynamic>;
