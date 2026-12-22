@@ -117,7 +117,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
-  if (!/^\d+$/.test(String(amountRaw || "")) || BigInt(amountRaw) <= 0n) throw new Error("amountRaw must be a positive integer in the token's smallest units");
+  if (!/^\d+$/.test(String(amountRaw || "")) || (action !== "approve" && BigInt(amountRaw) <= 0n)) throw new Error("amountRaw must be a non-negative integer for approval, and positive for other actions");
   const amount = String(amountRaw);
   let selector, parameters;
   if (action === "transfer") {
