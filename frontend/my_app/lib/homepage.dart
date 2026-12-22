@@ -28,7 +28,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
   if(token==null){setState(()=>_error='Please sign in again.');return;}
   if(address.isEmpty){setState(()=>_error='Connect a wallet or enter a public TRON address.');return;}
-  setState(()=>{_loading=true,_error=null});
+  setState(() { _loading = true; _error = null; });
   try{
    final q={'address':address};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
@@ -40,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen>{
    String? tokenError;
    try{tokenData=await _get(tokenPath,token);}catch(e){tokenError=e.toString().replaceFirst('Exception: ','');}
    if(!mounted)return;
-   setState(()=>{_native=results[0],_history=results[1],_token=tokenData,_error=tokenError});
+   setState(() { _native = results[0]; _history = results[1]; _token = tokenData; _error = tokenError; });
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
