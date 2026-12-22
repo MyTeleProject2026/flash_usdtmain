@@ -82,3 +82,14 @@ export function getWalletDappConfig() {
   const config = getNetworkConfig();
   return { dappUrl, callbackUrl, chainId: config.chainId, network: config.network };
 }
+
+export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
+  if (process.env.TRON_TRX_TRANSFER_ENABLED !== "true") throw new Error("TRX transfers are disabled by server configuration");
+  const web = getTronWeb();
+  if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
+  if (!/^\\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
+  const transaction = await web.transactionBuilder.sendTrx(recipientAddress, Number(amountSun), signerAddress);
+  if (!transaction?.txID || !transaction?.raw_data_hex) throw new Error("TRON node did not return an unsigned TRX transaction");
+  const config = getNetworkConfig();
+  return { network: config.network, chainId: config.chainId, action: "trx-transfer", signerAddress, method: "TransferContract", transaction, signingRequired: true, broadcastByServer: false };
+}
