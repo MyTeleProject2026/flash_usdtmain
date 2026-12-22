@@ -4,6 +4,7 @@ import 'package:my_app/bottomnavigationbar.dart';
 import 'package:my_app/create_account.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,13 +27,13 @@ class _LoginScreenState extends State<LoginScreen> {
   @override Widget build(BuildContext context) {
     final auth=context.watch<authprovider>();
     return Scaffold(
-      backgroundColor:const Color(0xFF061426),
-      body:SafeArea(child:Center(child:SingleChildScrollView(
+      backgroundColor:VexaColors.navy,
+      body:VexaBackground(child:SafeArea(child:Center(child:SingleChildScrollView(
         padding:const EdgeInsets.all(24),
         child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(
           crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisAlignment:MainAxisAlignment.center,
           children:[
-            SizedBox(width:88,height:88,child:SvgPicture.asset('assets/images/vexawallet_logo.svg')),
+            const Center(child:VexaLogo(size:88)),
             const SizedBox(height:18),
             const Text('VexaWallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
             const SizedBox(height:8),
@@ -46,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
             TextButton(onPressed:auth.isLoading?null:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>CreateAccountScreen())),child:const Text('Create an account',style:TextStyle(color:Colors.white))),
           ],
         )),
-      ))),
+      )))),
     );
   }
 }
