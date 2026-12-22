@@ -134,9 +134,9 @@ class _AllowancePageState extends State<AllowancePage> {
     final rawAmount = _amount.text.trim();
     if (!RegExp(r'^[0-9]+$').hasMatch(rawAmount) ||
         BigInt.tryParse(rawAmount) == null ||
-        BigInt.parse(rawAmount) <= BigInt.zero) {
+        BigInt.parse(rawAmount) < BigInt.zero) {
       setState(() => _actionMessage =
-          'Enter a positive whole-number amount in raw token units.');
+          'Enter a whole-number amount in raw token units. Use 0 to revoke the allowance.');
       return;
     }
 
