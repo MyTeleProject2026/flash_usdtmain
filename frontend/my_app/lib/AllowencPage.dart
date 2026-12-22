@@ -12,7 +12,7 @@ class _AllowancePageState extends State<AllowancePage>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
  final _owner=TextEditingController(),_spender=TextEditingController(),_contract=TextEditingController(),_amount=TextEditingController();
  Map<String,dynamic>? _data;bool _loading=false;String? _error,_actionMessage;
- @override void dispose(){_owner.dispose();_spender.dispose();_contract.dispose();_amount.dispose();super.dispose();}
+ @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_owner.text.isEmpty&&wallet!=null)_owner.text=wallet;}\n @override void dispose(){_owner.dispose();_spender.dispose();_contract.dispose();_amount.dispose();super.dispose();}
  Future<void> _check()async{
   final auth=context.read<authprovider>(),token=auth.token;
   if(token==null){setState(()=>_error='Please sign in again.');return;}
