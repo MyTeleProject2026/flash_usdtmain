@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/bottomnavigationbar.dart';
 import 'package:my_app/create_account.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
