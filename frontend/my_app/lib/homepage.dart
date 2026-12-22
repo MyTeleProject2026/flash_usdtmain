@@ -12,7 +12,7 @@ class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-i41s.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_simulation;
- bool _loading=false,_connecting=false;
+ bool _loading=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
@@ -21,17 +21,6 @@ class _HomeScreenState extends State<HomeScreen>{
   final data=jsonDecode(r.body) as Map<String,dynamic>;
   if(r.statusCode<200||r.statusCode>=300)throw Exception(data['message']?.toString()??'Request failed (${r.statusCode})');
   return data;
- }
- Future<void> _connect()async{
-  setState(()=>_connecting=true);
-  try{
-   final address=await context.read<authprovider>().connectWallet();
-   if(!mounted)return;
-   _address.text=address;
-   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Wallet connected. The public address is linked; no private key was shared.')));
-   await _refresh();
-  }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
-  finally{if(mounted)setState(()=>_connecting=false);}
  }
  Future<void> _refresh()async{
   final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
@@ -67,11 +56,11 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
-  return Scaffold(backgroundColor:const Color(0xFF110336),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
+  return Scaffold(backgroundColor:const Color(0xFF062D27),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
    Text('Hello, ${auth.name??'User'}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
    const SizedBox(height:6),const Text('TRON network dashboard',style:TextStyle(color:Colors.white70)),
    const SizedBox(height:18),
-   OutlinedButton.icon(onPressed:_connecting?null:_connect,icon:const Icon(Icons.account_balance_wallet),label:Text(_connecting?'Waiting for TronLink…':auth.walletAddress==null?'Connect TronLink wallet':'Connected: ${auth.walletAddress}')),
+   Card(color:const Color(0xFF06483B),child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[const Icon(Icons.verified_user,color:Color(0xFF5CF2C2)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Imported TRON wallet',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(auth.walletAddress??'Wallet address unavailable',style:const TextStyle(color:Colors.white70),overflow:TextOverflow.ellipsis)]))]))),
    const SizedBox(height:12),
    TextField(controller:_address,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Public TRON address',labelStyle:TextStyle(color:Colors.white70),hintText:'T...',hintStyle:TextStyle(color:Colors.white38))),
    const SizedBox(height:10),
