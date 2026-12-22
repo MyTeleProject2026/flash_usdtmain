@@ -13,7 +13,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _name=TextEditingController(),_email=TextEditingController(),_password=TextEditingController(),_confirm=TextEditingController(),_address=TextEditingController(),_privateKey=TextEditingController();
   bool _showKey=false,_showPassword=false;
   @override void dispose(){_name.dispose();_email.dispose();_password.dispose();_confirm.dispose();_address.dispose();_privateKey.dispose();super.dispose();}
-  InputDecoration _decoration(String label,IconData icon,{Widget? suffix})=>InputDecoration(labelText:label,prefixIcon:Icon(icon),suffixIcon:suffix,filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none));
+  InputDecoration _decoration(String label,IconData icon,{Widget? suffix})=>InputDecoration(labelText:label,prefixIcon:Icon(icon),suffixIcon:suffix,filled:true,fillColor:const Color(0xFF102B49),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:Color(0xFF254A70))));
   Future<void> _register() async {
     if(!_form.currentState!.validate())return;
     try {
@@ -27,13 +27,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
   @override Widget build(BuildContext context) {
     final auth=context.watch<authprovider>();
-    return Scaffold(backgroundColor:const Color(0xFF062D27),body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(
+    return Scaffold(backgroundColor:const Color(0xFF061426),body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(
       constraints:const BoxConstraints(maxWidth:460),child:Form(key:_form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Center(child:SizedBox(width:88,height:88,child:SvgPicture.asset('assets/images/vexawallet_logo.svg'))),
         const SizedBox(height:10),
         const Text('Create your VexaWallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.bold)),
         const SizedBox(height:6),
-        const Text('Create an account and import your TRON wallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70)),
+        const Text('Create an account and import your TRON wallet',textAlign:TextAlign.center,style:TextStyle(color:const Color(0xFFB8D0E8))),
         const SizedBox(height:24),
         TextFormField(controller:_name,decoration:_decoration('Username',Icons.person_outline),textCapitalization:TextCapitalization.none,validator:(v)=>v==null||v.trim().isEmpty?'Username is required':v.trim().length>80?'Username is too long':null),
         const SizedBox(height:12),
@@ -47,9 +47,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         const SizedBox(height:12),
         TextFormField(controller:_privateKey,obscureText:!_showKey,autocorrect:false,enableSuggestions:false,decoration:_decoration('TRON wallet private key',Icons.key_outlined,suffix:IconButton(icon:Icon(_showKey?Icons.visibility_off:Icons.visibility),onPressed:()=>setState(()=>_showKey=!_showKey))),validator:(v)=>v==null||!RegExp(r'^(0x)?[0-9a-fA-F]{64}$').hasMatch(v.trim())?'Enter a valid 64-character private key':null),
         const SizedBox(height:12),
-        const Text('Your private key is checked and stored only in this device secure storage. It is never sent to the VexaWallet server.',style:TextStyle(color:Colors.white70,fontSize:12)),
+        const Text('Your private key is checked and stored only in this device secure storage. It is never sent to the VexaWallet server.',style:TextStyle(color:const Color(0xFFB8D0E8),fontSize:12)),
         const SizedBox(height:20),
-        FilledButton(style:FilledButton.styleFrom(backgroundColor:const Color(0xFF00B88A),foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:16)),onPressed:auth.isLoading?null:_register,child:auth.isLoading?const SizedBox(height:20,width:20,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Create VexaWallet account')),
+        FilledButton(style:FilledButton.styleFrom(backgroundColor:const Color(0xFF087FE8),foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:16)),onPressed:auth.isLoading?null:_register,child:auth.isLoading?const SizedBox(height:20,width:20,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Create VexaWallet account')),
       ])),
     )))));
   }
