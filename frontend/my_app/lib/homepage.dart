@@ -56,11 +56,11 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
-  return Scaffold(backgroundColor:const Color(0xFF062D27),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
+  return Scaffold(backgroundColor:const Color(0xFF061426),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
    Text('VexaWallet',style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
    const SizedBox(height:6),Text('Welcome, ${auth.name??'User'} · TRON wallet dashboard',style:const TextStyle(color:Colors.white70)),
    const SizedBox(height:18),
-   Card(color:const Color(0xFF06483B),child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[const Icon(Icons.verified_user,color:Color(0xFF5CF2C2)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Imported TRON wallet',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(auth.walletAddress??'Wallet address unavailable',style:const TextStyle(color:Colors.white70),overflow:TextOverflow.ellipsis)]))]))),
+   Card(color:const Color(0xFF12385D),child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[const Icon(Icons.verified_user,color:Color(0xFF5CF2C2)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Imported TRON wallet',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(auth.walletAddress??'Wallet address unavailable',style:const TextStyle(color:Colors.white70),overflow:TextOverflow.ellipsis)]))]))),
    const SizedBox(height:12),
    TextField(controller:_address,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Public TRON address',labelStyle:TextStyle(color:Colors.white70),hintText:'T...',hintStyle:TextStyle(color:Colors.white38))),
    const SizedBox(height:10),
@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen>{
    const SizedBox(height:12),
    FilledButton(onPressed:_loading?null:_refresh,child:_loading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('Refresh on-chain data')),
    if(_error!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(_error!,style:const TextStyle(color:Colors.redAccent))),
-   if(_native!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   if(_native!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Native TRX',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
     _line('Balance',_native!['trx']),_line('Network',_native!['network']),
     const Divider(color:Colors.white24),const Text('Bandwidth',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
@@ -77,19 +77,19 @@ class _HomeScreenState extends State<HomeScreen>{
     const Text('Energy',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
     _line('Energy used / limit','${_native!['energy']?['energyUsed']??0} / ${_native!['energy']?['energyLimit']??0}'),
    ]))),
-   if(_token!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   if(_token!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('TRC20 token balance',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
     Text('${_token!['name']} (${_token!['symbol']})',style:const TextStyle(color:Colors.white70)),
     Text('${_token!['balance']}',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),
     _line('Decimals',_token!['decimals']),_line('Contract',_token!['contractAddress']),_line('Raw units',_token!['rawBalance']),
    ]))),
-   if(_simulation!=null)Card(color:const Color(0xFF3A2A00),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   if(_simulation!=null)Card(color:const Color(0xFF3B2D12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('SIMULATION ONLY — NOT ON-CHAIN',style:TextStyle(color:Colors.amberAccent,fontWeight:FontWeight.bold)),
     Text('${_simulation!['balance']} ${_simulation!['symbol']}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
     Text(_simulation!['notice']?.toString()??'Simulated display value only.',style:const TextStyle(color:Colors.white70)),
    ]))),
    OutlinedButton(onPressed:_loadSimulation,child:const Text('Load separate simulation balance')),
-   if(_history!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   if(_history!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Recent confirmed transactions',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
     if(txs.isEmpty&&tokenTxs.isEmpty)const Text('No confirmed history returned for this address.',style:TextStyle(color:Colors.white70)),
     ...txs.take(8).map((tx)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(tx['txID']?.toString()??'TRX transaction',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white)),subtitle:Text('Block ${tx['blockNumber']??'—'} · ${tx['raw_data']?['contract']?[0]?['type']??'TRX'}',style:const TextStyle(color:Colors.white60)))),
