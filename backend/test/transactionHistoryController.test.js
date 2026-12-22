@@ -1,0 +1,98 @@
+import test, { mock } from "node:test";
+import assert from "node:assert/strict";
+import PreparedTransaction from "../src/server/models/PreparedTransaction.js";
+import { listPreparedTransactions } from "../src/server/controllers/tokenController.js";
+
+function response() {
+  return {
+    statusCode: 200,
+    body: undefined,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+test("transaction history is scoped to the authenticated user and capped", async () => {
+  const userId = "65a000000000000000000011";
+  const records = [{
+    txID: "a".repeat(64),
+    action: "transfer",
+    network: "testnet",
+    chainId: "0xcd8690dc",
+    signerAddress: "TExampleAddress",
+    contractAddress: "TExampleContract",
+    status: "submitted",
+    createdAt: new Date("2026-12-22T00:00:00Z"),
+  }];
+  let query;
+  const find = mock.method(PreparedTransaction, "find", (filter) => {
+    query = { filter, sort: null, limit: null, select: null };
+    return {
+      sort(value) { query.sort = value; return this; },
+      limit(value) { query.limit = value; return this; },
+      select(value) { query.select = value; return this; },
+      lean: async () => records,
+    };
+  });
+  const original = process.env.TRON_NETWORK;
+  process.env.TRON_NETWORK = "testnet";
+  process.env.TRON_TESTNET_ENABLED = "true";
+  process.env.TRON_RPC_URL = "https://testnet.example/rpc";
+  process.env.TRON_CHAIN_ID = "0xcd8690dc";
+  try {
+    const res = response();
+    await listPreparedTransactions({ user: { _id: userId }, query: { limit: "500" } }, res);
+    assert.deepEqual(query.filter, { userId });
+    assert.deepEqual(query.sort, { createdAt: -1 });
+    assert.equal(query.limit, 100);
+    assert.match(query.select, /txID action network/);
+    assert.equal(res.body.network, "testnet");
+    assert.equal(res.body.transactions[0].transactionHash, "a".repeat(64));
+    assert.equal(res.body.transactions[0].status, "submitted");
+    assert.equal("userId" in res.body.transactions[0], false);
+  } finally {
+    find.mock.restore();
+    if (original === undefined) delete process.env.TRON_NETWORK;
+    else process.env.TRON_NETWORK = original;
+    delete process.env.TRON_TESTNET_ENABLED;
+    delete process.env.TRON_RPC_URL;
+    delete process.env.TRON_CHAIN_ID;
+  }
+});
+
+test("transaction history returns an empty list when the user has no transactions", async () => {
+  const find = mock.method(PreparedTransaction, "find", () => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => [],
+  }));
+  const original = {
+    network: process.env.TRON_NETWORK,
+    enabled: process.env.TRON_TESTNET_ENABLED,
+    rpc: process.env.TRON_RPC_URL,
+    chain: process.env.TRON_CHAIN_ID,
+  };
+  Object.assign(process.env, {
+    TRON_NETWORK: "testnet",
+    TRON_TESTNET_ENABLED: "true",
+    TRON_RPC_URL: "https://testnet.example/rpc",
+    TRON_CHAIN_ID: "0xcd8690dc",
+  });
+  try {
+    const res = response();
+    await listPreparedTransactions({ user: { _id: "65a000000000000000000012" }, query: {} }, res);
+    assert.deepEqual(res.body.transactions, []);
+  } finally {
+    find.mock.restore();
+    for (const [key, value] of Object.entries({
+      TRON_NETWORK: original.network,
+      TRON_TESTNET_ENABLED: original.enabled,
+      TRON_RPC_URL: original.rpc,
+      TRON_CHAIN_ID: original.chain,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
