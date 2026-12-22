@@ -10,7 +10,7 @@ class MyApp extends StatelessWidget{
  @override Widget build(BuildContext context)=>ChangeNotifierProvider(
   create:(_)=>authprovider(),
   child:MaterialApp(title:'VexaWallet',debugShowCheckedModeBanner:false,
-   theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF00B88A)),useMaterial3:true,fontFamily:'Poppins'),
+   theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF168BFF)),useMaterial3:true,fontFamily:'Poppins'),
    home:const SessionGate(),
   ),
  );
