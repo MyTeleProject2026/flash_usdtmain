@@ -6,7 +6,8 @@ import 'package:provider/provider.dart';
 import 'package:my_app/vexa_ui.dart';
 
 class HomeScreen extends StatefulWidget {
- const HomeScreen({super.key});
+ const HomeScreen({super.key, this.onNavigate});
+ final ValueChanged<int>? onNavigate;
  @override State<HomeScreen> createState()=>_HomeScreenState();
 }
 class _HomeScreenState extends State<HomeScreen>{
@@ -27,7 +28,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
   if(token==null){setState(()=>_error='Please sign in again.');return;}
   if(address.isEmpty){setState(()=>_error='Connect a wallet or enter a public TRON address.');return;}
-  setState((){_loading=true;_error=null;});
+  setState(()=>{_loading=true,_error=null});
   try{
    final q={'address':address};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
@@ -39,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen>{
    String? tokenError;
    try{tokenData=await _get(tokenPath,token);}catch(e){tokenError=e.toString().replaceFirst('Exception: ','');}
    if(!mounted)return;
-   setState((){_native=results[0];_history=results[1];_token=tokenData;_error=tokenError;});
+   setState(()=>{_native=results[0],_history=results[1],_token=tokenData,_error=tokenError});
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
@@ -76,10 +77,10 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 22),
         VexaPanel(
           padding: const EdgeInsets.all(20),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1267B5), Color(0xFF0B3B70), Color(0xFF102B49)]),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF167B4B), Color(0xFF0B4A2D), Color(0xFF092719)]),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Text('TOTAL USDT BALANCE', style: TextStyle(color: Color(0xFFD4EDFF), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+              const Text('TOTAL USDT BALANCE', style: TextStyle(color: Color(0xFFD4FFE5), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
               const Spacer(), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(20)), child: Text((_native?['network'] ?? 'Network not loaded').toString().toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700))),
             ]),
             const SizedBox(height: 15),
@@ -88,26 +89,26 @@ class _HomeScreenState extends State<HomeScreen>{
               Expanded(child: Text('$tokenBalance $symbol', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
             ]),
             const SizedBox(height: 7),
-            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2FFE0), fontSize: 11)),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
               const SizedBox(width: 10),
-              Expanded(child: OutlinedButton.icon(onPressed: () { setState(() { _error = null; }); }, icon: const Icon(Icons.account_balance_wallet_outlined, size: 17), label: const Text('Wallet'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)))),
+              Expanded(child: OutlinedButton.icon(onPressed: () => widget.onNavigate?.call(1), icon: const Icon(Icons.swap_horiz_rounded, size: 17), label: const Text('Transfer'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)))),
             ]),
           ]),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
         const SizedBox(height: 18),
-        const VexaSectionTitle('Quick actions', subtitle: 'Wallet tools and token controls'),
+        const VexaSectionTitle('Quick actions', subtitle: 'Open wallet tools directly'),
         Row(children: [
-          _actionTile(Icons.arrow_upward_rounded, 'Send', 'Transfer', () => _showInfo('Open the Transfer tab to prepare a wallet transaction.')),
+          _actionTile(Icons.arrow_upward_rounded, 'Send', 'Transfer', () => widget.onNavigate?.call(1)),
           const SizedBox(width: 10),
-          _actionTile(Icons.swap_horiz_rounded, 'Manage', 'Tokens', () => _showInfo('Token operations are available in the Transfer tab.')),
+          _actionTile(Icons.swap_horiz_rounded, 'Manage', 'Tokens', () => widget.onNavigate?.call(1)),
           const SizedBox(width: 10),
-          _actionTile(Icons.verified_user_outlined, 'Approve', 'Allowance', () => _showInfo('Select the Allowance tab to inspect or approve a spender.')),
+          _actionTile(Icons.verified_user_outlined, 'Approve', 'Allowance', () => widget.onNavigate?.call(2)),
           const SizedBox(width: 10),
-          _actionTile(Icons.shield_outlined, 'Secure', 'Backup', () => _showInfo('Use the Backup tab to manage wallet backup options.')),
+          _actionTile(Icons.shield_outlined, 'Secure', 'Backup', () => widget.onNavigate?.call(3)),
         ]),
         const SizedBox(height: 20),
         const VexaSectionTitle('Wallet resources', subtitle: 'Live TRON account resources'),
@@ -140,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen>{
      Text(title, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
      Text(subtitle, style: const TextStyle(color: VexaColors.muted, fontSize: 9)),
    ])),
- ));
+  ));
  Widget _resourceRow(String label, String value, IconData icon) => Row(children: [
    Icon(icon, color: VexaColors.cyan, size: 19), const SizedBox(width: 10),
    Expanded(child: Text(label, style: const TextStyle(color: VexaColors.muted, fontSize: 12))),
@@ -158,8 +159,4 @@ class _HomeScreenState extends State<HomeScreen>{
      const Icon(Icons.chevron_right_rounded, color: VexaColors.muted, size: 18),
    ]),
  );
- void _showInfo(String message) {
-   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: VexaColors.panelLight));
- }
-
 }
