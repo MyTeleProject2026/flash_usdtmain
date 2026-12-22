@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig } from "../services/tronService.js";
+import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt } from "../services/tronService.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
 export const getNetwork=asyncHandler(async(_req,res)=>{const c=getNetworkConfig();res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null});});
@@ -53,12 +53,13 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   if(prepared.contractAddress&&actualContract&&actualContract!==prepared.contractAddress)return res.status(409).json({message:"Confirmed transaction contract does not match the prepared transaction"});
   const info=await web.trx.getTransactionInfo(txID);
   if(!info?.id||String(info.id).toLowerCase()!==txID)return res.status(502).json({message:"Confirmed transaction receipt is not available from the configured node"});
-  const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"UNKNOWN").toUpperCase();
-  const succeeded=receiptResult==="SUCCESS";
-  const status=succeeded?"confirmed":"failed";
-  await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:succeeded?null:receiptResult}});
-  if(succeeded)await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
-  res.json({txID,network:prepared.network,status,confirmed:succeeded,finality:"solidified",receiptResult,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null});
+  const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"").toUpperCase();
+  const status=classifyConfirmedReceipt(receiptResult);
+  if(status!=="pending"){
+    await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
+    if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
+  }
+  res.json({txID,network,status,confirmed:status==="confirmed",finality:"solidified",receiptResult:receiptResult||null,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null});
 });
 
 export const listPreparedTransactions=asyncHandler(async(req,res)=>{
