@@ -8,7 +8,7 @@ const keys = [
   "TRON_MAINNET_ENABLED",
   "TRON_RPC_URL",
   "TRON_CONTRACT_ADDRESS",
-  "TRON_TOKEN_DECIMALS",
+  "TRON_TOKEN_DECIMALS",\n  "TRON_CHAIN_ID",
 ];
 
 function withEnvironment(values, run) {
@@ -38,7 +38,7 @@ test("testnet configuration requires explicit enablement and HTTPS RPC", () => {
     assert.equal(config.network, "testnet");
     assert.equal(config.fullHost, "https://testnet.example/rpc");
     assert.equal(config.contractAddress, "TTestContractAddress");
-    assert.equal(config.decimals, 6);
+    assert.equal(config.decimals, 6);\n    assert.equal(config.chainId, "0x94a9059e");
   });
 });
 
@@ -67,5 +67,16 @@ test("rejects unknown networks and non-HTTPS RPC endpoints", () => {
     TRON_RPC_URL: "http://localhost:9090",
   }, () => {
     assert.throws(() => getNetworkConfig(), /HTTPS endpoint/);
+  });
+});
+
+test("rejects a mainnet chain identifier on testnet", () => {
+  withEnvironment({
+    TRON_NETWORK: "testnet",
+    TRON_TESTNET_ENABLED: "true",
+    TRON_RPC_URL: "https://testnet.example/rpc",
+    TRON_CHAIN_ID: "0x2b6653dc",
+  }, () => {
+    assert.throws(() => getNetworkConfig(), /does not match the selected network/);
   });
 });
