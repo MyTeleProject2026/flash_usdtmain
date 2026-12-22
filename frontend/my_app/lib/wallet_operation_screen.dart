@@ -211,7 +211,7 @@ class WalletOperationHub extends StatelessWidget {
     ('mint', 'Mint', 'Contract-authorized mint only', Icons.add_circle_outline),
     ('burn', 'Burn', 'Burn tokens you hold', Icons.local_fire_department_outlined),
     ('approve', 'Approve', 'Set spender allowance', Icons.verified_user_outlined),
-    ('withdraw', 'Withdraw', 'Send native TRX', Icons.account_balance_wallet_outlined),
+    ('withdraw', 'Withdraw', 'Withdraw TRC-20 tokens', Icons.account_balance_wallet_outlined),
   ];
 
   @override
