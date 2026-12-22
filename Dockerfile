@@ -4,6 +4,6 @@ WORKDIR /app/backend
 COPY backend/package.json ./package.json
 RUN npm install --omit=dev --no-audit --no-fund
 COPY backend/ ./
-RUN npm run build
+RUN npm run build && npm test
 EXPOSE 3002
 CMD ["npm", "start"]
