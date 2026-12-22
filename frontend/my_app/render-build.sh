@@ -14,10 +14,6 @@ export PATH="$FLUTTER_HOME/bin:$PATH"
 flutter config --no-analytics
 flutter pub get
 
-# Keep analyzer findings visible without allowing legacy lint debt to block
-# release. Compilation and automated tests below remain hard deployment gates.
-if ! flutter analyze --no-pub; then
-  echo "Flutter analyzer reported lint issues; continuing to mandatory tests and web compilation."
-fi
+# Automated widget/unit tests and the release web compiler are hard gates.
 flutter test --no-pub --reporter expanded
 flutter build web --release --no-wasm-dry-run --dart-define=API_BASE_URL="$API_BASE_URL"
