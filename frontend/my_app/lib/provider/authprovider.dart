@@ -232,7 +232,6 @@ class authprovider with ChangeNotifier {
     _name = null;
     _email = null;
     _walletAddress = null;
-    await _secureStorage.delete(key: _walletKeyStorageKey);
     notifyListeners();
   }
 }
