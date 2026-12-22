@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:my_app/bottomnavigationbar.dart';
 import 'package:my_app/create_account.dart';
 import 'package:my_app/provider/authprovider.dart';
@@ -25,17 +26,17 @@ class _LoginScreenState extends State<LoginScreen> {
   @override Widget build(BuildContext context) {
     final auth=context.watch<authprovider>();
     return Scaffold(
-      backgroundColor:const Color(0xFF110336),
+      backgroundColor:const Color(0xFF062D27),
       body:SafeArea(child:Center(child:SingleChildScrollView(
         padding:const EdgeInsets.all(24),
         child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(
           crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisAlignment:MainAxisAlignment.center,
           children:[
-            const Icon(Icons.account_balance_wallet,color:Colors.white,size:54),
+            SizedBox(width:88,height:88,child:SvgPicture.asset('assets/images/vexawallet_logo.svg')),
             const SizedBox(height:18),
-            const Text('MTP Test Wallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
+            const Text('VexaWallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
             const SizedBox(height:8),
-            const Text('Sign in to your testnet account',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70)),
+            const Text('Secure access to your TRON wallet',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70)),
             const SizedBox(height:28),
             TextField(controller:_email,keyboardType:TextInputType.emailAddress,autofillHints:const [AutofillHints.username],decoration:const InputDecoration(labelText:'Email',filled:true,fillColor:Colors.white,border:OutlineInputBorder())),
             const SizedBox(height:14),
