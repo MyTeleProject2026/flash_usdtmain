@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/wallet_operation_screen.dart';
+import 'package:my_app/vexa_ui.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -12,7 +13,7 @@ void main() {
     'transferFrom': 'Transfer from',
     'approve': 'Approve spender',
     'send': 'Send tokens',
-    'withdraw': 'Withdraw TRX',
+    'withdraw': 'Withdraw TRC-20 tokens',
   };
 
   for (final entry in actions.entries) {
@@ -38,7 +39,7 @@ void main() {
       ),
     );
     expect(find.byType(SelectableText), findsOneWidget);
-    expect(find.textContaining('real contract call'), findsOneWidget);
+    expect(find.byType(VexaNotice), findsWidgets);
     expect(find.byType(TextField), findsNWidgets(3));
   });
 }
