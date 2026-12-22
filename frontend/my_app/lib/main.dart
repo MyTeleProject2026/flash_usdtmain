@@ -11,9 +11,9 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF061426);
-    const panel = Color(0xFF102B49);
-    const cyan = Color(0xFF35D7FF);
+    const navy = Color(0xFF061A14);
+    const panel = Color(0xFF103526);
+    const cyan = Color(0xFF59F0A5);
     return ChangeNotifierProvider(
       create: (_) => authprovider(),
       child: MaterialApp(
@@ -21,28 +21,28 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF168BFF),
+            seedColor: const Color(0xFF16A765),
             brightness: Brightness.dark,
           ).copyWith(secondary: cyan),
           useMaterial3: true,
           fontFamily: 'Poppins',
           scaffoldBackgroundColor: navy,
           appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF0A2038),
+            backgroundColor: Color(0xFF08251A),
             foregroundColor: Colors.white,
           ),
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
             fillColor: panel,
-            labelStyle: const TextStyle(color: Color(0xFFB8D0E8)),
-            hintStyle: const TextStyle(color: Color(0xFF7895B5)),
+            labelStyle: const TextStyle(color: Color(0xFFB8E8CC)),
+            hintStyle: const TextStyle(color: Color(0xFF83B99B)),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFF254A70)),
+              borderSide: const BorderSide(color: Color(0xFF397A56)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFF254A70)),
+              borderSide: const BorderSide(color: Color(0xFF397A56)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -51,7 +51,7 @@ class MyApp extends StatelessWidget {
           ),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF087FE8),
+              backgroundColor: const Color(0xFF16A765),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
