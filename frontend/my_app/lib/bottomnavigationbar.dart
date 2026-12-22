@@ -3,6 +3,7 @@ import 'package:iconsax/iconsax.dart';
 import 'package:my_app/AllowencPage.dart';
 import 'package:my_app/homepage.dart';
 import 'package:my_app/mintAndBurn.dart';
+import 'package:my_app/wallet_backup_screen.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -10,7 +11,7 @@ class HomePage extends StatefulWidget {
 }
 class _HomePageState extends State<HomePage> {
   int _selectedIndex=0;
-  late final List<Widget> _screens=[const HomeScreen(),const SwapScreen(),const AllowancePage()];
+  late final List<Widget> _screens=[const HomeScreen(),const SwapScreen(),const AllowancePage(),const WalletBackupScreen()];
   @override Widget build(BuildContext context)=>Scaffold(
     body:_screens[_selectedIndex],
     bottomNavigationBar:BottomNavigationBar(
@@ -23,6 +24,7 @@ class _HomePageState extends State<HomePage> {
         BottomNavigationBarItem(icon:Icon(Iconsax.home),label:'Home'),
         BottomNavigationBarItem(icon:Icon(Iconsax.send_1),label:'Test Token'),
         BottomNavigationBarItem(icon:Icon(Iconsax.money),label:'Allowance'),
+        BottomNavigationBarItem(icon:Icon(Iconsax.shield),label:'Backup'),
       ],
     ),
   );
