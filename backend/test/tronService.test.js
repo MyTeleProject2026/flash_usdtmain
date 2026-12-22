@@ -8,7 +8,8 @@ const keys = [
   "TRON_MAINNET_ENABLED",
   "TRON_RPC_URL",
   "TRON_CONTRACT_ADDRESS",
-  "TRON_TOKEN_DECIMALS",\n  "TRON_CHAIN_ID",
+  "TRON_TOKEN_DECIMALS",
+  "TRON_CHAIN_ID",
 ];
 
 function withEnvironment(values, run) {
