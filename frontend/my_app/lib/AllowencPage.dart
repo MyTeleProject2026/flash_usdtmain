@@ -4,45 +4,66 @@ import 'package:http/http.dart' as http;
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
 
-class AllowancePage extends StatefulWidget {
-  const AllowancePage({super.key});
-  @override State<AllowancePage> createState()=>_AllowancePageState();
+class AllowancePage extends StatefulWidget{
+ const AllowancePage({super.key});
+ @override State<AllowancePage> createState()=>_AllowancePageState();
 }
-class _AllowancePageState extends State<AllowancePage> {
-  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
-  final _owner=TextEditingController(),_spender=TextEditingController();
-  Map<String,dynamic>? _data;bool _loading=false;String? _error;
-  @override void dispose(){_owner.dispose();_spender.dispose();super.dispose();}
-  Future<void> _check() async {
-    final token=context.read<authprovider>().token;
-    if(token==null){setState(()=>_error='Please sign in again.');return;}
-    setState((){_loading=true;_error=null;});
-    try{
-      final uri=Uri.parse('$_baseUrl/api/token/allowance').replace(queryParameters:{'owner':_owner.text.trim(),'spender':_spender.text.trim()});
-      final r=await http.get(uri,headers:{'Authorization':'Bearer $token'}).timeout(const Duration(seconds:25));
-      final body=jsonDecode(r.body) as Map<String,dynamic>;
-      if(r.statusCode!=200)throw Exception(body['message']?.toString()??'Allowance lookup failed');
-      if(mounted)setState(()=>_data=body);
-    }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
-    finally{if(mounted)setState(()=>_loading=false);}
-  }
-  @override Widget build(BuildContext context)=>Scaffold(
-    backgroundColor:const Color(0xFF110336),appBar:AppBar(title:const Text('Allowance lookup'),backgroundColor:const Color(0xFF29025A)),
-    body:ListView(padding:const EdgeInsets.all(20),children:[
-      const Text('Read the current on-chain allowance. This screen does not approve or change spending permissions.',style:TextStyle(color:Colors.white70)),
-      const SizedBox(height:18),
-      TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
-      const SizedBox(height:12),
-      TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
-      const SizedBox(height:16),
-      FilledButton(onPressed:_loading?null:_check,child:_loading?const CircularProgressIndicator():const Text('Check allowance')),
-      if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.redAccent)),
-      if(_data!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('Allowance: ${_data!['allowance']}',style:const TextStyle(color:Colors.white,fontSize:22)),
-        Text('Network: ${_data!['network']}',style:const TextStyle(color:Colors.white70)),
-        Text('Contract: ${_data!['contractAddress']}',style:const TextStyle(color:Colors.white70)),
-        Text('Raw units: ${_data!['rawAllowance']}',style:const TextStyle(color:Colors.white70)),
-      ]))),
-    ]),
-  );
+class _AllowancePageState extends State<AllowancePage>{
+ static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
+ final _owner=TextEditingController(),_spender=TextEditingController(),_contract=TextEditingController(),_amount=TextEditingController();
+ Map<String,dynamic>? _data;bool _loading=false;String? _error,_actionMessage;
+ @override void dispose(){_owner.dispose();_spender.dispose();_contract.dispose();_amount.dispose();super.dispose();}
+ Future<void> _check()async{
+  final auth=context.read<authprovider>(),token=auth.token;
+  if(token==null){setState(()=>_error='Please sign in again.');return;}
+  setState(()=>{_loading=true,_error=null});
+  try{
+   final q=<String,String>{'owner':_owner.text.trim(),'spender':_spender.text.trim()};
+   if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
+   final uri=Uri.parse('$_baseUrl/api/token/allowance').replace(queryParameters:q);
+   final r=await http.get(uri,headers:{'Authorization':'Bearer $token'}).timeout(const Duration(seconds:25));
+   final body=jsonDecode(r.body) as Map<String,dynamic>;
+   if(r.statusCode!=200)throw Exception(body['message']?.toString()??'Allowance lookup failed');
+   if(mounted)setState(()=>_data=body);
+  }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
+  finally{if(mounted)setState(()=>_loading=false);}
+ }
+ Future<void> _approve()async{
+  final auth=context.read<authprovider>(),wallet=auth.walletAddress;
+  if(wallet==null){setState(()=>_actionMessage='Connect TronLink on the Home tab first.');return;}
+  if(_spender.text.trim().isEmpty||int.tryParse(_amount.text.trim())==null||int.parse(_amount.text.trim())<=0){setState(()=>_actionMessage='Enter a valid spender and positive raw amount.');return;}
+  setState(()=>_loading=true);
+  try{
+   final result=await auth.executeTokenAction('approve',{'ownerAddress':wallet,'spenderAddress':_spender.text.trim(),'amountRaw':_amount.text.trim(),'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim()});
+   if(mounted)setState(()=>_actionMessage=result['confirmed']==true?'Approval confirmed on-chain: ${result['transactionHash']}':'Approval submitted; confirmation pending: ${result['transactionHash']}');
+   if(mounted&&result['confirmed']==true){_owner.text=wallet;await _check();}
+  }catch(e){if(mounted)setState(()=>_actionMessage=e.toString().replaceFirst('Exception: ',''));}
+  finally{if(mounted)setState(()=>_loading=false);}
+ }
+ @override Widget build(BuildContext context){
+  final auth=context.watch<authprovider>();
+  if(_owner.text.isEmpty&&auth.walletAddress!=null)_owner.text=auth.walletAddress!;
+  return Scaffold(backgroundColor:const Color(0xFF110336),appBar:AppBar(title:const Text('Allowance lookup and approval'),backgroundColor:const Color(0xFF29025A)),
+   body:ListView(padding:const EdgeInsets.all(20),children:[
+    Text('Connected wallet: ${auth.walletAddress??'Not connected'}',style:const TextStyle(color:Colors.white70)),
+    const SizedBox(height:12),const Text('Check current on-chain allowance or approve a spender. Approval requires an explicit wallet confirmation.',style:TextStyle(color:Colors.white70)),
+    TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract address (optional)',labelStyle:TextStyle(color:Colors.white70))),
+    TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
+    TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
+    const SizedBox(height:12),
+    FilledButton(onPressed:_loading?null:_check,child:const Text('Check on-chain allowance')),
+    const Divider(color:Colors.white24,height:28),
+    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Approval amount (raw token units)',labelStyle:TextStyle(color:Colors.white70))),
+    FilledButton(onPressed:_loading?null:_approve,child:const Text('Approve with TronLink')),
+    if(_loading)const Padding(padding:EdgeInsets.all(8),child:Center(child:CircularProgressIndicator())),
+    if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.redAccent)),
+    if(_actionMessage!=null)Text(_actionMessage!,style:const TextStyle(color:Colors.orangeAccent)),
+    if(_data!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     Text('Allowance: ${_data!['allowance']}',style:const TextStyle(color:Colors.white,fontSize:22)),
+     Text('Network: ${_data!['network']}',style:const TextStyle(color:Colors.white70)),
+     Text('Contract: ${_data!['contractAddress']}',style:const TextStyle(color:Colors.white70)),
+     Text('Raw units: ${_data!['rawAllowance']}',style:const TextStyle(color:Colors.white70)),
+    ]))),
+   ]));
+ }
 }
