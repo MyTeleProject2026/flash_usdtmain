@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:my_app/services/tron_wallet_import.dart';
+import 'package:my_app/services/wallet_backup_crypto.dart';
 
 class authprovider with ChangeNotifier {
   static const _secureStorage=FlutterSecureStorage();
@@ -27,9 +28,11 @@ class authprovider with ChangeNotifier {
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
     final uri=Uri.parse('$_baseUrl$path');
-    final response=method=='GET'
-      ?await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
-      :await http.post(uri,headers:headers,body:body==null?null:jsonEncode(body)).timeout(const Duration(seconds:30));
+    final encoded=body==null?null:jsonEncode(body);
+    final response=method=='GET' ? await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
+      :method=='PUT' ? await http.put(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30))
+      :method=='DELETE' ? await http.delete(uri,headers:headers).timeout(const Duration(seconds:30))
+      :await http.post(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30));
     final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
     if(response.statusCode<200||response.statusCode>=300)throw Exception(decoded['message']?.toString()??'Request failed (${response.statusCode})');
     return decoded;
@@ -142,6 +145,28 @@ class authprovider with ChangeNotifier {
       }catch(e){if(e.toString().contains('failed transaction'))rethrow;}
     }
     return {'transactionHash':hash,'status':lastStatus,'confirmed':false,'message':'Wallet submitted the transaction. On-chain confirmation is still pending; verify it again shortly.'};
+  }
+  Future<void> backupWallet(String recoveryPassword) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final key = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (key == null) throw Exception('No locally stored wallet key is available on this device.');
+    final encrypted = WalletBackupCrypto.encrypt(key, recoveryPassword);
+    await _request('PUT', '/api/auth/wallet-backup', body: encrypted);
+  }
+  Future<void> restoreWallet(String recoveryPassword) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final response = await _request('GET', '/api/auth/wallet-backup');
+    final backup = Map<String, dynamic>.from(response['backup'] as Map);
+    final privateKey = WalletBackupCrypto.decrypt(backup, recoveryPassword);
+    final derived = TronWalletImport.deriveAddress(privateKey);
+    if (_walletAddress != null && derived != _walletAddress) throw Exception('Recovered key does not match this account wallet.');
+    await _secureStorage.write(key: _walletKeyStorageKey, value: privateKey);
+    _walletAddress = derived;
+    notifyListeners();
+  }
+  Future<void> deleteWalletBackup() async {
+    if (_token == null) throw Exception('Please sign in first.');
+    await _request('DELETE', '/api/auth/wallet-backup');
   }
   Future<void> logout() async {
     final prefs=await SharedPreferences.getInstance();
