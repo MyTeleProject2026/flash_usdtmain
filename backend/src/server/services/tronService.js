@@ -1,16 +1,24 @@
 import TronWeb from "tronweb";
+
+// Render environment variables are the operator source of truth.
+// A feature/network is enabled unless explicitly set to false.
+function envEnabled(name, fallback = true) {
+  const value = process.env[name];
+  if (value == null || value.trim() === "") return fallback;
+  return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
+}
+
 export function getNetworkConfig() {
   const network = String(process.env.TRON_NETWORK || "testnet").toLowerCase();
   if (!["mainnet", "testnet"].includes(network)) throw new Error("TRON_NETWORK must be mainnet or testnet");
-  const enabled = network === "mainnet" ? process.env.TRON_MAINNET_ENABLED === "true" : process.env.TRON_TESTNET_ENABLED === "true";
-  if (!enabled) throw new Error(`TRON ${network} is disabled by environment settings`);
+  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : "TRON_TESTNET_ENABLED");
+  if (!enabled) throw new Error(`TRON ${network} is disabled by Render environment settings`);
   const fullHost = process.env.TRON_RPC_URL;
   if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint");
   const decimals = Number(process.env.TRON_TOKEN_DECIMALS || 6);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
+  // The operator may provide the chain ID matching the configured endpoint.
   const chainId = String(process.env.TRON_CHAIN_ID || (network === "mainnet" ? "0x2b6653dc" : "0xcd8690dc")).toLowerCase();
-  const allowedChainIds = network === "mainnet" ? ["0x2b6653dc"] : ["0x94a9059e", "0xcd8690dc"];
-  if (!allowedChainIds.includes(chainId)) throw new Error("TRON_CHAIN_ID does not match the selected network");
   return { network, chainId, fullHost, apiUrl: process.env.TRON_API_URL || new URL(fullHost).origin,
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
@@ -43,8 +51,9 @@ export async function getAccountHistory(address, limit = 20) {
   return { transactions: transactions.data || [], tokenTransactions: tokenTransactions.data || [] };
 }
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
-  const enabledName = `TRON_${action.replace(/[A-Z]/g, m => `_${m}`).toUpperCase()}_ENABLED`;
-  if (process.env[enabledName] !== "true") throw new Error(`${action} is disabled by server configuration`);
+  const enabledNames = { transfer: "TRON_TRANSFER_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" };
+  const enabledName = enabledNames[action];
+  if (!enabledName || !envEnabled(enabledName)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
@@ -84,7 +93,7 @@ export function getWalletDappConfig() {
 }
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
-  if (process.env.TRON_TRX_TRANSFER_ENABLED !== "true") throw new Error("TRX transfers are disabled by server configuration");
+  if (!envEnabled("TRON_TRX_TRANSFER_ENABLED")) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb();
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
