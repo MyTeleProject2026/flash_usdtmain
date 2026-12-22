@@ -80,7 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
                           validator: (value) => value == null ||
-                            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+).hasMatch(value.trim())
+                            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim())
                               ? 'Enter a valid email address' : null,
                         ),
                         const SizedBox(height: 14),
