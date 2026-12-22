@@ -44,7 +44,7 @@ class _AllowancePageState extends State<AllowancePage>{
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
   if(_owner.text.isEmpty&&auth.walletAddress!=null)_owner.text=auth.walletAddress!;
-  return Scaffold(backgroundColor:const Color(0xFF110336),appBar:AppBar(title:const Text('Allowance lookup and approval'),backgroundColor:const Color(0xFF29025A)),
+  return Scaffold(backgroundColor:const Color(0xFF061426),appBar:AppBar(title:const Text('Allowance lookup and approval'),backgroundColor:const Color(0xFF0A2038)),
    body:ListView(padding:const EdgeInsets.all(20),children:[
     Text('Connected wallet: ${auth.walletAddress??'Not connected'}',style:const TextStyle(color:Colors.white70)),
     const SizedBox(height:12),const Text('Check current on-chain allowance or approve a spender. Approval requires an explicit wallet confirmation.',style:TextStyle(color:Colors.white70)),
@@ -59,7 +59,7 @@ class _AllowancePageState extends State<AllowancePage>{
     if(_loading)const Padding(padding:EdgeInsets.all(8),child:Center(child:CircularProgressIndicator())),
     if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.redAccent)),
     if(_actionMessage!=null)Text(_actionMessage!,style:const TextStyle(color:Colors.orangeAccent)),
-    if(_data!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    if(_data!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('Allowance: ${_data!['allowance']}',style:const TextStyle(color:Colors.white,fontSize:22)),
      Text('Network: ${_data!['network']}',style:const TextStyle(color:Colors.white70)),
      Text('Contract: ${_data!['contractAddress']}',style:const TextStyle(color:Colors.white70)),
