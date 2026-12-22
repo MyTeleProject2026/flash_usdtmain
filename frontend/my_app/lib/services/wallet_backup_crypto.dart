@@ -27,17 +27,44 @@ class WalletBackupCrypto {
       'salt': base64Encode(salt), 'kdfIterations': iterations, 'version': 1};
   }
   static String decrypt(Map<String, dynamic> backup, String recoveryPassword) {
-    if (backup['version'] != 1) throw const FormatException('Unsupported backup version.');
-    final salt = Uint8List.fromList(base64Decode(backup['salt'] as String));
-    final nonce = Uint8List.fromList(base64Decode(backup['iv'] as String));
-    final encrypted = Uint8List.fromList(base64Decode(backup['ciphertext'] as String));
-    final rounds = backup['kdfIterations'] as int;
-    if (rounds < 100000 || rounds > 2000000) throw const FormatException('Invalid backup parameters.');
+    if (recoveryPassword.length < 12) {
+      throw ArgumentError('Recovery password must contain at least 12 characters.');
+    }
+    if (backup['version'] != 1) {
+      throw const FormatException('Unsupported backup version.');
+    }
+    final rounds = backup['kdfIterations'];
+    if (rounds is! int || rounds < 100000 || rounds > 2000000) {
+      throw const FormatException('Invalid backup key-derivation parameters.');
+    }
+
+    Uint8List decodeField(String field, {required int min, required int max}) {
+      final encoded = backup[field];
+      if (encoded is! String || encoded.isEmpty ||
+          !RegExp(r'^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?
+}
+).hasMatch(encoded)) {
+        throw FormatException('Invalid encrypted backup $field.');
+      }
+      final bytes = Uint8List.fromList(base64Decode(encoded));
+      if (bytes.length < min || bytes.length > max) {
+        throw FormatException('Invalid encrypted backup $field length.');
+      }
+      return bytes;
+    }
+
+    final salt = decodeField('salt', min: 16, max: 16);
+    final nonce = decodeField('iv', min: 12, max: 12);
+    final encrypted = decodeField('ciphertext', min: 17, max: 256);
     final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 32))
       ..init(Pbkdf2Parameters(salt, rounds, 32));
     final key = derivator.process(Uint8List.fromList(utf8.encode(recoveryPassword)));
     final cipher = GCMBlockCipher(AESEngine())
       ..init(false, AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)));
-    return utf8.decode(cipher.process(encrypted));
+    try {
+      return utf8.decode(cipher.process(encrypted));
+    } on Exception {
+      throw const FormatException('Could not decrypt wallet backup. Check the recovery password or backup integrity.');
+    }
   }
 }
