@@ -77,7 +77,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     final raw = _amount.text.trim();
     if (!RegExp(r'^\d+$').hasMatch(raw) || BigInt.tryParse(raw) == null ||
         (BigInt.parse(raw) < BigInt.zero || (BigInt.parse(raw) == BigInt.zero && widget.action != 'approve'))) {
-      setState(() => _message = 'Enter a positive whole-number amount in the asset’s smallest units.');
+      setState(() => _message = widget.action == 'approve' ? 'Enter a non-negative whole-number amount. Use 0 to revoke the allowance.' : 'Enter a positive whole-number amount in the asset’s smallest units.');
       return;
     }
     final contract = _contract.text.trim();
