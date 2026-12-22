@@ -183,65 +183,56 @@ class authprovider with ChangeNotifier {
 
   Future<Map<String, dynamic>> refreshTransactionStatus(String transactionHash) async {
     if (_token == null) throw Exception('Please sign in first.');
-    if (!RegExp(r'^[0-9a-fA-F]{64}
-    if (_token == null) throw Exception('Please sign in first.');
-    final key = await _secureStorage.read(key: _walletKeyStorageKey);
-    if (key == null) throw Exception('No locally stored wallet key is available on this device.');
-    final encrypted = WalletBackupCrypto.encrypt(key, recoveryPassword);
-    await _request('PUT', '/api/auth/wallet-backup', body: encrypted);
-  }
-  Future<void> restoreWallet(String recoveryPassword) async {
-    if (_token == null) throw Exception('Please sign in first.');
-    final response = await _request('GET', '/api/auth/wallet-backup');
-    final backup = Map<String, dynamic>.from(response['backup'] as Map);
-    final privateKey = WalletBackupCrypto.decrypt(backup, recoveryPassword);
-    final derived = TronWalletImport.deriveAddress(privateKey);
-    if (_walletAddress != null && derived != _walletAddress) throw Exception('Recovered key does not match this account wallet.');
-    await _secureStorage.write(key: _walletKeyStorageKey, value: privateKey);
-    _walletAddress = derived;
-    notifyListeners();
-  }
-  Future<void> deleteWalletBackup() async {
-    if (_token == null) throw Exception('Please sign in first.');
-    await _request('DELETE', '/api/auth/wallet-backup');
-  }
-  Future<void> logout() async {
-    final prefs=await SharedPreferences.getInstance();
-    for(final key in ['token','userId','name','email','tronWalletAddress']){await prefs.remove(key);}
-    _token=null;_userId=null;_name=null;_email=null;_walletAddress=null;notifyListeners();
-  }
-}
-).hasMatch(transactionHash)) {
+    final normalizedHash = transactionHash.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalizedHash)) {
       throw const FormatException('Invalid transaction hash.');
     }
-    return _request('GET', '/api/token/transactions/${transactionHash.toLowerCase()}');
+    return _request('GET', '/api/token/transactions/$normalizedHash');
   }
 
   Future<void> backupWallet(String recoveryPassword) async {
     if (_token == null) throw Exception('Please sign in first.');
     final key = await _secureStorage.read(key: _walletKeyStorageKey);
-    if (key == null) throw Exception('No locally stored wallet key is available on this device.');
+    if (key == null) {
+      throw Exception('No locally stored wallet key is available on this device.');
+    }
     final encrypted = WalletBackupCrypto.encrypt(key, recoveryPassword);
     await _request('PUT', '/api/auth/wallet-backup', body: encrypted);
   }
+
   Future<void> restoreWallet(String recoveryPassword) async {
     if (_token == null) throw Exception('Please sign in first.');
     final response = await _request('GET', '/api/auth/wallet-backup');
     final backup = Map<String, dynamic>.from(response['backup'] as Map);
     final privateKey = WalletBackupCrypto.decrypt(backup, recoveryPassword);
     final derived = TronWalletImport.deriveAddress(privateKey);
-    if (_walletAddress != null && derived != _walletAddress) throw Exception('Recovered key does not match this account wallet.');
+    if (_walletAddress != null &&
+        derived.toUpperCase() != _walletAddress!.toUpperCase()) {
+      throw Exception('Recovered key does not match this account wallet.');
+    }
     await _secureStorage.write(key: _walletKeyStorageKey, value: privateKey);
     _walletAddress = derived;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('tronWalletAddress', derived);
     notifyListeners();
   }
+
   Future<void> deleteWalletBackup() async {
     if (_token == null) throw Exception('Please sign in first.');
     await _request('DELETE', '/api/auth/wallet-backup');
   }
+
   Future<void> logout() async {
-    final prefs=await SharedPreferences.getInstance();
-    for(final key in ['token','userId','name','email','tronWalletAddress']){await prefs.remove(key);}
-    _token=null;_userId=null;_name=null;_email=null;_walletAddress=null;notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in ['token', 'userId', 'name', 'email', 'tronWalletAddress']) {
+      await prefs.remove(key);
+    }
+    _token = null;
+    _userId = null;
+    _name = null;
+    _email = null;
+    _walletAddress = null;
+    await _secureStorage.delete(key: _walletKeyStorageKey);
+    notifyListeners();
   }
 }
