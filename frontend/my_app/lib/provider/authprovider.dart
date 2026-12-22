@@ -49,7 +49,23 @@ class authprovider with ChangeNotifier {
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
     _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');
-    if(_token!=null){try{final key=await _secureStorage.read(key:_walletKeyStorageKey);if(key!=null){final derived=TronWalletImport.deriveAddress(key);if(_walletAddress!=null&&derived.toUpperCase()!=_walletAddress!.toUpperCase()){await logout();return;}_walletAddress=derived;}}catch(_){await logout();return;}}
+    if(_token!=null){
+      try {
+        final session=await _request('GET','/api/auth/me');
+        final user=Map<String,dynamic>.from(session['user'] as Map);
+        _name=user['name']?.toString()??_name;
+        _email=user['email']?.toString()??_email;
+        final serverAddress=user['walletAddress']?.toString();
+        final key=await _secureStorage.read(key:_walletKeyStorageKey);
+        if(key!=null){
+          final derived=TronWalletImport.deriveAddress(key);
+          if(serverAddress==null||derived!=serverAddress)throw Exception('Imported wallet does not match this account.');
+          _walletAddress=derived;
+        } else {
+          _walletAddress=serverAddress;
+        }
+      } catch(_) { await logout(); return; }
+    }
     notifyListeners();
   }
   Future<void> register({required String name,required String email,required String password,required String walletAddress,required String privateKey}) async {
