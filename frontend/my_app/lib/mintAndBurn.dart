@@ -8,7 +8,8 @@ class SwapScreen extends StatefulWidget{
  @override State<SwapScreen> createState()=>_SwapScreenState();
 }
 class _SwapScreenState extends State<SwapScreen>{
- static const _actions=['transfer','trx-transfer','approve','transferFrom','mint','burn'];
+ static const _actions=['transfer','trx-transfer','approve','transferFrom'];
+ static const _actionLabels={'transfer':'Send TRC-20 token','trx-transfer':'Send TRX','approve':'Set token allowance','transferFrom':'Use approved allowance'};
  String _action='transfer';
  final _contract=TextEditingController(),_recipient=TextEditingController(),_owner=TextEditingController(),_spender=TextEditingController(),_amount=TextEditingController();
  bool _busy=false;String? _message;bool? _success;
@@ -36,10 +37,12 @@ class _SwapScreenState extends State<SwapScreen>{
   final wallet=context.watch<authprovider>().walletAddress;
   return Scaffold(backgroundColor:VexaColors.navy,appBar:AppBar(title:const Text('Token operations'),backgroundColor:VexaColors.deep,elevation:0,leading:const Padding(padding:EdgeInsets.all(10),child:VexaLogo(size:30))),
    body:VexaBackground(child:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,30),children:[
-    const VexaSectionTitle('Send & manage tokens',subtitle:'Prepare a transaction and confirm it in your connected wallet'),
+    const VexaSectionTitle('Send & manage tokens',subtitle:'Review the network, recipient and amount before confirming in your wallet'),
+    const SizedBox(height:10),
+    Container(padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:VexaColors.blue.withOpacity(.12),borderRadius:BorderRadius.circular(14),border:Border.all(color:VexaColors.blue.withOpacity(.35))),child:const Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.verified_user_outlined,color:VexaColors.cyan,size:20),SizedBox(width:10),Expanded(child:Text('Only send assets you actually hold and use verified token contracts. Check the recipient, network and exact amount in TronLink before signing. Token transfers and approvals are real on-chain actions.',style:TextStyle(color:Colors.white70,height:1.4)))])),
     Text('Connected signer: ${wallet??'Not connected'}',style:const TextStyle(color:Colors.white70)),
     const SizedBox(height:14),
-    DropdownButtonFormField<String>(value:_action,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
+    DropdownButtonFormField<String>(value:_action,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(_actionLabels[a]!))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
     const SizedBox(height:12),
     TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract (optional)',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
@@ -47,7 +50,7 @@ class _SwapScreenState extends State<SwapScreen>{
     if(_action=='approve')TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
     TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:_action=='trx-transfer'?'Amount in SUN (1 TRX = 1,000,000 SUN)':'Amount in smallest token units (raw integer)',labelStyle:const TextStyle(color:Colors.white70))),
     const SizedBox(height:10),
-    const Text('The wallet will show the transaction for your approval. TRX amounts use SUN. Mint requires contract mint permission; burn must be supported by the token; transferFrom requires allowance. Network confirmation is checked separately.',style:TextStyle(color:Colors.white60)),
+    const Text('TRX amounts use SUN (1 TRX = 1,000,000 SUN). Token amounts use the token’s smallest units. An allowance lets a spender move tokens on your behalf; use the smallest amount needed. TronLink must display the transaction for your review, and network confirmation is checked separately.',style:TextStyle(color:Colors.white60,height:1.4)),
     const SizedBox(height:16),
     FilledButton(onPressed:_busy?null:_submit,child:_busy?const CircularProgressIndicator():const Text('Prepare and sign with TronLink')),
     if(_message!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(_message!,style:TextStyle(color:_success==true?Colors.greenAccent:Colors.orangeAccent))),
