@@ -47,19 +47,56 @@ export async function getTokenContract(addressOverride) {
   if (allowed.length && !allowed.includes(contractAddress)) throw new Error("Token contract is not in TRON_ALLOWED_CONTRACT_ADDRESSES");
   return { tronWeb, config, contractAddress, contract: await tronWeb.contract().at(contractAddress) };
 }
+async function readHistoryJson(response, source) {
+  const contentType = response.headers.get("content-type") || "unknown content-type";
+  const body = await response.text();
+
+  if (!response.ok) {
+    const error = new Error(`TRON ${source} history API returned HTTP ${response.status} (${contentType})`);
+    error.status = 502;
+    throw error;
+  }
+
+  // Some misconfigured RPC URLs, gateways, and access-denied pages return HTML
+  // with HTTP 200. Detect that explicitly instead of leaking a JSON SyntaxError.
+  if (!/application\\/(?:[a-z.+-]*\\+)?json/i.test(contentType)) {
+    const error = new Error(`TRON ${source} history API returned a non-JSON response (${contentType}). Check that TRON_API_URL points to the provider's REST API base URL, not its RPC/dashboard URL.`);
+    error.status = 502;
+    throw error;
+  }
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    const error = new Error(`TRON ${source} history API returned invalid JSON (HTTP ${response.status}). Check the configured TRON_API_URL/provider response.`);
+    error.status = 502;
+    throw error;
+  }
+}
+
 export async function getAccountHistory(address, limit = 20) {
   const config = getNetworkConfig(), tronWeb = getTronWeb();
   if (!tronWeb.isAddress(address)) throw new Error("Valid TRON address required");
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const headers = process.env.TRON_API_KEY ? { "TRON-PRO-API-KEY": process.env.TRON_API_KEY } : {};
-  const base = config.apiUrl.replace(/\/$/, "");
-  const [normal, trc20] = await Promise.all([
+  const headers = {
+    Accept: "application/json",
+    ...(process.env.TRON_API_KEY ? { "TRON-PRO-API-KEY": process.env.TRON_API_KEY } : {})
+  };
+  const base = config.apiUrl.replace(/\\/$/, "");
+  const [normalResponse, trc20Response] = await Promise.all([
     fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions?limit=${safeLimit}&only_confirmed=true`, { headers }),
-    fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions/trc20?limit=${safeLimit}&only_confirmed=true`, { headers })]);
-  if (!normal.ok || !trc20.ok) throw new Error(`TRON history API returned HTTP ${!normal.ok ? normal.status : trc20.status}`);
-  const [transactions, tokenTransactions] = await Promise.all([normal.json(), trc20.json()]);
-  return { transactions: transactions.data || [], tokenTransactions: tokenTransactions.data || [] };
+    fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions/trc20?limit=${safeLimit}&only_confirmed=true`, { headers })
+  ]);
+  const [transactions, tokenTransactions] = await Promise.all([
+    readHistoryJson(normalResponse, "native"),
+    readHistoryJson(trc20Response, "TRC-20")
+  ]);
+  return {
+    transactions: Array.isArray(transactions.data) ? transactions.data : [],
+    tokenTransactions: Array.isArray(tokenTransactions.data) ? tokenTransactions.data : []
+  };
 }
+
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
   const enabledNames = { transfer: "TRON_TRANSFER_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" };
   const enabledName = enabledNames[action];
