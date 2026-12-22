@@ -75,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   final tokenBalance=_token?['balance']?.toString() ?? '—';
-  final symbol=_token?['symbol']?.toString() ?? 'USDT';
+  final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   return Scaffold(
     backgroundColor: VexaColors.navy,
     body: VexaBackground(child: SafeArea(child: RefreshIndicator(
@@ -124,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen>{
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1269B5), Color(0xFF0B3F78), Color(0xFF09213F)]),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Text('TOTAL USDT BALANCE', style: TextStyle(color: Color(0xFFD5EEFF), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+              const Text('ON-CHAIN TOKEN BALANCE', style: TextStyle(color: Color(0xFFD5EEFF), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
               const Spacer(), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(20)), child: Text((_native?['network'] ?? 'Network not loaded').toString().toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700))),
             ]),
             const SizedBox(height: 15),
@@ -133,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen>{
               Expanded(child: Text('$tokenBalance $symbol', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
             ]),
             const SizedBox(height: 7),
-            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'Verified TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
