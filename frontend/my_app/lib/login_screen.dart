@@ -62,13 +62,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         const Center(child: VexaLogo(size: 82)),
                         const SizedBox(height: 16),
-                        const Text('Welcome to VexaWallet',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 6),
-                        const Text('Secure access to your TRON wallet',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: VexaColors.muted, fontSize: 13)),
+                        const VexaPageIntro(
+                          icon: Icons.account_balance_wallet_outlined,
+                          title: 'Welcome back',
+                          subtitle: 'Sign in to access your VexaWallet dashboard and wallet tools.',
+                        ),
+                        const VexaNotice(
+                          message: 'Check that you are using the official VexaWallet app before entering your account password.',
+                          icon: Icons.shield_outlined,
+                        ),
                         const SizedBox(height: 26),
                         TextFormField(
                           controller: _email,
