@@ -9,7 +9,7 @@ Recommended testnet configuration (set values in Render's backend service):
 - TRON_NETWORK=testnet
 - TRON_TESTNET_ENABLED=true
 - TRON_MAINNET_ENABLED=false
-- TRON_CHAIN_ID=0x94a9059e for Nile, or 0xcd8690dc for Shasta
+- TRON_CHAIN_ID=0xcd8690dc for Nile, or 0x94a9059e for Shasta
 - TRON_RPC_URL: HTTPS RPC endpoint for the same testnet
 - TRON_API_URL: TronGrid-compatible REST API root for the same testnet
 - TRON_API_KEY: provider key, if required
