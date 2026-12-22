@@ -1,7 +1,8 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
-import WalletRequest from "../models/WalletRequest.js";\nimport PreparedTransaction from "../models/PreparedTransaction.js";
+import WalletRequest from "../models/WalletRequest.js";
+import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig } from "../services/tronService.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
