@@ -14,10 +14,10 @@ class _HomePageState extends State<HomePage> {
   @override Widget build(BuildContext context)=>Scaffold(
     body:_screens[_selectedIndex],
     bottomNavigationBar:BottomNavigationBar(
-      backgroundColor:const Color(0xFF063B31),
+      backgroundColor:const Color(0xFF0A2038),
       currentIndex:_selectedIndex,
       unselectedItemColor:Colors.white,
-      selectedItemColor:const Color(0xFF00D6A0),
+      selectedItemColor:const Color(0xFF35D7FF),
       onTap:(index)=>setState(()=>_selectedIndex=index),
       items:const [
         BottomNavigationBarItem(icon:Icon(Iconsax.home),label:'Home'),
