@@ -24,7 +24,7 @@ class _HomePageState extends State<HomePage> {
         BottomNavigationBarItem(icon:Icon(Iconsax.home),label:'Home'),
         BottomNavigationBarItem(icon:Icon(Iconsax.send_1),label:'Test Token'),
         BottomNavigationBarItem(icon:Icon(Iconsax.money),label:'Allowance'),
-        BottomNavigationBarItem(icon:Icon(Iconsax.shield),label:'Backup'),
+        BottomNavigationBarItem(icon:Icon(Icons.shield_outlined),label:'Backup'),
       ],
     ),
   );
