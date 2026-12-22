@@ -3,7 +3,7 @@
   "scripts":{
     "dev":"node --watch src/server/server.js",
     "start":"node src/server/server.js",
-    "build":"node --check src/server/server.js && node --check src/server/config/dbconnection.js && node --check src/server/controllers/authController.js && node --check src/server/controllers/tokenController.js && node --check src/server/middleware/auth.js && node --check src/server/middleware/errorHandler.js && node --check src/server/routes/authRoutes.js && node --check src/server/routes/tokenRoutes.js && node --check src/server/services/tronService.js && node --check src/server/models/WalletRequest.js",
+    "build":"node --check src/server/server.js && node --check src/server/config/dbconnection.js && node --check src/server/controllers/authController.js && node --check src/server/controllers/tokenController.js && node --check src/server/middleware/auth.js && node --check src/server/middleware/errorHandler.js && node --check src/server/routes/authRoutes.js && node --check src/server/routes/tokenRoutes.js && node --check src/server/services/tronService.js && node --check src/server/models/WalletRequest.js && node --check src/server/models/PreparedTransaction.js",
     "test":"node --test"
   },
   "engines":{"node":">=20"},
