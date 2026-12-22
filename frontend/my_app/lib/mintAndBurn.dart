@@ -7,7 +7,7 @@ class SwapScreen extends StatefulWidget{
  @override State<SwapScreen> createState()=>_SwapScreenState();
 }
 class _SwapScreenState extends State<SwapScreen>{
- static const _actions=['transfer','approve','transferFrom','mint','burn'];
+ static const _actions=['transfer','trx-transfer','approve','transferFrom','mint','burn'];
  String _action='transfer';
  final _contract=TextEditingController(),_recipient=TextEditingController(),_owner=TextEditingController(),_spender=TextEditingController(),_amount=TextEditingController();
  bool _busy=false;String? _message;bool? _success;
@@ -16,9 +16,9 @@ class _SwapScreenState extends State<SwapScreen>{
   final auth=context.read<authprovider>(),wallet=auth.walletAddress;
   if(wallet==null){setState(()=>_message='Connect TronLink on the Home tab first.');return;}
   if(_amount.text.trim().isEmpty||int.tryParse(_amount.text.trim())==null||int.parse(_amount.text.trim())<=0){setState(()=>_message='Enter a positive integer amount in the token smallest units.');return;}
-  final args=<String,dynamic>{'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim(),'amountRaw':_amount.text.trim()};
+  final args=<String,dynamic>{'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim()};\n  if(_action=='trx-transfer'){args['amountSun']=_amount.text.trim();}else{args['amountRaw']=_amount.text.trim();}
   if(_action=='transfer'||_action=='approve'||_action=='burn')args['ownerAddress']=wallet;
-  if(_action=='transfer'||_action=='mint'||_action=='transferFrom')args['recipientAddress']=_recipient.text.trim();
+  if(_action=='transfer'||_action=='trx-transfer'||_action=='mint'||_action=='transferFrom')args['recipientAddress']=_recipient.text.trim();
   if(_action=='approve')args['spenderAddress']=_spender.text.trim();
   if(_action=='transferFrom'){args['ownerAddress']=_owner.text.trim();args['spenderAddress']=wallet;}
   setState(()=>_busy=true);_message=null;_success=null;
@@ -40,11 +40,11 @@ class _SwapScreenState extends State<SwapScreen>{
     const SizedBox(height:12),
     TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract (optional)',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
-    if(_action=='transfer'||_action=='transferFrom'||_action=='mint')TextField(controller:_recipient,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Recipient address',labelStyle:TextStyle(color:Colors.white70))),
+    if(_action=='transfer'||_action=='trx-transfer'||_action=='transferFrom'||_action=='mint')TextField(controller:_recipient,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Recipient address',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='approve')TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
-    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Amount in smallest token units (raw integer)',labelStyle:TextStyle(color:Colors.white70))),
+    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:_action=='trx-transfer'?'Amount in SUN (1 TRX = 1,000,000 SUN)':'Amount in smallest token units (raw integer)',labelStyle:TextStyle(color:Colors.white70))),
     const SizedBox(height:10),
-    const Text('The wallet will show the transaction for your approval. Mint requires contract mint permission; burn must be supported by the token; transferFrom requires allowance. Network confirmation is checked separately.',style:TextStyle(color:Colors.white60)),
+    const Text('The wallet will show the transaction for your approval. TRX amounts use SUN. Mint requires contract mint permission; burn must be supported by the token; transferFrom requires allowance. Network confirmation is checked separately.',style:TextStyle(color:Colors.white60)),
     const SizedBox(height:16),
     FilledButton(onPressed:_busy?null:_submit,child:_busy?const CircularProgressIndicator():const Text('Prepare and sign with TronLink')),
     if(_message!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(_message!,style:TextStyle(color:_success==true?Colors.greenAccent:Colors.orangeAccent))),
