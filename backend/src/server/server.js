@@ -4,6 +4,7 @@ import cors from "cors";
 import connectDb from "./config/dbconnection.js";
 import authRoutes from "./routes/authRoutes.js";
 import tokenRoutes from "./routes/tokenRoutes.js";
+import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
@@ -25,6 +26,7 @@ app.get("/health", healthHandler);
 app.get("/api/health", healthHandler);
 app.use("/api/auth", authRoutes);
 app.use("/api/token", tokenRoutes);
+app.use("/api/admin/render-environment", renderEnvironmentRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
