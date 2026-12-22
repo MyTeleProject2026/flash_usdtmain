@@ -40,7 +40,7 @@ test("testnet configuration requires explicit enablement and HTTPS RPC", () => {
     assert.equal(config.fullHost, "https://testnet.example/rpc");
     assert.equal(config.contractAddress, "TTestContractAddress");
     assert.equal(config.decimals, 6);
-    assert.equal(config.chainId, "0x94a9059e");
+    assert.equal(config.chainId, "0xcd8690dc");
   });
 });
 
