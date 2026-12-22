@@ -4,8 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:my_app/services/tron_wallet_import.dart';
 
 class authprovider with ChangeNotifier {
+  static const _secureStorage=FlutterSecureStorage();
+  static const _walletKeyStorageKey='vexawallet.tron.private_key';
   static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-i41s.onrender.com');
   String? _token,_userId,_name,_email,_error,_walletAddress;
   bool _isLoading=false;
@@ -34,7 +38,7 @@ class authprovider with ChangeNotifier {
     final user=Map<String,dynamic>.from(data['user'] as Map);
     final newToken=data['token'] as String?;
     if(newToken==null||newToken.isEmpty)throw Exception('API did not return a session token');
-    _token=newToken;_userId=user['userId']?.toString();_name=user['name']?.toString();_email=user['email']?.toString();
+    _token=newToken;_userId=user['userId']?.toString();_name=user['name']?.toString();_email=user['email']?.toString();_walletAddress=user['walletAddress']?.toString()??_walletAddress;
     final prefs=await SharedPreferences.getInstance();
     await prefs.setString('token',newToken);
     if(_userId!=null)await prefs.setString('userId',_userId!);
@@ -45,9 +49,24 @@ class authprovider with ChangeNotifier {
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
     _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');
+    if(_token!=null){try{final key=await _secureStorage.read(key:_walletKeyStorageKey);if(key!=null){final derived=TronWalletImport.deriveAddress(key);if(_walletAddress!=null&&derived.toUpperCase()!=_walletAddress!.toUpperCase()){await logout();return;}_walletAddress=derived;}}catch(_){await logout();return;}}
     notifyListeners();
   }
-  Future<void> register(String name,String email,String password)=>_requestSession('/api/auth/register',{'name':name.trim(),'email':email.trim(),'password':password},{200,201});
+  Future<void> register({required String name,required String email,required String password,required String walletAddress,required String privateKey}) async {
+    final derived=TronWalletImport.deriveAddress(privateKey);
+    if(derived.toUpperCase()!=walletAddress.trim().toUpperCase())throw Exception('The private key does not match the TRON wallet address.');
+    await _secureStorage.write(key:_walletKeyStorageKey,value:privateKey.trim());
+    try {
+      await _requestSession('/api/auth/register',{'name':name.trim(),'email':email.trim(),'password':password,'walletAddress':derived},{200,201});
+      _walletAddress=derived;
+      final prefs=await SharedPreferences.getInstance();
+      await prefs.setString('tronWalletAddress',derived);
+      notifyListeners();
+    } catch(e) {
+      await _secureStorage.delete(key:_walletKeyStorageKey);
+      rethrow;
+    }
+  }
   Future<void> login({required String email,required String password})=>_requestSession('/api/auth/login',{'email':email.trim(),'password':password},{200});
   Future<void> _requestSession(String path,Map<String,dynamic> body,Set<int> successCodes) async {
     _isLoading=true;_error=null;notifyListeners();
