@@ -16,7 +16,8 @@ class _SwapScreenState extends State<SwapScreen>{
   final auth=context.read<authprovider>(),wallet=auth.walletAddress;
   if(wallet==null){setState(()=>_message='Connect TronLink on the Home tab first.');return;}
   if(_amount.text.trim().isEmpty||int.tryParse(_amount.text.trim())==null||int.parse(_amount.text.trim())<=0){setState(()=>_message='Enter a positive integer amount in the token smallest units.');return;}
-  final args=<String,dynamic>{'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim()};\n  if(_action=='trx-transfer'){args['amountSun']=_amount.text.trim();}else{args['amountRaw']=_amount.text.trim();}
+  final args=<String,dynamic>{'contractAddress':_contract.text.trim().isEmpty?null:_contract.text.trim()};
+  if(_action=='trx-transfer'){args['amountSun']=_amount.text.trim();}else{args['amountRaw']=_amount.text.trim();}
   if(_action=='transfer'||_action=='approve'||_action=='burn')args['ownerAddress']=wallet;
   if(_action=='transfer'||_action=='trx-transfer'||_action=='mint'||_action=='transferFrom')args['recipientAddress']=_recipient.text.trim();
   if(_action=='approve')args['spenderAddress']=_spender.text.trim();
