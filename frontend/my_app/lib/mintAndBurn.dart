@@ -43,7 +43,7 @@ class _SwapScreenState extends State<SwapScreen>{
     if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='transfer'||_action=='trx-transfer'||_action=='transferFrom'||_action=='mint')TextField(controller:_recipient,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Recipient address',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='approve')TextField(controller:_spender,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Spender address',labelStyle:TextStyle(color:Colors.white70))),
-    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:_action=='trx-transfer'?'Amount in SUN (1 TRX = 1,000,000 SUN)':'Amount in smallest token units (raw integer)',labelStyle:TextStyle(color:Colors.white70))),
+    TextField(controller:_amount,keyboardType:TextInputType.number,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:_action=='trx-transfer'?'Amount in SUN (1 TRX = 1,000,000 SUN)':'Amount in smallest token units (raw integer)',labelStyle:const TextStyle(color:Colors.white70))),
     const SizedBox(height:10),
     const Text('The wallet will show the transaction for your approval. TRX amounts use SUN. Mint requires contract mint permission; burn must be supported by the token; transferFrom requires allowance. Network confirmation is checked separately.',style:TextStyle(color:Colors.white60)),
     const SizedBox(height:16),
