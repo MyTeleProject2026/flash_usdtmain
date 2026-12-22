@@ -44,12 +44,19 @@ class _HomePageState extends State<HomePage> {
         child: Row(children: List.generate(_items.length, (i) {
           final active = i == _selectedIndex;
           final item = _items[i];
-          return Expanded(child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => _selectTab(i),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(vertical: 7),
+          return Expanded(child: Semantics(
+            button: true,
+            selected: active,
+            label: '${item.$3} tab',
+            child: Tooltip(
+              message: item.$3,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _selectTab(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
                 color: active ? VexaColors.blue.withOpacity(.22) : Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
@@ -58,7 +65,9 @@ class _HomePageState extends State<HomePage> {
                 Icon(active ? item.$2 : item.$1, color: active ? VexaColors.cyan : VexaColors.muted, size: 21),
                 const SizedBox(height: 4),
                 Text(item.$3, style: TextStyle(color: active ? Colors.white : VexaColors.muted, fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-              ]),
+                  ]),
+                ),
+              ),
             ),
           ));
         })),
