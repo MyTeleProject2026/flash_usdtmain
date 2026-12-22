@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt } from "../services/tronService.js";
+import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
@@ -33,6 +33,9 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   const prepared=await PreparedTransaction.findOne({
     txID:String(transaction?.txID||""),userId:req.user._id
   });
+  if(prepared.status!=="prepared"||prepared.expiresAt<=new Date())return res.status(409).json({message:"Prepared transaction is expired or no longer available for signing"});
+  const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
+  if(!actionFlag||!envEnabled(actionFlag))return res.status(403).json({message:"This transaction action is disabled by current Render environment settings"});
   const authorization=validatePreparedWalletAuthorization({
     transaction,loginAddress,network:c.network,chainId:c.chainId,prepared,
     ownerAddressHex:web.address.toHex(loginAddress)
