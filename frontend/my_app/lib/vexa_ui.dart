@@ -78,3 +78,99 @@ class VexaSectionTitle extends StatelessWidget {
     ]),
   );
 }
+
+class VexaPageIntro extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const VexaPageIntro({super.key, required this.icon, required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: VexaColors.blue.withOpacity(.18),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: VexaColors.border),
+        ),
+        child: Icon(icon, color: VexaColors.cyan, size: 24),
+      ),
+      const SizedBox(width: 13),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text(subtitle, style: const TextStyle(color: VexaColors.muted, fontSize: 12, height: 1.4)),
+      ])),
+    ]),
+  );
+}
+
+class VexaStatusBadge extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  const VexaStatusBadge({super.key, required this.label, this.icon = Icons.circle, this.color = VexaColors.cyan});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+    decoration: BoxDecoration(
+      color: color.withOpacity(.12),
+      borderRadius: BorderRadius.circular(30),
+      border: Border.all(color: color.withOpacity(.35)),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 13, color: color),
+      const SizedBox(width: 6),
+      Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+    ]),
+  );
+}
+
+class VexaNotice extends StatelessWidget {
+  final String message;
+  final IconData icon;
+  final Color color;
+  const VexaNotice({super.key, required this.message, this.icon = Icons.info_outline_rounded, this.color = VexaColors.cyan});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(
+      color: color.withOpacity(.09),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: color.withOpacity(.28)),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, color: color, size: 18),
+      const SizedBox(width: 10),
+      Expanded(child: Text(message, style: TextStyle(color: color, fontSize: 12, height: 1.45))),
+    ]),
+  );
+}
+
+class VexaInfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  const VexaInfoRow({super.key, required this.label, required this.value, required this.icon});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+    Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.16), borderRadius: BorderRadius.circular(11)),
+      child: Icon(icon, color: VexaColors.cyan, size: 17),
+    ),
+    const SizedBox(width: 11),
+    Expanded(child: Text(label, style: const TextStyle(color: VexaColors.muted, fontSize: 12))),
+    const SizedBox(width: 8),
+    Flexible(child: Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))),
+  ]);
+}
+
