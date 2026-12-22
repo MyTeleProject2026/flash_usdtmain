@@ -88,6 +88,20 @@ class _HomeScreenState extends State<HomeScreen>{
             Text('Updating', style: TextStyle(color: VexaColors.muted, fontSize: 11)),
           ]),
         ]),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _contract,
+          style: const TextStyle(color: Colors.white),
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: 'TRC20 token contract (optional)',
+            helperText: 'Leave blank to use the default token. Verify the contract on the selected network.',
+            prefixIcon: Icon(Icons.token_rounded),
+            labelStyle: TextStyle(color: Colors.white70),
+            helperStyle: TextStyle(color: VexaColors.muted, fontSize: 10),
+          ),
+          onSubmitted: (_) => _loading ? null : _refresh(),
+        ),
         const SizedBox(height: 18),
         VexaPanel(
           padding: const EdgeInsets.all(20),
