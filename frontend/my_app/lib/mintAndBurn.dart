@@ -33,11 +33,11 @@ class _SwapScreenState extends State<SwapScreen>{
  }
  @override Widget build(BuildContext context){
   final wallet=context.watch<authprovider>().walletAddress;
-  return Scaffold(backgroundColor:const Color(0xFF110336),appBar:AppBar(title:const Text('TRON token operations'),backgroundColor:const Color(0xFF29025A)),
+  return Scaffold(backgroundColor:const Color(0xFF061426),appBar:AppBar(title:const Text('TRON token operations'),backgroundColor:const Color(0xFF0A2038)),
    body:ListView(padding:const EdgeInsets.all(18),children:[
     Text('Connected signer: ${wallet??'Not connected'}',style:const TextStyle(color:Colors.white70)),
     const SizedBox(height:14),
-    DropdownButtonFormField<String>(value:_action,dropdownColor:const Color(0xFF21124D),decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
+    DropdownButtonFormField<String>(value:_action,dropdownColor:const Color(0xFF102B49),decoration:const InputDecoration(labelText:'Operation',labelStyle:TextStyle(color:Colors.white70)),items:_actions.map((a)=>DropdownMenuItem(value:a,child:Text(a))).toList(),onChanged:_busy?null:(v)=>setState(()=>_action=v??'transfer')),
     const SizedBox(height:12),
     TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract (optional)',labelStyle:TextStyle(color:Colors.white70))),
     if(_action=='transferFrom')TextField(controller:_owner,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Token owner address',labelStyle:TextStyle(color:Colors.white70))),
