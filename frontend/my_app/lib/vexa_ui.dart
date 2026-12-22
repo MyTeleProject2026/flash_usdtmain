@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
 class VexaColors {
-  static const navy = Color(0xFF061A14);
-  static const deep = Color(0xFF08251A);
-  static const panel = Color(0xFF103526);
-  static const panelLight = Color(0xFF174B35);
-  static const blue = Color(0xFF16A765);
-  static const cyan = Color(0xFF59F0A5);
-  static const muted = Color(0xFFA4CDB6);
-  static const green = Color(0xFF48D6A0);
+  static const navy = Color(0xFF061426);
+  static const deep = Color(0xFF0A203B);
+  static const panel = Color(0xFF102B49);
+  static const panelLight = Color(0xFF173D63);
+  static const blue = Color(0xFF087FE8);
+  static const cyan = Color(0xFF55C7FF);
+  static const muted = Color(0xFFA8C2DA);
+  static const green = Color(0xFF35C98A);
+  static const border = Color(0xFF24547D);
 }
 
 class VexaBackground extends StatelessWidget {
@@ -18,7 +19,7 @@ class VexaBackground extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
       gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF103B29), VexaColors.navy, Color(0xFF04110C)]),
+        colors: [Color(0xFF123B64), VexaColors.navy, Color(0xFF040D19)]),
     ),
     child: child,
   );
@@ -33,8 +34,8 @@ class VexaLogo extends StatelessWidget {
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF8BFFC1), Color(0xFF16A765), Color(0xFF075A37)]),
-      border: Border.all(color: const Color(0xFFB5FFD5), width: 1.2),
+        colors: [Color(0xFF8BD8FF), VexaColors.blue, Color(0xFF064A9A)]),
+      border: Border.all(color: const Color(0xFFB7E6FF), width: 1.2),
       boxShadow: [BoxShadow(color: VexaColors.cyan.withOpacity(.22), blurRadius: 18, spreadRadius: 1)],
     ),
     child: Center(child: Container(
@@ -55,10 +56,10 @@ class VexaPanel extends StatelessWidget {
     padding: padding,
     decoration: BoxDecoration(
       gradient: gradient ?? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF1A5139), VexaColors.panel, Color(0xFF0B2A1C)]),
+        colors: [Color(0xFF173D63), VexaColors.panel, Color(0xFF0A2038)]),
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xFF397A56).withOpacity(.65)),
-      boxShadow: [BoxShadow(color: Colors.black.withOpacity(.16), blurRadius: 18, offset: const Offset(0, 8))],
+      border: Border.all(color: VexaColors.border.withOpacity(.8)),
+      boxShadow: [BoxShadow(color: Colors.black.withOpacity(.2), blurRadius: 18, offset: const Offset(0, 8))],
     ),
     child: child,
   );
