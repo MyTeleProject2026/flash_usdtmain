@@ -59,7 +59,7 @@ async function readHistoryJson(response, source) {
 
   // Some misconfigured RPC URLs, gateways, and access-denied pages return HTML
   // with HTTP 200. Detect that explicitly instead of leaking a JSON SyntaxError.
-  if (!/application\\/(?:[a-z.+-]*\\+)?json/i.test(contentType)) {
+  if (!contentType.toLowerCase().includes("json")) {
     const error = new Error(`TRON ${source} history API returned a non-JSON response (${contentType}). Check that TRON_API_URL points to the provider's REST API base URL, not its RPC/dashboard URL.`);
     error.status = 502;
     throw error;
@@ -82,7 +82,7 @@ export async function getAccountHistory(address, limit = 20) {
     Accept: "application/json",
     ...(process.env.TRON_API_KEY ? { "TRON-PRO-API-KEY": process.env.TRON_API_KEY } : {})
   };
-  const base = config.apiUrl.replace(/\\/$/, "");
+  const base = config.apiUrl.endsWith("/") ? config.apiUrl.slice(0, -1) : config.apiUrl;
   const [normalResponse, trc20Response] = await Promise.all([
     fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions?limit=${safeLimit}&only_confirmed=true`, { headers }),
     fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions/trc20?limit=${safeLimit}&only_confirmed=true`, { headers })
