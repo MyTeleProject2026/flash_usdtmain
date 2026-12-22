@@ -16,7 +16,7 @@ class _AllowancePageState extends State<AllowancePage>{
  Future<void> _check()async{
   final auth=context.read<authprovider>(),token=auth.token;
   if(token==null){setState(()=>_error='Please sign in again.');return;}
-  setState(()=>{_loading=true,_error=null});
+  setState((){_loading=true;_error=null;});
   try{
    final q=<String,String>{'owner':_owner.text.trim(),'spender':_spender.text.trim()};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
