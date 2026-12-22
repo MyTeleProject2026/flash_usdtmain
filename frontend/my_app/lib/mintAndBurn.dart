@@ -13,12 +13,16 @@ class SwapScreen extends StatefulWidget {
 class _SwapScreenState extends State<SwapScreen> {
   static const _actions = [
     'transfer',
+    'mint',
+    'burn',
     'trx-transfer',
     'approve',
     'transferFrom',
   ];
   static const _actionLabels = {
     'transfer': 'Send TRC-20 token',
+    'mint': 'Mint configured test token',
+    'burn': 'Burn connected wallet tokens',
     'trx-transfer': 'Send TRX',
     'approve': 'Set token allowance',
     'transferFrom': 'Use approved allowance',
@@ -72,7 +76,7 @@ class _SwapScreenState extends State<SwapScreen> {
       return;
     }
 
-    if ((_action == 'transfer' || _action == 'trx-transfer') &&
+    if ((_action == 'transfer' || _action == 'trx-transfer' || _action == 'mint') &&
         !_validAddress(_recipient.text)) {
       setState(() => _message = 'Enter a valid TRON recipient address.');
       return;
@@ -97,8 +101,11 @@ class _SwapScreenState extends State<SwapScreen> {
     } else {
       args['amountRaw'] = rawAmount;
     }
-    if (_action == 'transfer') {
+    if (_action == 'transfer' || _action == 'burn') {
       args['ownerAddress'] = wallet;
+    }
+    if (_action == 'mint') {
+      args['recipientAddress'] = _recipient.text.trim();
     }
     if (_action == 'transfer' ||
         _action == 'trx-transfer' ||
@@ -239,7 +246,8 @@ class _SwapScreenState extends State<SwapScreen> {
               ),
             if (_action == 'transfer' ||
                 _action == 'trx-transfer' ||
-                _action == 'transferFrom')
+                _action == 'transferFrom' ||
+                _action == 'mint')
               TextField(
                 controller: _recipient,
                 style: const TextStyle(color: Colors.white),
