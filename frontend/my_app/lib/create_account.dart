@@ -102,7 +102,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         autocorrect: false,
                         decoration: _decoration('Email address', Icons.email_outlined),
                         validator: (v) => v == null ||
-                                !RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(v.trim())
+                                !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())
                             ? 'Enter a valid email address'
                             : null,
                       ),
