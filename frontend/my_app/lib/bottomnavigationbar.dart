@@ -4,6 +4,7 @@ import 'package:my_app/homepage.dart';
 import 'package:my_app/mintAndBurn.dart';
 import 'package:my_app/wallet_backup_screen.dart';
 import 'package:my_app/vexa_ui.dart';
+import 'package:my_app/transaction_history_screen.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -13,13 +14,14 @@ class _HomePageState extends State<HomePage> {
   int _selectedIndex = 0;
   late final List<Widget> _screens = [
     HomeScreen(onNavigate: _selectTab),
-    const SwapScreen(), const AllowancePage(), const WalletBackupScreen()
+    const SwapScreen(), const AllowancePage(), const WalletBackupScreen(), const TransactionHistoryScreen()
   ];
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.swap_horiz_outlined, Icons.swap_horiz_rounded, 'Transfer'),
     (Icons.shield_outlined, Icons.shield_rounded, 'Allowance'),
     (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Backup'),
+    (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'History'),
   ];
   void _selectTab(int index) {
     if (index < 0 || index >= _screens.length) return;
