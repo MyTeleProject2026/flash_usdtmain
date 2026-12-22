@@ -36,9 +36,9 @@ class _HomePageState extends State<HomePage> {
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
         decoration: BoxDecoration(
-          color: const Color(0xF20A281B),
+          color: const Color(0xF20A203B),
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFF397A56)),
+          border: Border.all(color: const Color(0xFF24547D)),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(.32), blurRadius: 22, offset: const Offset(0, 8))],
         ),
         child: Row(children: List.generate(_items.length, (i) {
