@@ -4,7 +4,8 @@ import 'package:my_app/homepage.dart';
 import 'package:my_app/mintAndBurn.dart';
 import 'package:my_app/wallet_backup_screen.dart';
 import 'package:my_app/vexa_ui.dart';
-import 'package:my_app/transaction_history_screen.dart';\nimport 'package:my_app/wallet_operation_screen.dart';
+import 'package:my_app/transaction_history_screen.dart';
+import 'package:my_app/wallet_operation_screen.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -23,7 +24,10 @@ class _HomePageState extends State<HomePage> {
     (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Backup'),
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'History'),
   ];
-  void _openOperation(String action) {\n    Navigator.of(context).push(MaterialPageRoute(builder: (_) => WalletOperationScreen(action: action)));\n  }\n  void _selectTab(int index) {
+  void _openOperation(String action) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => WalletOperationScreen(action: action)));
+  }
+  void _selectTab(int index) {
     if (index < 0 || index >= _screens.length) return;
     setState(() => _selectedIndex = index);
   }
