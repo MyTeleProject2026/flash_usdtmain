@@ -9,16 +9,21 @@ export function envEnabled(name, fallback = true) {
 }
 
 export function getNetworkConfig() {
-  const network = String(process.env.TRON_NETWORK || "testnet").toLowerCase();
-  if (!["mainnet", "testnet"].includes(network)) throw new Error("TRON_NETWORK must be mainnet or testnet");
-  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : "TRON_TESTNET_ENABLED");
-  if (!enabled) throw new Error(`TRON ${network} is disabled by Render environment settings`);
+  // Never pin the application to a particular chain. Render is the source of truth.
+  // Set TRON_NETWORK, TRON_CHAIN_ID and TRON_RPC_URL for the network you operate.
+  const network = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
+  if (!network) throw new Error("TRON_NETWORK is required; set it in Render (for example: testnet or mainnet)");
+  if (!/^[a-z0-9_-]{2,32}$/.test(network)) throw new Error("TRON_NETWORK must be a valid network identifier");
+  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : network === "testnet" ? "TRON_TESTNET_ENABLED" : "TRON_OTHER_NETWORK_ENABLED");
+  if (!enabled) throw new Error(`TRON network ${network} is disabled by Render environment settings`);
   const fullHost = process.env.TRON_RPC_URL;
-  if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint");
+  if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint configured for the selected TRON_NETWORK");
   const decimals = Number(process.env.TRON_TOKEN_DECIMALS || 6);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   // The operator may provide the chain ID matching the configured endpoint.
-  const chainId = String(process.env.TRON_CHAIN_ID || (network === "mainnet" ? "0x2b6653dc" : "0xcd8690dc")).toLowerCase();
+  const chainId = String(process.env.TRON_CHAIN_ID || "").trim().toLowerCase();
+  if (!chainId) throw new Error("TRON_CHAIN_ID is required and must match the selected TRON_NETWORK and RPC endpoint");
+  if (!/^(0x)?[0-9a-f]+$/.test(chainId)) throw new Error("TRON_CHAIN_ID must be a hexadecimal chain identifier");
   return { network, chainId, fullHost, apiUrl: process.env.TRON_API_URL || new URL(fullHost).origin,
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
