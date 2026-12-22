@@ -11,9 +11,9 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF061A14);
-    const panel = Color(0xFF103526);
-    const cyan = Color(0xFF59F0A5);
+    const navy = Color(0xFF061426);
+    const panel = Color(0xFF102B49);
+    const cyan = Color(0xFF55C7FF);
     return ChangeNotifierProvider(
       create: (_) => authprovider(),
       child: MaterialApp(
@@ -21,24 +21,24 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF16A765),
+            seedColor: const Color(0xFF087FE8),
             brightness: Brightness.dark,
           ).copyWith(secondary: cyan),
           useMaterial3: true,
           fontFamily: 'Poppins',
           scaffoldBackgroundColor: navy,
           appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF08251A),
+            backgroundColor: Color(0xFF0A203B),
             foregroundColor: Colors.white,
           ),
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
             fillColor: panel,
-            labelStyle: const TextStyle(color: Color(0xFFB8E8CC)),
-            hintStyle: const TextStyle(color: Color(0xFF83B99B)),
+            labelStyle: const TextStyle(color: Color(0xFFA8C2DA)),
+            hintStyle: const TextStyle(color: Color(0xFF83AFCF)),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFF397A56)),
+              borderSide: const BorderSide(color: Color(0xFF24547D)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -51,7 +51,7 @@ class MyApp extends StatelessWidget {
           ),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF16A765),
+              backgroundColor: const Color(0xFF087FE8),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
