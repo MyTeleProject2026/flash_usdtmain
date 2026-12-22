@@ -8,7 +8,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
-    expect(find.text('MTP Test Wallet'), findsOneWidget);
+    expect(find.text('VexaWallet'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
     expect(find.text('Create an account'), findsOneWidget);
   });
