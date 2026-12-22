@@ -23,8 +23,9 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   String? _message;
   bool? _confirmed;
 
-  bool get _isNative => widget.action == 'withdraw';
-  String get _apiAction => _isNative ? 'trx-transfer' : widget.action == 'send' ? 'transfer' : widget.action;
+  bool get _isNative => false;
+  bool get _isTokenWithdrawal => widget.action == 'withdraw';
+  String get _apiAction => _isTokenWithdrawal ? 'token-withdraw' : widget.action == 'send' ? 'transfer' : widget.action;
   String get _title => switch (widget.action) {
     'mint' => 'Mint tokens',
     'burn' => 'Burn tokens',
@@ -32,7 +33,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     'transferFrom' => 'Transfer from',
     'approve' => 'Approve spender',
     'send' => 'Send tokens',
-    'withdraw' => 'Withdraw TRX',
+    'withdraw' => 'Withdraw TRC-20 tokens',
     _ => 'Wallet operation',
   };
   String get _subtitle => switch (widget.action) {
@@ -42,7 +43,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     'transferFrom' => 'Move another owner’s tokens using an existing on-chain allowance.',
     'approve' => 'Authorize a spender to use a limited amount of your tokens.',
     'send' => 'Send an on-chain TRC-20 token transfer.',
-    'withdraw' => 'Send native TRX from your connected wallet to another address.',
+    'withdraw' => 'Withdraw configured TRC-20 tokens from your connected wallet to an external TRON address.',
     _ => 'Review all details before signing.',
   };
   bool _validAddress(String value) => _addressPattern.hasMatch(value.trim());
@@ -85,7 +86,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       setState(() => _message = 'Enter a valid TRON token contract address.');
       return;
     }
-    if ((widget.action == 'send' || widget.action == 'transfer' ||
+    if ((widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw' ||
         widget.action == 'transferFrom' || widget.action == 'mint' ||
         widget.action == 'withdraw') && !_validAddress(_recipient.text)) {
       setState(() => _message = 'Enter a valid recipient address.');
@@ -101,10 +102,10 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     }
 
     final args = <String, dynamic>{
-      if (!_isNative) 'contractAddress': contract.isEmpty ? null : contract,
-      if (_isNative) 'amountSun': raw else 'amountRaw': raw,
+      'contractAddress': contract.isEmpty ? null : contract,
+      'amountRaw': raw,
     };
-    if (widget.action == 'send' || widget.action == 'transfer') {
+    if (widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw') {
       args['ownerAddress'] = wallet;
       args['recipientAddress'] = _recipient.text.trim();
     } else if (widget.action == 'mint') {
@@ -117,8 +118,6 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     } else if (widget.action == 'transferFrom') {
       args['ownerAddress'] = _owner.text.trim();
       args['spenderAddress'] = wallet;
-      args['recipientAddress'] = _recipient.text.trim();
-    } else if (_isNative) {
       args['recipientAddress'] = _recipient.text.trim();
     }
 
@@ -160,7 +159,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
           SelectableText(wallet ?? 'Not connected', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
         ])),
         const SizedBox(height: 14),
-        if (!_isNative) TextField(controller: _contract, style: const TextStyle(color: Colors.white),
+        TextField(controller: _contract, style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Token contract address (optional)', helperText: 'Leave blank to use the contract configured on the backend.')),
         if (isTransferFrom) ...[
           const SizedBox(height: 12),
@@ -170,18 +169,16 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
           const SizedBox(height: 12),
           TextField(controller: _spender, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Spender address')),
         ],
-        if (widget.action == 'send' || widget.action == 'transfer' || widget.action == 'transferFrom' || widget.action == 'mint' || _isNative) ...[
+        if (widget.action == 'send' || widget.action == 'transfer' || widget.action == 'transferFrom' || widget.action == 'mint' || widget.action == 'withdraw') ...[
           const SizedBox(height: 12),
           TextField(controller: _recipient, style: const TextStyle(color: Colors.white), keyboardType: TextInputType.text,
             decoration: const InputDecoration(labelText: 'Recipient address')),
         ],
         const SizedBox(height: 12),
         TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: _isNative ? 'Amount in SUN (1 TRX = 1,000,000 SUN)' : 'Amount in smallest token units (raw integer)')),
+          decoration: InputDecoration(labelText: 'Amount in smallest token units (raw integer)')),
         const SizedBox(height: 12),
-        VexaNotice(message: _isNative
-          ? 'This creates a native TRX transfer. Verify the network, destination and SUN amount in your wallet before signing.'
-          : 'This is a real contract call, not a simulated balance change. The selected contract must support the requested method and authorize your signer. Review contract, recipient, amount and network in your wallet before approving.',
+        VexaNotice(message: 'This is a real TRC-20 contract call, not a simulated balance change. The selected contract must support the requested method and authorize your signer. Review contract, recipient, amount and network in your wallet before approving.',
           icon: Icons.security_rounded, color: VexaColors.cyan),
         const SizedBox(height: 16),
         FilledButton.icon(onPressed: _busy ? null : _submit,
