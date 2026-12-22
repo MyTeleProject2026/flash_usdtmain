@@ -26,8 +26,8 @@ class _SwapScreenState extends State<SwapScreen>{
    final result=await auth.executeTokenAction(_action,args);
    if(!mounted)return;
    final confirmed=result['confirmed']==true;
-   setState(()=>{_success=confirmed,_message:confirmed?'Confirmed on-chain. Transaction: ${result['transactionHash']}':'Submitted but not yet confirmed. Transaction: ${result['transactionHash']}. ${result['message']??''}'});
-  }catch(e){if(mounted)setState(()=>{_success=false,_message=e.toString().replaceFirst('Exception: ','')});}
+   setState((){_success=confirmed;_message=confirmed?'Confirmed on-chain. Transaction: ${result['transactionHash']}':'Submitted but not yet confirmed. Transaction: ${result['transactionHash']}. ${result['message']??''}';});
+  }catch(e){if(mounted)setState((){_success=false;_message=e.toString().replaceFirst('Exception: ','');});}
   finally{if(mounted)setState(()=>_busy=false);}
  }
  @override Widget build(BuildContext context){
