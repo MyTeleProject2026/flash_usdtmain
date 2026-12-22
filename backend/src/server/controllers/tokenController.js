@@ -17,8 +17,8 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Accept the route parameter first, with the body action as a compatibility
   // fallback for clients that call the legacy /prepare endpoint.
   const action=String(req.params.action||req.body?.action||"").trim();
-  const supported=["transfer","mint","burn","approve","transferFrom","trx-transfer"];
-  if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, mint, burn, approve, transferFrom, or trx-transfer."});
+  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"];
+  if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer(req.body||{})
     : await buildUnsignedTokenTransaction({...req.body,action});
