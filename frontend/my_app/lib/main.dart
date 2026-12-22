@@ -9,8 +9,8 @@ class MyApp extends StatelessWidget{
  const MyApp({super.key});
  @override Widget build(BuildContext context)=>ChangeNotifierProvider(
   create:(_)=>authprovider(),
-  child:MaterialApp(title:'MTP Test Wallet',debugShowCheckedModeBanner:false,
-   theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:Colors.deepPurple),useMaterial3:true,fontFamily:'Poppins'),
+  child:MaterialApp(title:'VexaWallet',debugShowCheckedModeBanner:false,
+   theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF00B88A)),useMaterial3:true,fontFamily:'Poppins'),
    home:const SessionGate(),
   ),
  );
