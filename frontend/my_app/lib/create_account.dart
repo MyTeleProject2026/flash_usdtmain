@@ -67,11 +67,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             children: [
               const Center(child: VexaLogo(size: 82)),
               const SizedBox(height: 10),
-              const Text('Create your VexaWallet', textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              const Text('Create an account and import your TRON wallet',
-                textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB8D0E8))),
+              const VexaPageIntro(
+                icon: Icons.person_add_alt_1_rounded,
+                title: 'Create your account',
+                subtitle: 'Set up your VexaWallet profile and connect your own TRON wallet.',
+              ),
+              const VexaSectionTitle('Account details', subtitle: 'Use an email address you can access'),
               const SizedBox(height: 24),
               TextFormField(controller: _name, decoration: _decoration('Username', Icons.person_outline),
                 validator: (v) => v == null || v.trim().isEmpty ? 'Username is required' : v.trim().length > 80 ? 'Username is too long' : null),
@@ -96,16 +97,38 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 validator: (v) => v == null || !RegExp(r'^T[1-9A-HJ-NP-Za-km-z]{33}$').hasMatch(v.trim())
                   ? 'Enter a valid TRON address' : null),
               const SizedBox(height: 12),
+              const VexaSectionTitle('Wallet import', subtitle: 'Only import a wallet you own and control'),
+              const VexaNotice(
+                message: 'A private key grants full control of its wallet. Never enter a key from someone else, and do not continue unless you trust this app and understand how the key is handled.',
+                icon: Icons.warning_amber_rounded,
+                color: Colors.orangeAccent,
+              ),
+              const SizedBox(height: 12),
               TextFormField(controller: _privateKey, obscureText: !_showKey,
                 autocorrect: false, enableSuggestions: false,
                 decoration: _decoration('TRON wallet private key', Icons.key_outlined,
-                  suffix: IconButton(icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
+                  suffix: IconButton(
+                    tooltip: _showKey ? 'Hide private key' : 'Show private key',
+                    icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
                     onPressed: () => setState(() => _showKey = !_showKey))),
-                validator: (v) => v == null || !RegExp(r'^(0x)?[0-9a-fA-F]{64}$').hasMatch(v.trim())
+                validator: (v) => v == null || !RegExp(r'^(0x)?[0-9a-fA-F]{64}
+              const SizedBox(height: 20),
+              FilledButton(onPressed: auth.isLoading ? null : _register,
+                child: auth.isLoading ? const CircularProgressIndicator() : const Text('Create VexaWallet account')),
+            ],
+          )),
+        ),
+      )))),
+    );
+  }
+}
+).hasMatch(v.trim())
                   ? 'Enter a valid 64-character private key' : null),
               const SizedBox(height: 12),
-              const Text('Your private key is validated on this device. You can create an encrypted cloud backup after signing in.',
-                style: TextStyle(color: Color(0xFFB8D0E8), fontSize: 12)),
+              const VexaNotice(
+                message: 'Never share your private key or recovery password. Consider using a separate wallet with limited funds until you have independently verified the app and its key-storage practices.',
+                icon: Icons.lock_outline_rounded,
+              ),
               const SizedBox(height: 20),
               FilledButton(onPressed: auth.isLoading ? null : _register,
                 child: auth.isLoading ? const CircularProgressIndicator() : const Text('Create VexaWallet account')),
