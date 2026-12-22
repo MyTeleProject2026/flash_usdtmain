@@ -34,3 +34,17 @@ export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,me
   if(record.action==="sign"&&Number(code)===0&&String(transactionHash||"").toLowerCase()!==String(record.txID||"").toLowerCase())return res.status(400).json({message:"Wallet callback transaction hash does not match the transaction approved by the app"});record.callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||null,successful:successful===true,receivedAt:new Date()};record.status="callback_received";await record.save();if(record.action==="sign"&&record.preparedTransactionId){await PreparedTransaction.updateOne({_id:record.preparedTransactionId},{$set:{status:Number(code)===0?"submitted":"rejected"}});}res.json({accepted:true,actionId});});
 export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
 export const verifyTransaction=asyncHandler(async(req,res)=>{const txID=String(req.params.txID||"");if(!/^[0-9a-fA-F]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});const c=getNetworkConfig(),web=getTronWeb(),[tx,info]=await Promise.all([web.trx.getTransaction(txID),web.trx.getTransactionInfo(txID)]);if(!tx?.txID||!info?.id)return res.status(404).json({status:"not_found",txID});const result=info.receipt?.result||info.result||"PENDING",confirmed=result==="SUCCESS";if(confirmed)await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status:"confirmed"}});else if(result!=="PENDING")await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status:"failed"}});if(confirmed)await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:c.network,contractAddress:tx.raw_data?.contract?.[0]?.parameter?.value?.contract_address||"unknown",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});res.json({txID,network:c.network,blockNumber:info.blockNumber??null,status:confirmed?"confirmed":result==="PENDING"?"pending":"failed",confirmed});});
+
+export const listPreparedTransactions=asyncHandler(async(req,res)=>{
+  const limit=Math.max(1,Math.min(Number(req.query.limit)||50,100));
+  const records=await PreparedTransaction.find({userId:req.user._id})
+    .sort({createdAt:-1}).limit(limit)
+    .select("txID action network chainId signerAddress contractAddress status createdAt updatedAt expiresAt")
+    .lean();
+  res.json({network:getNetworkConfig().network,transactions:records.map(record=>({
+    transactionHash:record.txID,action:record.action,network:record.network,
+    chainId:record.chainId,signerAddress:record.signerAddress,
+    contractAddress:record.contractAddress,status:record.status,
+    createdAt:record.createdAt,updatedAt:record.updatedAt,expiresAt:record.expiresAt
+  }))});
+});
