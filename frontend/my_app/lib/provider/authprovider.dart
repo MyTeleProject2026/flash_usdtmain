@@ -65,7 +65,7 @@ class authprovider with ChangeNotifier {
     final launched=await launchUrl(Uri.parse(request['deepLink'].toString()),mode:LaunchMode.externalApplication);
     if(!launched)throw Exception('Could not open TronLink. Install TronLink and try again.');
     final actionId=request['actionId'].toString();
-    for(var i=0;i<60;i++){
+    for(var i=0;i<140;i++){
       await Future<void>.delayed(const Duration(seconds:2));
       final status=await _request('GET','/api/token/wallet/requests/$actionId');
       if(status['status']=='expired')throw Exception('Wallet request expired. Please try again.');
