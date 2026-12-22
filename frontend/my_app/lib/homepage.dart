@@ -11,7 +11,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://flash-usdt-2.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
- Map<String,dynamic>? _token,_native,_history;
+ Map<String,dynamic>? _token,_native,_history,_simulation;
  bool _loading=false,_connecting=false;
  String? _error;
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
@@ -49,6 +49,14 @@ class _HomeScreenState extends State<HomeScreen>{
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
+ Future<void> _loadSimulation()async{
+  final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
+  if(token==null||address.isEmpty){setState(()=>_error='Sign in and enter a public address to view simulation data.');return;}
+  try{
+   final data=await _get(Uri(path:'/api/token/simulation/balance',queryParameters:{'address':address}).toString(),token);
+   if(mounted)setState(()=>_simulation=data);
+  }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
+ }
  Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
@@ -82,6 +90,12 @@ class _HomeScreenState extends State<HomeScreen>{
     Text('${_token!['balance']}',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),
     _line('Decimals',_token!['decimals']),_line('Contract',_token!['contractAddress']),_line('Raw units',_token!['rawBalance']),
    ]))),
+   if(_simulation!=null)Card(color:const Color(0xFF3A2A00),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('SIMULATION ONLY — NOT ON-CHAIN',style:TextStyle(color:Colors.amberAccent,fontWeight:FontWeight.bold)),
+    Text('${_simulation!['balance']} ${_simulation!['symbol']}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
+    Text(_simulation!['notice']?.toString()??'Simulated display value only.',style:const TextStyle(color:Colors.white70)),
+   ]))),
+   OutlinedButton(onPressed:_loadSimulation,child:const Text('Load separate simulation balance')),
    if(_history!=null)Card(color:const Color(0xFF21124D),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Recent confirmed transactions',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
     if(txs.isEmpty&&tokenTxs.isEmpty)const Text('No confirmed history returned for this address.',style:TextStyle(color:Colors.white70)),
