@@ -164,6 +164,23 @@ class authprovider with ChangeNotifier {
     }
     return {'transactionHash':hash,'status':lastStatus,'confirmed':false,'message':'Wallet submitted the transaction. On-chain confirmation is still pending; verify it again shortly.'};
   }
+  Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final safeLimit = limit.clamp(1, 100);
+    final response = await _request(
+      'GET',
+      '/api/token/transactions?limit=$safeLimit',
+    );
+    final items = response['transactions'];
+    if (items is! List) {
+      throw const FormatException('The transaction history response is invalid.');
+    }
+    return items
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
   Future<void> backupWallet(String recoveryPassword) async {
     if (_token == null) throw Exception('Please sign in first.');
     final key = await _secureStorage.read(key: _walletKeyStorageKey);
