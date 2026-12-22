@@ -110,9 +110,12 @@ export async function getAccountHistory(address, limit = 20) {
   };
 }
 
+export function getTokenActionFeatureFlag(action) {
+  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
+}
+
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
-  const enabledNames = { transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" };
-  const enabledName = enabledNames[action];
+  const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !envEnabled(enabledName)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
