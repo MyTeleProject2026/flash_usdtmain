@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class WalletBackupScreen extends StatefulWidget {
   const WalletBackupScreen({super.key});
@@ -41,9 +42,10 @@ class _WalletBackupScreenState extends State<WalletBackupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Encrypted wallet backup')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      const Icon(Icons.shield_outlined, size: 56, color: Color(0xFF35D7FF)),
+    appBar: AppBar(title: const Text('Wallet security & backup'), backgroundColor: VexaColors.deep, elevation: 0, leading: const Padding(padding: EdgeInsets.all(10), child: VexaLogo(size: 30))),
+    body: VexaBackground(child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 30), children: [
+      const VexaSectionTitle('Encrypted cloud backup', subtitle: 'Protect and restore your wallet securely'),
+      const Center(child: VexaLogo(size: 76)),
       const SizedBox(height: 16),
       const Text('Protect your wallet recovery key',
         style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
@@ -126,6 +128,6 @@ class _WalletBackupScreenState extends State<WalletBackupScreen> {
         'Important: If you lose this recovery password, the encrypted cloud backup cannot be recovered. Never share your recovery password or private key. Keep a separate secure recovery copy.',
         style: TextStyle(fontSize: 12, color: Colors.orangeAccent),
       ),
-    ]),
+    ])),
   );
 }
