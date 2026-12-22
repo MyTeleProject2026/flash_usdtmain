@@ -4,11 +4,11 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 const issueToken=user=>jwt.sign({userId:user._id.toString()},process.env.JWT_SECRET,{expiresIn:"7d",issuer:"mtp-tron-api",audience:"mtp-tron-app"});
 export const register=asyncHandler(async(req,res)=>{
- const name=String(req.body.name||"").trim(),email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ const name=String(req.body.name||"").trim(),email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||""),walletAddress=String(req.body.walletAddress||"").trim().toUpperCase();
  if(!name||name.length>80||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<10)return res.status(400).json({message:"Provide a name, valid email, and password of at least 10 characters"});
- if(await User.exists({email}))return res.status(409).json({message:"Email is already registered"});
- const user=await User.create({name,email,password:await bcrypt.hash(password,12)});
- return res.status(201).json({token:issueToken(user),user:{userId:user._id,name:user.name,email:user.email}});
+ if(await User.exists({$or:[{email},{walletAddress}]}))return res.status(409).json({message:"Email or TRON wallet address is already registered"});
+ const user=await User.create({name,email,walletAddress,password:await bcrypt.hash(password,12)});
+ return res.status(201).json({token:issueToken(user),user:{userId:user._id,name:user.name,email:user.email,walletAddress:user.walletAddress}});
 });
 export const login=asyncHandler(async(req,res)=>{
  const email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
