@@ -44,15 +44,18 @@ class _WalletBackupScreenState extends State<WalletBackupScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Wallet security & backup'), backgroundColor: VexaColors.deep, elevation: 0, leading: const Padding(padding: EdgeInsets.all(10), child: VexaLogo(size: 30))),
     body: VexaBackground(child: ListView(padding: const EdgeInsets.fromLTRB(18, 20, 18, 30), children: [
-      const VexaSectionTitle('Encrypted cloud backup', subtitle: 'Protect and restore your wallet securely'),
-      const Center(child: VexaLogo(size: 76)),
+      const VexaPageIntro(icon:Icons.lock_outline_rounded,title:'Wallet security & backup',subtitle:'Create, restore, and manage your encrypted wallet recovery backup.'),
+      const Center(child: VexaLogo(size: 70)),
       const SizedBox(height: 16),
-      const Text('Protect your wallet recovery key',
-        style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      const Text(
-        'Your private key is encrypted on this device using AES-256-GCM and a password-derived key before anything is sent to MongoDB. VexaWallet cannot decrypt the backup without your recovery password.',
+      const VexaNotice(
+        message:'Your private key is encrypted on this device using AES-256-GCM and a password-derived key before upload. The cloud backup is not usable without your recovery password.',
+        icon:Icons.verified_user_outlined,
+        color:VexaColors.green,
       ),
+      const SizedBox(height: 18),
+      const Text('Recovery password',style:TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w700)),
+      const SizedBox(height: 6),
+      const Text('Use at least 12 characters. Keep this password private and store it separately from your device.',style:TextStyle(color:VexaColors.muted,fontSize:12,height:1.4)),
       const SizedBox(height: 18),
       TextField(
         controller: _password,
@@ -124,9 +127,10 @@ class _WalletBackupScreenState extends State<WalletBackupScreen> {
         child: Center(child: CircularProgressIndicator()),
       ),
       const SizedBox(height: 12),
-      const Text(
-        'Important: If you lose this recovery password, the encrypted cloud backup cannot be recovered. Never share your recovery password or private key. Keep a separate secure recovery copy.',
-        style: TextStyle(fontSize: 12, color: Colors.orangeAccent),
+      const VexaNotice(
+        message:'If you lose this recovery password, the encrypted cloud backup cannot be recovered. Never share your recovery password or private key. Keep a separate secure recovery copy.',
+        icon:Icons.warning_amber_rounded,
+        color:Colors.orangeAccent,
       ),
     ])),
   );
