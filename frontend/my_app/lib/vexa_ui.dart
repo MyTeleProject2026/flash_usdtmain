@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 class VexaColors {
-  static const navy = Color(0xFF061426);
-  static const deep = Color(0xFF091D33);
-  static const panel = Color(0xFF102B49);
-  static const panelLight = Color(0xFF163B60);
-  static const blue = Color(0xFF087FE8);
-  static const cyan = Color(0xFF35D7FF);
-  static const muted = Color(0xFF9DB8D3);
+  static const navy = Color(0xFF061A14);
+  static const deep = Color(0xFF08251A);
+  static const panel = Color(0xFF103526);
+  static const panelLight = Color(0xFF174B35);
+  static const blue = Color(0xFF16A765);
+  static const cyan = Color(0xFF59F0A5);
+  static const muted = Color(0xFFA4CDB6);
   static const green = Color(0xFF48D6A0);
 }
 
@@ -18,7 +18,7 @@ class VexaBackground extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
       gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF0C2948), VexaColors.navy, Color(0xFF07101F)]),
+        colors: [Color(0xFF103B29), VexaColors.navy, Color(0xFF04110C)]),
     ),
     child: child,
   );
@@ -33,14 +33,14 @@ class VexaLogo extends StatelessWidget {
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF67E7FF), VexaColors.blue, Color(0xFF0750A5)]),
-      border: Border.all(color: const Color(0xFF8DEBFF), width: 1.2),
+        colors: [Color(0xFF8BFFC1), Color(0xFF16A765), Color(0xFF075A37)]),
+      border: Border.all(color: const Color(0xFFB5FFD5), width: 1.2),
       boxShadow: [BoxShadow(color: VexaColors.cyan.withOpacity(.22), blurRadius: 18, spreadRadius: 1)],
     ),
     child: Center(child: Container(
       width: size * .68, height: size * .68,
       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.8), width: 1.4)),
-      child: Center(child: Text('T', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .43))),
+      child: Center(child: Text('₮', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .43))),
     )),
   );
 }
@@ -55,9 +55,9 @@ class VexaPanel extends StatelessWidget {
     padding: padding,
     decoration: BoxDecoration(
       gradient: gradient ?? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF173B60), VexaColors.panel, Color(0xFF0D2440)]),
+        colors: [Color(0xFF1A5139), VexaColors.panel, Color(0xFF0B2A1C)]),
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xFF2B5A83).withOpacity(.65)),
+      border: Border.all(color: const Color(0xFF397A56).withOpacity(.65)),
       boxShadow: [BoxShadow(color: Colors.black.withOpacity(.16), blurRadius: 18, offset: const Offset(0, 8))],
     ),
     child: child,
