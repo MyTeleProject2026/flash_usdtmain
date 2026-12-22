@@ -37,7 +37,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         const SizedBox(height:24),
         TextFormField(controller:_name,decoration:_decoration('Username',Icons.person_outline),textCapitalization:TextCapitalization.none,validator:(v)=>v==null||v.trim().isEmpty?'Username is required':v.trim().length>80?'Username is too long':null),
         const SizedBox(height:12),
-        TextFormField(controller:_email,keyboardType:TextInputType.emailAddress,decoration:_decoration('Email address',Icons.email_outlined),validator:(v)=>v==null||!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+'Enter a valid email address':null),
+        TextFormField(controller:_email,keyboardType:TextInputType.emailAddress,decoration:_decoration('Email address',Icons.email_outlined),validator:(v)=>v==null||!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(v.trim())?'Enter a valid email address':null),
         const SizedBox(height:12),
         TextFormField(controller:_password,obscureText:!_showPassword,decoration:_decoration('Password (minimum 10 characters)',Icons.lock_outline,suffix:IconButton(icon:Icon(_showPassword?Icons.visibility_off:Icons.visibility),onPressed:()=>setState(()=>_showPassword=!_showPassword))),validator:(v)=>v==null||v.length<10?'Use at least 10 characters':null),
         const SizedBox(height:12),
