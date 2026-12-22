@@ -156,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen>{
           const SizedBox(width: 10),
           _actionTile(Icons.verified_user_outlined, 'Approve', 'Spender', () => widget.onOpenOperation?.call('approve')),
           const SizedBox(width: 10),
-          _actionTile(Icons.shield_outlined, 'Secure', 'Backup', () => widget.onNavigate?.call(3)),
+          _actionTile(Icons.account_balance_wallet_outlined, 'Allowance', 'View', () => widget.onNavigate?.call(2)),
         ]),
         const SizedBox(height: 10),
         Row(children: [
