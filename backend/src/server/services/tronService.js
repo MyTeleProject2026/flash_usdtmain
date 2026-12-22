@@ -2,7 +2,7 @@ import TronWeb from "tronweb";
 
 // Render environment variables are the operator source of truth.
 // A feature/network is enabled unless explicitly set to false.
-function envEnabled(name, fallback = true) {
+export function envEnabled(name, fallback = true) {
   const value = process.env[name];
   if (value == null || value.trim() === "") return fallback;
   return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
