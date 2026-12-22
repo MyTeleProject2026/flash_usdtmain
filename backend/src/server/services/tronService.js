@@ -8,7 +8,7 @@ export function getNetworkConfig() {
   if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint");
   const decimals = Number(process.env.TRON_TOKEN_DECIMALS || 6);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
-  const chainId = String(process.env.TRON_CHAIN_ID || (network === "mainnet" ? "0x2b6653dc" : "0x94a9059e")).toLowerCase();
+  const chainId = String(process.env.TRON_CHAIN_ID || (network === "mainnet" ? "0x2b6653dc" : "0xcd8690dc")).toLowerCase();
   const allowedChainIds = network === "mainnet" ? ["0x2b6653dc"] : ["0x94a9059e", "0xcd8690dc"];
   if (!allowedChainIds.includes(chainId)) throw new Error("TRON_CHAIN_ID does not match the selected network");
   return { network, chainId, fullHost, apiUrl: process.env.TRON_API_URL || new URL(fullHost).origin,
