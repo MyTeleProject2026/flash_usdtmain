@@ -33,8 +33,26 @@ class authprovider with ChangeNotifier {
       :method=='PUT' ? await http.put(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30))
       :method=='DELETE' ? await http.delete(uri,headers:headers).timeout(const Duration(seconds:30))
       :await http.post(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30));
-    final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
-    if(response.statusCode<200||response.statusCode>=300)throw Exception(decoded['message']?.toString()??'Request failed (${response.statusCode})');
+    Map<String,dynamic> decoded={};
+    if(response.body.trim().isNotEmpty){
+      try{
+        final value=jsonDecode(response.body);
+        if(value is Map<String,dynamic>){
+          decoded=value;
+        }else if(response.statusCode>=200&&response.statusCode<300){
+          throw Exception('The API returned an unexpected response format.');
+        }
+      }on FormatException{
+        final contentType=response.headers['content-type']??'';
+        final detail=contentType.contains('text/html')
+          ? 'The backend returned an HTML page instead of JSON. Check the Render service URL and deployment.'
+          : 'The backend returned invalid JSON (HTTP ${response.statusCode}).';
+        throw Exception(detail);
+      }
+    }
+    if(response.statusCode<200||response.statusCode>=300){
+      throw Exception(decoded['message']?.toString()??'API request failed (HTTP ${response.statusCode}).');
+    }
     return decoded;
   }
   Future<void> _saveSession(Map<String,dynamic> data) async {
