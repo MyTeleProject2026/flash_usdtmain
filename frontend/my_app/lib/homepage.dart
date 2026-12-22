@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
+import 'package:my_app/vexa_ui.dart';
 
 class HomeScreen extends StatefulWidget {
  const HomeScreen({super.key});
@@ -56,47 +57,109 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
-  return Scaffold(backgroundColor:const Color(0xFF061426),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
-   Text('VexaWallet',style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),
-   const SizedBox(height:6),Text('Welcome, ${auth.name??'User'} · TRON wallet dashboard',style:const TextStyle(color:Colors.white70)),
-   const SizedBox(height:18),
-   Card(color:const Color(0xFF12385D),child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[const Icon(Icons.verified_user,color:Color(0xFF5CF2C2)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Imported TRON wallet',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(auth.walletAddress??'Wallet address unavailable',style:const TextStyle(color:Colors.white70),overflow:TextOverflow.ellipsis)]))]))),
-   const SizedBox(height:12),
-   TextField(controller:_address,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Public TRON address',labelStyle:TextStyle(color:Colors.white70),hintText:'T...',hintStyle:TextStyle(color:Colors.white38))),
-   const SizedBox(height:10),
-   TextField(controller:_contract,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'TRC20 contract address (optional)',labelStyle:TextStyle(color:Colors.white70),hintText:'Uses configured default if empty',hintStyle:TextStyle(color:Colors.white38))),
-   const SizedBox(height:12),
-   FilledButton(onPressed:_loading?null:_refresh,child:_loading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('Refresh on-chain data')),
-   if(_error!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(_error!,style:const TextStyle(color:Colors.redAccent))),
-   if(_native!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Native TRX',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
-    _line('Balance',_native!['trx']),_line('Network',_native!['network']),
-    const Divider(color:Colors.white24),const Text('Bandwidth',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-    _line('Free bandwidth used / limit','${_native!['bandwidth']?['freeNetUsed']??0} / ${_native!['bandwidth']?['freeNetLimit']??0}'),
-    _line('Staked bandwidth used / limit','${_native!['bandwidth']?['netUsed']??0} / ${_native!['bandwidth']?['netLimit']??0}'),
-    const Text('Energy',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-    _line('Energy used / limit','${_native!['energy']?['energyUsed']??0} / ${_native!['energy']?['energyLimit']??0}'),
-   ]))),
-   if(_token!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('TRC20 token balance',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
-    Text('${_token!['name']} (${_token!['symbol']})',style:const TextStyle(color:Colors.white70)),
-    Text('${_token!['balance']}',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),
-    _line('Decimals',_token!['decimals']),_line('Contract',_token!['contractAddress']),_line('Raw units',_token!['rawBalance']),
-   ]))),
-   if(_simulation!=null)Card(color:const Color(0xFF3B2D12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('SIMULATION ONLY — NOT ON-CHAIN',style:TextStyle(color:Colors.amberAccent,fontWeight:FontWeight.bold)),
-    Text('${_simulation!['balance']} ${_simulation!['symbol']}',style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)),
-    Text(_simulation!['notice']?.toString()??'Simulated display value only.',style:const TextStyle(color:Colors.white70)),
-   ]))),
-   OutlinedButton(onPressed:_loadSimulation,child:const Text('Load separate simulation balance')),
-   if(_history!=null)Card(color:const Color(0xFF102B49),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Recent confirmed transactions',style:TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
-    if(txs.isEmpty&&tokenTxs.isEmpty)const Text('No confirmed history returned for this address.',style:TextStyle(color:Colors.white70)),
-    ...txs.take(8).map((tx)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(tx['txID']?.toString()??'TRX transaction',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white)),subtitle:Text('Block ${tx['blockNumber']??'—'} · ${tx['raw_data']?['contract']?[0]?['type']??'TRX'}',style:const TextStyle(color:Colors.white60)))),
-    ...tokenTxs.take(8).map((tx)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${tx['token_info']?['symbol']??'TRC20'} · ${tx['value']??''}',style:const TextStyle(color:Colors.white)),subtitle:Text('${tx['transaction_id']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white60)))),
-   ]))),
-   const Padding(padding:EdgeInsets.only(top:12),child:Text('All balances and history shown here are fetched from the selected TRON network. Simulated balances are not mixed with on-chain assets.',style:TextStyle(color:Colors.white60))),
-   TextButton(onPressed:()=>auth.logout(),child:const Text('Sign out')),
-  ])));
+  final tokenBalance=_token?['balance']?.toString() ?? '—';
+  final symbol=_token?['symbol']?.toString() ?? 'USDT';
+  return Scaffold(
+    backgroundColor: VexaColors.navy,
+    body: VexaBackground(child: SafeArea(child: RefreshIndicator(
+      color: VexaColors.cyan, backgroundColor: VexaColors.panel, onRefresh: _refresh,
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 110), children: [
+        Row(children: [
+          const VexaLogo(size: 46), const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('VexaWallet', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+            Text('Welcome back, ${auth.name ?? 'User'}', style: const TextStyle(color: VexaColors.muted, fontSize: 12)),
+          ])),
+          IconButton(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh_rounded, color: VexaColors.cyan)),
+          const Icon(Icons.notifications_none_rounded, color: VexaColors.muted),
+        ]),
+        const SizedBox(height: 22),
+        VexaPanel(
+          padding: const EdgeInsets.all(20),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1267B5), Color(0xFF0B3B70), Color(0xFF102B49)]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Text('TOTAL USDT BALANCE', style: TextStyle(color: Color(0xFFD4EDFF), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+              const Spacer(), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(20)), child: Text((_native?['network'] ?? 'Network not loaded').toString().toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700))),
+            ]),
+            const SizedBox(height: 15),
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              const VexaLogo(size: 38), const SizedBox(width: 12),
+              Expanded(child: Text('$tokenBalance $symbol', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
+            ]),
+            const SizedBox(height: 7),
+            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            const SizedBox(height: 18),
+            Row(children: [
+              Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
+              const SizedBox(width: 10),
+              Expanded(child: OutlinedButton.icon(onPressed: () { setState(() { _error = null; }); }, icon: const Icon(Icons.account_balance_wallet_outlined, size: 17), label: const Text('Wallet'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)))),
+            ]),
+          ]),
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+        const SizedBox(height: 18),
+        const VexaSectionTitle('Quick actions', subtitle: 'Wallet tools and token controls'),
+        Row(children: [
+          _actionTile(Icons.arrow_upward_rounded, 'Send', 'Transfer', () => _showInfo('Open the Transfer tab to prepare a wallet transaction.')),
+          const SizedBox(width: 10),
+          _actionTile(Icons.swap_horiz_rounded, 'Manage', 'Tokens', () => _showInfo('Token operations are available in the Transfer tab.')),
+          const SizedBox(width: 10),
+          _actionTile(Icons.verified_user_outlined, 'Approve', 'Allowance', () => _showInfo('Select the Allowance tab to inspect or approve a spender.')),
+          const SizedBox(width: 10),
+          _actionTile(Icons.shield_outlined, 'Secure', 'Backup', () => _showInfo('Use the Backup tab to manage wallet backup options.')),
+        ]),
+        const SizedBox(height: 20),
+        const VexaSectionTitle('Wallet resources', subtitle: 'Live TRON account resources'),
+        VexaPanel(child: Column(children: [
+          _resourceRow('TRX balance', '${_native?['trx'] ?? '—'} TRX', Icons.currency_exchange_rounded),
+          const Divider(color: Colors.white12, height: 20),
+          _resourceRow('Free bandwidth', '${_native?['bandwidth']?['freeNetUsed'] ?? 0} / ${_native?['bandwidth']?['freeNetLimit'] ?? 0}', Icons.speed_rounded),
+          const Divider(color: Colors.white12, height: 20),
+          _resourceRow('Energy', '${_native?['energy']?['energyUsed'] ?? 0} / ${_native?['energy']?['energyLimit'] ?? 0}', Icons.bolt_rounded),
+        ])),
+        const SizedBox(height: 20),
+        const VexaSectionTitle('Recent activity', subtitle: 'Latest transactions returned by the selected network'),
+        VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_history == null) const Text('Refresh your wallet to load recent activity.', style: TextStyle(color: VexaColors.muted, fontSize: 12)),
+          if (_history != null && txs.isEmpty && tokenTxs.isEmpty) const Text('No recent transactions found for this address.', style: TextStyle(color: VexaColors.muted, fontSize: 12)),
+          ...txs.take(5).map((tx) => _transactionRow(tx['txID']?.toString() ?? 'TRX transaction', 'Block ${tx['blockNumber'] ?? '—'}', Icons.currency_exchange_rounded)),
+          ...tokenTxs.take(5).map((tx) => _transactionRow('${tx['token_info']?['symbol'] ?? 'TRC20'} transfer', 'ID: ${tx['transaction_id'] ?? '—'}', Icons.token_rounded)),
+        ])),
+        const SizedBox(height: 16),
+        const Text('Your keys remain under your wallet security controls. Verify network and transaction details before signing.', textAlign: TextAlign.center, style: TextStyle(color: VexaColors.muted, fontSize: 10)),
+        TextButton(onPressed: () => auth.logout(), child: const Text('Sign out', style: TextStyle(color: VexaColors.muted))),
+      ]),
+    ))),
+  );
  }
+ Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap) => Expanded(child: InkWell(
+   borderRadius: BorderRadius.circular(18), onTap: onTap,
+   child: VexaPanel(padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 5), child: Column(children: [
+     Icon(icon, color: VexaColors.cyan, size: 22), const SizedBox(height: 7),
+     Text(title, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+     Text(subtitle, style: const TextStyle(color: VexaColors.muted, fontSize: 9)),
+   ])),
+ ));
+ Widget _resourceRow(String label, String value, IconData icon) => Row(children: [
+   Icon(icon, color: VexaColors.cyan, size: 19), const SizedBox(width: 10),
+   Expanded(child: Text(label, style: const TextStyle(color: VexaColors.muted, fontSize: 12))),
+   Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+ ]);
+ Widget _transactionRow(String title, String subtitle, IconData icon) => Padding(
+   padding: const EdgeInsets.symmetric(vertical: 7),
+   child: Row(children: [
+     Container(width: 34, height: 34, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: VexaColors.cyan, size: 17)),
+     const SizedBox(width: 10),
+     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+       Text(title, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+       Text(subtitle, style: const TextStyle(color: VexaColors.muted, fontSize: 9), maxLines: 1, overflow: TextOverflow.ellipsis),
+     ])),
+     const Icon(Icons.chevron_right_rounded, color: VexaColors.muted, size: 18),
+   ]),
+ );
+ void _showInfo(String message) {
+   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: VexaColors.panelLight));
+ }
+
 }
