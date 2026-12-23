@@ -48,6 +48,32 @@ test("includes the legacy configured contract as a token entry", () => {
   });
 });
 
+test("network profile defaults override legacy token settings and apply to each token", () => {
+  withEnv({
+    TRON_NETWORK: "profile-b",
+    TRON_NETWORKS_JSON: JSON.stringify([
+      { network: "profile-b", contractAddress: "TProfileDefault", decimals: 18, priceNetwork: "profile-market-network" }
+    ]),
+    TRON_CONTRACT_ADDRESS: "TLegacyDefault",
+    TRON_TOKEN_PRICE_SOURCE: "operator-configured",
+    TRON_TOKEN_PRICE_USD: "0.75",
+    TRON_TOKENS_JSON: JSON.stringify([
+      { network: "profile-b", contractAddress: "TCustomOne", decimals: 6 }
+    ])
+  }, () => {
+    const tokens = getConfiguredTokens("profile-b");
+    assert.equal(tokens.length, 2);
+    const defaultToken = tokens.find(item => item.contractAddress === "TProfileDefault");
+    const customToken = tokens.find(item => item.contractAddress === "TCustomOne");
+    assert.equal(defaultToken.decimals, 18);
+    assert.equal(defaultToken.priceUsd, "0.75");
+    assert.equal(defaultToken.priceSource, "operator-configured");
+    assert.equal(customToken.priceSource, "operator-configured");
+    assert.equal(customToken.priceNetwork, "profile-market-network");
+    assert.equal(tokens.some(item => item.contractAddress === "TLegacyDefault"), false);
+  });
+});
+
 test("rejects malformed token registry JSON and invalid decimals", () => {
   withEnv({ TRON_TOKENS_JSON: "{" }, () => assert.throws(() => getConfiguredTokens(), /valid JSON array/));
   withEnv({ TRON_TOKENS_JSON: JSON.stringify([{ contractAddress: "TBad", decimals: 31 }]) },
