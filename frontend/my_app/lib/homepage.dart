@@ -15,7 +15,7 @@ class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
- List<Map<String,dynamic>> _tokens=[],_customTokens=[];
+ List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
@@ -207,6 +207,36 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
+        if (_networks.where((item)=>item['enabled']==true).length > 1) ...[
+          DropdownButtonFormField<String>(
+            value: _networks.any((item)=>item['enabled']==true&&item['network']?.toString()==auth.selectedNetwork)
+                ? auth.selectedNetwork : null,
+            dropdownColor: VexaColors.panel,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              labelText: 'Active network',
+              helperText: 'Only networks enabled by the platform operator can be selected.',
+              prefixIcon: Icon(Icons.hub_outlined),
+            ),
+            items: _networks.where((item)=>item['enabled']==true).map((item){
+              final network=item['network']?.toString()??'';
+              final chain=item['chainId']?.toString();
+              return DropdownMenuItem<String>(value:network,child:Text(chain==null||chain.isEmpty?network:'$network · $chain',overflow:TextOverflow.ellipsis));
+            }).toList(),
+            onChanged:_loading?null:(value)async{
+              if(value==null)return;
+              await auth.selectNetwork(value);
+              if(!mounted)return;
+              setState((){
+                _contract.clear();
+                _token=null;_native=null;_history=null;_tokens=[];_customTokens=[];
+                _error=null;
+              });
+              await _refresh();
+            },
+          ),
+          const SizedBox(height:10),
+        ],
         if (availableTokens.isNotEmpty) ...[
           DropdownButtonFormField<String>(
             value: availableTokens.any((item)=>item['available']!=false&&item['contractAddress']?.toString()==_contract.text.trim())
