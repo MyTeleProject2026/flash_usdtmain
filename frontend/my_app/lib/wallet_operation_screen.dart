@@ -112,7 +112,6 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
           ? 6
           : await auth.getTokenDecimals(
               contractAddress: contract.isEmpty ? null : contract,
-              address: wallet,
             );
       final amountRaw = authprovider.parseUnits(enteredAmount, decimals);
       if (BigInt.parse(amountRaw) == BigInt.zero && widget.action != 'approve') {
