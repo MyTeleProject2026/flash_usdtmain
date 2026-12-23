@@ -1,10 +1,11 @@
 import express from "express";
 import auth from "../middleware/auth.js";
-import { getNetwork,getBalance,getAllowance,getNativeBalance,getSimulationBalance,getHistory,verifyTransaction,prepareTransaction,createWalletConnect,createWalletSign,walletCallback,getWalletRequest,listPreparedTransactions,broadcastPreparedTransaction } from "../controllers/tokenController.js";
+import { getNetwork,getBalance,getTokenMetadata,getAllowance,getNativeBalance,getSimulationBalance,getHistory,verifyTransaction,prepareTransaction,createWalletConnect,createWalletSign,walletCallback,getWalletRequest,listPreparedTransactions,broadcastPreparedTransaction } from "../controllers/tokenController.js";
 const router=express.Router();
 router.post("/wallet/callback",walletCallback);
 router.get("/network",auth,getNetwork);
 router.get("/balance",auth,getBalance);
+router.get("/metadata",auth,getTokenMetadata);
 router.get("/native-balance",auth,getNativeBalance);
 router.get("/simulation/balance",auth,getSimulationBalance);
 router.get("/allowance",auth,getAllowance);
