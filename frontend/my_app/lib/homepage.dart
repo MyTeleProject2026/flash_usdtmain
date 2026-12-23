@@ -73,7 +73,7 @@ class _HomeScreenState extends State<HomeScreen>{
     _native=results[0]??_native;
     _history=results[1]??_history;
     _token=results[2]??_token;
-    _error=failures.isEmpty?null:failures.join('\\n');
+    _error=failures.isEmpty?null:failures.join('\n');
    });
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
