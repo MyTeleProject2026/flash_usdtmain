@@ -146,8 +146,7 @@ class _AllowancePageState extends State<AllowancePage> {
     });
     try {
       final decimals = await auth.getTokenDecimals(
-        contractAddress: _contract.text.trim().isEmpty ? null : _contract.text.trim(),
-        address: wallet,
+        contractAddress: _contract.text.trim().isEmpty ? null : _contract.text.trim()
       );
       final rawAmount = authprovider.parseUnits(enteredAmount, decimals);
       final result = await auth.executeTokenAction('approve', {
