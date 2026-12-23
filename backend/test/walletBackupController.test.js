@@ -100,3 +100,46 @@ test("wallet backup deletion is scoped to the authenticated user", async () => {
     dbCall.mock.restore();
   }
 });
+
+
+test("wallet backup save rejects invalid ciphertext, IV, salt, KDF rounds and version", async () => {
+  const invalidPayloads = [
+    { ...validPayload, ciphertext: Buffer.alloc(16, 1).toString("base64") },
+    { ...validPayload, ciphertext: Buffer.alloc(257, 1).toString("base64") },
+    { ...validPayload, iv: Buffer.alloc(11, 1).toString("base64") },
+    { ...validPayload, salt: Buffer.alloc(15, 1).toString("base64") },
+    { ...validPayload, kdfIterations: 99999 },
+    { ...validPayload, kdfIterations: 2000001 },
+    { ...validPayload, version: 2 },
+  ];
+  const dbCall = mock.method(WalletBackup, "findOneAndUpdate", () => {
+    throw new Error("database should not be called for invalid input");
+  });
+
+  try {
+    for (const body of invalidPayloads) {
+      const res = response();
+      await saveWalletBackup({ user: { _id: "65a000000000000000000004" }, body }, res);
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.body.message, "Invalid encrypted wallet backup payload");
+    }
+    assert.equal(dbCall.mock.callCount(), 0);
+  } finally {
+    dbCall.mock.restore();
+  }
+});
+
+test("wallet backup retrieval returns 404 when the account has no backup", async () => {
+  const dbCall = mock.method(WalletBackup, "findOne", () => ({
+    select: () => ({ lean: async () => null }),
+  }));
+
+  try {
+    const res = response();
+    await getWalletBackup({ user: { _id: "65a000000000000000000005" } }, res);
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.body.message, "No wallet backup exists for this account");
+  } finally {
+    dbCall.mock.restore();
+  }
+});
