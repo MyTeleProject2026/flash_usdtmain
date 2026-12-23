@@ -165,6 +165,17 @@ export async function getAccountHistory(address, limit = 20) {
 
 // Master write controls are operator-configured in Render. These gates only
 // permit transaction construction; the wallet owner must still sign each spend.
+export function assertTestnetWritesEnabled(action) {
+  if (!envEnabled("TRON_TESTNET_ONLY_WRITES", true)) return;
+  const network = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
+  const testnets = new Set(["testnet", "nile", "shasta", "nile-testnet", "shasta-testnet"]);
+  if (!testnets.has(network)) {
+    const error = new Error(`${action || "This"} write operation is restricted to TRON testnet while TRON_TESTNET_ONLY_WRITES is enabled`);
+    error.status = 403;
+    throw error;
+  }
+}
+
 export function assertBalanceWriteEnabled(action) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
@@ -181,6 +192,7 @@ export function getTokenActionFeatureFlag(action) {
 
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
   assertBalanceWriteEnabled(action);
+  assertTestnetWritesEnabled(action);
   const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !envEnabled(enabledName)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
@@ -223,6 +235,7 @@ export function getWalletDappConfig() {
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
   assertBalanceWriteEnabled("trx-transfer");
+  assertTestnetWritesEnabled("trx-transfer");
   if (!envEnabled("TRON_TRX_TRANSFER_ENABLED")) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb();
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
