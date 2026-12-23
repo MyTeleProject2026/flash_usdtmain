@@ -8,13 +8,13 @@ import { validatePreparedWalletAuthorization } from "../services/walletAuthoriza
 import { broadcastSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
-const getConfiguredTokenPrice=()=>{
+export const getConfiguredTokenPrice=()=>{
  const raw=String(process.env.TRON_TOKEN_PRICE_USD||"").trim();
  if(!raw)return null;
  if(!/^\d+(?:\.\d{1,8})?$/.test(raw))throw new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");
  return raw;
 };
-const formatUsdValue=(raw,decimals,price)=>{
+export const formatUsdValue=(raw,decimals,price)=>{
  if(price===null)return null;
  const [whole,fraction=""]=price.split(".");
  const priceScale=10n**BigInt(fraction.length);
