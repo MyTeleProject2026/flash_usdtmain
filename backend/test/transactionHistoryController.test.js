@@ -17,7 +17,7 @@ test("transaction history is scoped to the authenticated user and capped", async
   const records = [{
     txID: "a".repeat(64),
     action: "transfer",
-    network: "testnet",
+    network: "operator-network",
     chainId: "0xcd8690dc",
     signerAddress: "TExampleAddress",
     contractAddress: "TExampleContract",
@@ -35,9 +35,9 @@ test("transaction history is scoped to the authenticated user and capped", async
     };
   });
   const original = process.env.TRON_NETWORK;
-  process.env.TRON_NETWORK = "testnet";
-  process.env.TRON_TESTNET_ENABLED = "true";
-  process.env.TRON_RPC_URL = "https://testnet.example/rpc";
+  process.env.TRON_NETWORK = "operator-network";
+  process.env.TRON_NETWORK_ENABLED = "true";
+  process.env.TRON_RPC_URL = "https://rpc.operator.invalid/rpc";
   process.env.TRON_CHAIN_ID = "0xcd8690dc";
   try {
     const res = response();
@@ -46,7 +46,7 @@ test("transaction history is scoped to the authenticated user and capped", async
     assert.deepEqual(query.sort, { createdAt: -1 });
     assert.equal(query.limit, 100);
     assert.match(query.select, /txID action network/);
-    assert.equal(res.body.network, "testnet");
+    assert.equal(res.body.network, "operator-network");
     assert.equal(res.body.transactions[0].transactionHash, "a".repeat(64));
     assert.equal(res.body.transactions[0].status, "submitted");
     assert.equal("userId" in res.body.transactions[0], false);
@@ -54,7 +54,7 @@ test("transaction history is scoped to the authenticated user and capped", async
     find.mock.restore();
     if (original === undefined) delete process.env.TRON_NETWORK;
     else process.env.TRON_NETWORK = original;
-    delete process.env.TRON_TESTNET_ENABLED;
+    delete process.env.TRON_NETWORK_ENABLED;
     delete process.env.TRON_RPC_URL;
     delete process.env.TRON_CHAIN_ID;
   }
@@ -69,14 +69,14 @@ test("transaction history returns an empty list when the user has no transaction
   }));
   const original = {
     network: process.env.TRON_NETWORK,
-    enabled: process.env.TRON_TESTNET_ENABLED,
+    enabled: process.env.TRON_NETWORK_ENABLED,
     rpc: process.env.TRON_RPC_URL,
     chain: process.env.TRON_CHAIN_ID,
   };
   Object.assign(process.env, {
-    TRON_NETWORK: "testnet",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "https://testnet.example/rpc",
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid/rpc",
     TRON_CHAIN_ID: "0xcd8690dc",
   });
   try {
@@ -87,7 +87,7 @@ test("transaction history returns an empty list when the user has no transaction
     find.mock.restore();
     for (const [key, value] of Object.entries({
       TRON_NETWORK: original.network,
-      TRON_TESTNET_ENABLED: original.enabled,
+      TRON_NETWORK_ENABLED: original.enabled,
       TRON_RPC_URL: original.rpc,
       TRON_CHAIN_ID: original.chain,
     })) {
