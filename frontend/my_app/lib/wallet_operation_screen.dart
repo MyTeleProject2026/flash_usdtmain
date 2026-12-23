@@ -57,7 +57,9 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final wallet = context.read<authprovider>().walletAddress;
+    final auth = context.read<authprovider>();
+    final wallet = auth.walletAddress;
+    if (_contract.text.isEmpty && auth.selectedTokenContract != null) _contract.text = auth.selectedTokenContract!;
     if (_owner.text.isEmpty && wallet != null &&
         widget.action == 'burn') {
       _owner.text = wallet;
