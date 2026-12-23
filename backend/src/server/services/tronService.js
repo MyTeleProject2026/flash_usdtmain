@@ -35,6 +35,19 @@ export function getNetworkConfig() {
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.TRON_USDT_CONTRACT || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
 }
+// Minimal standard TRC-20 ABI fallback for nodes that do not publish verified ABIs.
+export const STANDARD_TRC20_ABI = [
+  { constant: true, inputs: [{ name: 'owner', type: 'address' }], name: 'balanceOf', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: true, inputs: [], name: 'decimals', outputs: [{ name: '', type: 'uint8' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: true, inputs: [], name: 'symbol', outputs: [{ name: '', type: 'string' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: true, inputs: [], name: 'name', outputs: [{ name: '', type: 'string' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: true, inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }], name: 'allowance', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: false, inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'approve', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
+  { constant: false, inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'transfer', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
+  { constant: false, inputs: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'transferFrom', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
+  { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
+];
+
 export function getTronWeb() {
   const config = getNetworkConfig();
   const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
@@ -67,9 +80,18 @@ export async function getTokenContract(addressOverride) {
     throw error;
   }
   try {
-    return { tronWeb, config, contractAddress, contract: await tronWeb.contract().at(contractAddress) };
+    let contract = null;
+    // Prefer a node-published ABI, then fall back to standard TRC-20 methods.
+    try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
+    if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
+      contract = await tronWeb.contract(STANDARD_TRC20_ABI, contractAddress);
+    }
+    if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
+      throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
+    }
+    return { tronWeb, config, contractAddress, contract };
   } catch (cause) {
-    const error = new Error("Unable to load this TRC-20 contract on the selected network. Verify that the contract is deployed on this network.");
+    const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that it is deployed and implements standard TRC-20 methods.");
     error.status = 502;
     error.cause = cause;
     throw error;
