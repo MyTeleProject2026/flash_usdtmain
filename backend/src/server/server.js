@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import mongoose from "mongoose";
 import connectDb from "./config/dbconnection.js";
 import authRoutes from "./routes/authRoutes.js";
 import tokenRoutes from "./routes/tokenRoutes.js";
@@ -31,6 +32,28 @@ app.use("/api/admin/render-environment", renderEnvironmentRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
+let httpServer;
+let shuttingDown = false;
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; gracefully shutting down HTTP server`);
+  if (httpServer) {
+    await new Promise(resolve => httpServer.close(resolve));
+  }
+  try {
+    await mongoose.disconnect();
+    console.log("MongoDB disconnected; shutdown complete");
+  } catch (error) {
+    console.error("MongoDB disconnect failed during shutdown:", error.message);
+    process.exitCode = 1;
+  }
+}
+
+process.once("SIGTERM", () => { void shutdown("SIGTERM"); });
+process.once("SIGINT", () => { void shutdown("SIGINT"); });
+
 async function start() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   await connectDb();
@@ -44,7 +67,7 @@ async function start() {
     }
   }
   await PreparedTransaction.createIndexes();
-  app.listen(port, () => console.log(`API listening on ${port}`));
+  httpServer = app.listen(port, () => console.log(`API listening on ${port}`));
 }
 start().catch(error => { console.error("Startup failed:", error.message); process.exit(1); });
 export default app;
