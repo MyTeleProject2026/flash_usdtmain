@@ -9,6 +9,11 @@ import { broadcastSignedTransaction } from "../services/signedTransactionBroadca
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
+const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,registryDecimals=null)=>{
+ const fallback=tokenConfig?.decimals??registryDecimals??(config.contractAddress===contractAddress?config.decimals:null);
+ try{return await contract.decimals().call();}
+ catch(error){if(fallback==null)throw error;return fallback;}
+};
 export const getConfiguredTokenPrice=()=>{
  const raw=String(process.env.TRON_TOKEN_PRICE_USD||"").trim();
  if(!raw)return null;
@@ -40,7 +45,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  try{
   [raw,dv,sv,nv]=await Promise.all([
    contract.balanceOf(address).call(),
-   contract.decimals().call().catch(()=>tokenConfig?.decimals??config.decimals),
+   readTokenDecimals(contract,config,contractAddress,tokenConfig),
    includeTokenInfo?contract.symbol().call().catch(()=>sv):Promise.resolve(sv),
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
   ]);
@@ -90,7 +95,7 @@ export const getTokenRegistry=asyncHandler(async(_req,res)=>{
    const {contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress);
    const includeTokenInfo=envEnabled("TRON_TOKEN_INFO_ENABLED");
    const [chainDecimals,symbol,name]=await Promise.all([
-    contract.decimals().call().catch(()=>tokenConfig?.decimals??config.decimals),
+    readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
     includeTokenInfo?contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"):Promise.resolve(tokenConfig?.symbol||"TOKEN"),
     includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token")
    ]);
@@ -114,7 +119,7 @@ export const getWalletCapabilities=asyncHandler(async(_req,res)=>{
  const enabled=(name,fallback=true)=>envEnabled(name,fallback);
  res.json({networkEnabled:enabled("TRON_NETWORK_ENABLED",false),balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),allowanceRead:enabled("TRON_ALLOWANCE_ENABLED"),tokenInfoRead:enabled("TRON_TOKEN_INFO_ENABLED"),historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED"),bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),energyRead:enabled("TRON_ENERGY_ENABLED"),contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),writes:enabled("TRON_WRITES_ENABLED",false),tokenWrite:enabled("TRON_BALANCE_WRITE_ENABLED",false),nativeWrite:enabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",false),transfer:enabled("TRON_TRANSFER_ENABLED",false),tokenWithdraw:enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),approve:enabled("TRON_APPROVE_ENABLED",false),transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),mint:enabled("TRON_MINT_ENABLED",false),burn:enabled("TRON_BURN_ENABLED",false)});
 });
-export const getAllowance=asyncHandler(async(req,res)=>{if(!envEnabled("TRON_ALLOWANCE_ENABLED"))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),contract.decimals().call().catch(()=>tokenConfig?.decimals??config.decimals)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getAllowance=asyncHandler(async(req,res)=>{if(!envEnabled("TRON_ALLOWANCE_ENABLED"))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{if(!envEnabled("TRON_NATIVE_BALANCE_READ_ENABLED"))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});const web=getTronWeb(),address=String(req.query.address||"");if(!validAddress(web,address))return res.status(400).json({message:"Valid TRON address required"});const needResources=envEnabled("TRON_BANDWIDTH_ENABLED")||envEnabled("TRON_ENERGY_ENABLED");const[sun,r]=await Promise.all([web.trx.getBalance(address),needResources?web.trx.getAccountResources(address):Promise.resolve({})]);res.json({network:getNetworkConfig().network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),bandwidth:envEnabled("TRON_BANDWIDTH_ENABLED")?{freeNetUsed:r.freeNetUsed||0,freeNetLimit:r.freeNetLimit||0,netUsed:r.NetUsed||0,netLimit:r.NetLimit||0}:null,energy:envEnabled("TRON_ENERGY_ENABLED")?{energyUsed:r.EnergyUsed||0,energyLimit:r.EnergyLimit||0}:null});});
 export const getHistory=asyncHandler(async(req,res)=>{if(!envEnabled("TRON_TRANSACTION_HISTORY_ENABLED"))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});const address=String(req.query.address||""),limit=Number(req.query.limit||20),data=await getAccountHistory(address,limit);res.json({network:getNetworkConfig().network,address,...data});});
 export const prepareTransaction=asyncHandler(async(req,res)=>{
