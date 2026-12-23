@@ -29,7 +29,7 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   if (!Number.isFinite(expiration) || expiration <= now || expiration > now + 10 * 60 * 1000) {
     fail(400, "Signed transaction is expired or has an invalid expiration");
   }
-  if (!prepared || prepared.status !== "prepared" ||
+  if (!prepared || !["prepared", "signed"].includes(prepared.status) ||
       String(prepared.txID).toLowerCase() !== txID ||
       prepared.network !== network || prepared.chainId !== chainId ||
       !prepared.expiresAt || new Date(prepared.expiresAt).getTime() <= now) {
