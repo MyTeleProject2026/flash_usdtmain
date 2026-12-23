@@ -105,8 +105,9 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
           }
         }
       }
-    } catch (_) {
+    } catch (error) {
       _availableBalance = null;
+      _message = error.toString().replaceFirst('Exception: ', '');
     } finally {
       if (mounted) setState(() => _balanceLoading = false);
     }
