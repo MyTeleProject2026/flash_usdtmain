@@ -48,12 +48,19 @@ export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
 ];
 
-function getProviderHeaders() {
-  const apiKey = String(process.env.TRON_API_KEY || "");
-  const headerName = String(process.env.TRON_API_KEY_HEADER || "").trim();
-  if (!apiKey && !headerName) return {};
-  if (!apiKey || !headerName || !/^[A-Za-z0-9-]+$/.test(headerName)) {
-    throw new Error("Configure both TRON_API_KEY and a valid TRON_API_KEY_HEADER in Render");
+export function getProviderHeaders() {
+  const apiKey = String(
+    process.env.TRON_API_KEY ||
+    process.env["TRON-PRO-API-KEY"] ||
+    process.env.TRONGRID_API_KEY ||
+    ""
+  ).trim();
+  if (!apiKey) return {};
+  // The header name is operator-configurable. Keep compatibility with the
+  // existing provider-key environment variables when the optional name is blank.
+  const headerName = String(process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY").trim();
+  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
+    throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
   }
   return { [headerName]: apiKey };
 }
