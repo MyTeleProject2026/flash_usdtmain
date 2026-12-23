@@ -51,7 +51,12 @@ export const getBalance=asyncHandler(async(req,res)=>{
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
   error.status=409;throw error;
  }
- const price=await getTokenMarketPrice({contractAddress,tokenConfig});
+ let price;
+ try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+ catch(error) {
+  console.warn("Token market-price lookup unavailable:", error.message);
+  price={priceUsd:null,source:tokenConfig?.priceSource||process.env.TRON_TOKEN_PRICE_SOURCE||"coingecko",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
+ }
  const balance=formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
@@ -90,7 +95,12 @@ export const getTokenRegistry=asyncHandler(async(_req,res)=>{
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
-   const price=await getTokenMarketPrice({contractAddress,tokenConfig});
+   let price;
+   try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+   catch(error) {
+    console.warn("Token market-price lookup unavailable:", error.message);
+    price={priceUsd:null,source:tokenConfig?.priceSource||"coingecko",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
+   }
    items.push({contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null});
   }catch(error){
    items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata could not be loaded from the configured network"});
