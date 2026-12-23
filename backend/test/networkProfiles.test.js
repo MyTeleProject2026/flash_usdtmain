@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getNetworkConfig, getAvailableNetworkProfiles } from "../src/server/services/tronService.js";
+
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT"];
+function withEnv(values,run){
+ const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+ for(const key of keys)delete process.env[key];
+ Object.assign(process.env,values);
+ try{return run();}finally{
+  for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
+ }
+}
+
+test("selects an operator-defined network profile without assuming a particular chain",()=>{
+ withEnv({
+  TRON_NETWORK:"operator-chain-b",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([
+   {network:"operator-chain-a",chainId:"chain-a",rpcUrl:"https://rpc-a.example",enabled:true},
+   {network:"operator-chain-b",chainId:"chain-b",rpcUrl:"https://rpc-b.example/rpc",apiUrl:"https://api-b.example",enabled:true,feeLimit:70000000}
+  ])
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.network,"operator-chain-b");
+  assert.equal(config.chainId,"chain-b");
+  assert.equal(config.fullHost,"https://rpc-b.example/rpc");
+  assert.equal(config.apiUrl,"https://api-b.example");
+  assert.equal(config.feeLimit,70000000);
+  const profiles=getAvailableNetworkProfiles();
+  assert.equal(profiles.length,2);
+  assert.equal(profiles.find(item=>item.network==="operator-chain-b").selected,true);
+ });
+});
+
+test("rejects a selected network missing from the operator profile list",()=>{
+ withEnv({
+  TRON_NETWORK:"missing-chain",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-chain",chainId:"x",rpcUrl:"https://rpc.example"}])
+ },()=>assert.throws(()=>getNetworkConfig(),/does not match any profile/));
+});
+
+test("a disabled profile cannot be activated by the global switch alone",()=>{
+ withEnv({
+  TRON_NETWORK:"operator-chain",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"operator-chain",chainId:"x",rpcUrl:"https://rpc.example",enabled:false}])
+ },()=>assert.throws(()=>getNetworkConfig(),/profile is disabled/));
+});
