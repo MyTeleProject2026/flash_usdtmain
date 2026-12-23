@@ -264,7 +264,7 @@ class authprovider with ChangeNotifier {
         verificationError=e.toString().replaceFirst('Exception: ','');
         // Authentication, authorization and missing-record errors will not
         // become healthy by polling repeatedly. Preserve them for the UI.
-        if(RegExp(r'HTTP (400|401|403|404)\\b').hasMatch(verificationError))break;
+        if(RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError))break;
       }
     }
     final message=verificationError==null
