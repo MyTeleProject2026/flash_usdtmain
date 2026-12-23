@@ -1,34 +1,26 @@
+const networkName = process.env.TRON_NETWORK;
+const rpcUrl = process.env.TRON_RPC_URL;
+const chainId = process.env.TRON_CHAIN_ID;
+const deployerKey = process.env.TRON_DEPLOYER_PRIVATE_KEY;
+
+if (!networkName || !rpcUrl || !chainId || !deployerKey) {
+  throw new Error("Set TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and TRON_DEPLOYER_PRIVATE_KEY in the deployment environment.");
+}
+
+const configuredNetwork = {
+  privateKey: deployerKey,
+  fullHost: rpcUrl,
+  network_id: chainId,
+  userFeePercentage: Number(process.env.TRON_USER_FEE_PERCENTAGE || 100),
+  feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000)
+};
+
 module.exports = {
-  networks: {
-    development: {
-      privateKey: 'f67f6a3c89415d15dfd27be7d7f7ebdaa39ea01d84a7d4e05e4db0ae6d6393d3',
-      userFeePercentage: 100,
-      feeLimit: 100000000, // Increase the fee limit
-      fullHost: 'http://127.0.0.1:9090',
-      network_id: '9'
-    },
-    shasta: {
-      privateKey: 'f67f6a3c89415d15dfd27be7d7f7ebdaa39ea01d84a7d4e05e4db0ae6d6393d3',
-      userFeePercentage: 100,
-      feeLimit: 100000000, // Increase the fee limit
-      fullHost: 'https://api.shasta.trongrid.io',
-      network_id: '2'
-    },
-    mainnet: {
-      privateKey: 'f67f6a3c89415d15dfd27be7d7f7ebdaa39ea01d84a7d4e05e4db0ae6d6393d3',
-      userFeePercentage: 100,
-      feeLimit: 100000000, // Increase the fee limit
-      fullHost: 'https://api.trongrid.io',
-      network_id: '1'
-    }
-  },
+  networks: { [networkName]: configuredNetwork },
   compilers: {
     solc: {
       version: "0.8.0",
-      optimizer: {
-        enabled: true,
-        runs: 200
-      },
+      optimizer: { enabled: true, runs: 200 },
       evmVersion: "petersburg"
     }
   }
