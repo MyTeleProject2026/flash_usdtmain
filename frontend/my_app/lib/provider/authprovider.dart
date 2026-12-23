@@ -200,6 +200,49 @@ class authprovider with ChangeNotifier {
         .toList(growable: false);
   }
 
+  static const _customTokenStorageKey = 'vexawallet.custom_tron_tokens';
+
+  Future<List<Map<String, dynamic>>> getSavedCustomTokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    final entries = prefs.getStringList(_customTokenStorageKey) ?? const <String>[];
+    final tokens = <Map<String, dynamic>>[];
+    for (final entry in entries) {
+      try {
+        final decoded = jsonDecode(entry);
+        if (decoded is Map) tokens.add(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    return tokens;
+  }
+
+  Future<Map<String, dynamic>> addCustomToken(String contractAddress) async {
+    final normalized = contractAddress.trim();
+    if (normalized.isEmpty) throw Exception('Enter a token contract address.');
+    final metadata = await _request('GET', Uri(
+      path: '/api/token/metadata',
+      queryParameters: {'contractAddress': normalized},
+    ).toString());
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await getSavedCustomTokens();
+    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == normalized.toLowerCase());
+    saved.add({
+      'contractAddress': metadata['contractAddress']?.toString() ?? normalized,
+      'name': metadata['name']?.toString() ?? 'Token',
+      'symbol': metadata['symbol']?.toString() ?? 'TOKEN',
+      'decimals': metadata['decimals'],
+      'custom': true,
+    });
+    await prefs.setStringList(_customTokenStorageKey, saved.map(jsonEncode).toList());
+    return metadata;
+  }
+
+  Future<void> removeCustomToken(String contractAddress) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await getSavedCustomTokens();
+    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == contractAddress.trim().toLowerCase());
+    await prefs.setStringList(_customTokenStorageKey, saved.map(jsonEncode).toList());
+  }
+
   Future<int> getTokenDecimals({String? contractAddress}) async {
     final query = <String, String>{};
     if (contractAddress != null && contractAddress.trim().isNotEmpty) {
