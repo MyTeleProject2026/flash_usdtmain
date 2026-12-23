@@ -133,7 +133,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
-  const action=requestedAction==="approveGeneralInitiator"?"approve":requestedAction;
+  const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
   const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
@@ -186,7 +186,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,preparedTransactionId:prepared._id,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});
   } catch (error) {
     // Do not strand a prepared transaction in "signing" if request persistence fails.
-    await PreparedTransaction.updateOne({_id:prepared._id,userId:req.user._id,status:"signing"},{$set:{status:"prepared"}});
+    await PreparedTransaction.updateOne({_id:prepared._id,userId:req.user._id,status:"signing"},{$set:{status:"signed"}});
     throw error;
   }
   const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"sign",actionId,loginAddress,signType:"signTransaction",method:methodName,data:JSON.stringify(transaction)};
@@ -204,7 +204,7 @@ export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,me
   );
   if(claimed.modifiedCount!==1)return res.status(409).json({message:"Wallet callback was already processed or expired"});
   if(record.action==="sign"&&record.preparedTransactionId){
-    await PreparedTransaction.updateOne({_id:record.preparedTransactionId,status:"signing"},{$set:{status:approved?"submitted":"rejected"}});
+    await PreparedTransaction.updateOne({_id:record.preparedTransactionId,status:"signing"},{$set:{status:approved?"signed":"rejected"}});
   }
   res.json({accepted:true,actionId,status:approved?"callback_received":"rejected"});});
 export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
@@ -224,12 +224,12 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   // Claim once before broadcasting. A retry after a network timeout must first
   // inspect the transaction hash instead of submitting duplicate work.
   const claim=await PreparedTransaction.updateOne(
-    {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
+    {_id:prepared._id,userId:req.user._id,status:"signed",expiresAt:{$gt:new Date()}},
     {$set:{status:"broadcasting"}}
   );
   if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
   try{
-    const result=await broadcastSignedTransaction({transaction,prepared:{...prepared.toObject(),status:"prepared"},web,network:config.network,chainId:config.chainId});
+    const result=await broadcastSignedTransaction({transaction,prepared:{...prepared.toObject(),status:"signed"},web,network:config.network,chainId:config.chainId});
     await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
     return res.status(202).json(result);
   }catch(error){
