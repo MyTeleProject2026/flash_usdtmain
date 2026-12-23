@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
   "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID",
   "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
-  "TRON_CONTRACT_ALLOWLIST_ENABLED"
+  "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_API_KEY","TRON_API_KEY_HEADER","TRON-PRO-API-KEY","TRONGRID_API_KEY"
 ];
 
 function withEnvironment(values, run) {
@@ -148,4 +148,32 @@ test("standard TRC-20 ABI exposes balance, allowance, metadata and write methods
   for (const method of ["balanceOf", "allowance", "decimals", "symbol", "name", "totalSupply", "transfer", "approve", "transferFrom"]) {
     assert.ok(methods.has(method), `missing standard TRC-20 method: ${method}`);
   }
+});
+
+test("provider auth header is optional when no API key is configured", () => {
+  withEnvironment({}, () => assert.deepEqual(getProviderHeaders(), {}));
+});
+
+test("provider auth header defaults compatibly when an API key exists", () => {
+  withEnvironment({ TRON_API_KEY: "operator-key" }, () => {
+    assert.deepEqual(getProviderHeaders(), { "TRON-PRO-API-KEY": "operator-key" });
+  });
+});
+
+test("provider auth header name remains operator-configurable", () => {
+  withEnvironment({ TRON_API_KEY: "operator-key", TRON_API_KEY_HEADER: "X-Provider-Key" }, () => {
+    assert.deepEqual(getProviderHeaders(), { "X-Provider-Key": "operator-key" });
+  });
+});
+
+test("provider auth supports legacy key environment names", () => {
+  withEnvironment({ "TRON-PRO-API-KEY": "legacy-key" }, () => {
+    assert.deepEqual(getProviderHeaders(), { "TRON-PRO-API-KEY": "legacy-key" });
+  });
+});
+
+test("provider auth rejects invalid configured header names", () => {
+  withEnvironment({ TRON_API_KEY: "operator-key", TRON_API_KEY_HEADER: "bad header" }, () => {
+    assert.throws(() => getProviderHeaders(), /valid HTTP header name/);
+  });
 });
