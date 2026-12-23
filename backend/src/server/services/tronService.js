@@ -8,8 +8,8 @@ export function envEnabled(name, fallback = true) {
   return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
 }
 
-export function getNetworkConfig() {
-  const selectedNetwork = String(process.env.TRON_NETWORK || "").trim();
+export function getNetworkConfig(networkOverride = null) {
+  const selectedNetwork = String(networkOverride || process.env.TRON_NETWORK || "").trim();
   if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
     throw new Error("TRON_NETWORK must identify the network selected in Render");
   }
@@ -43,7 +43,7 @@ export function getNetworkConfig() {
   if (rpcUrl.protocol !== "https:") throw new Error("The selected network RPC endpoint must use HTTPS");
   const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
-  const decimals = Number(process.env.TRON_TOKEN_DECIMALS || 6);
+  const decimals = Number(profile?.decimals ?? process.env.TRON_TOKEN_DECIMALS ?? 6);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   const feeLimit = Number(profile?.feeLimit ?? process.env.TRON_FEE_LIMIT ?? 100000000);
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
@@ -85,7 +85,7 @@ export function getAvailableNetworkProfiles() {
     network: String(item.network || ""),
     chainId: item.chainId == null ? null : String(item.chainId),
     selected: String(item.network || "") === selected,
-    enabled: item.enabled !== false && envEnabled("TRON_NETWORK_ENABLED", false)
+    enabled: item.enabled !== false && !["false", "0", "off", "no"].includes(String(item.enabled).trim().toLowerCase()) && envEnabled("TRON_NETWORK_ENABLED", false)
   }));
 }
 
@@ -102,9 +102,9 @@ export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
 ];
 
-export function getProviderHeaders() {
+export function getProviderHeaders(networkOverride = null) {
   let config = null;
-  try { config = getNetworkConfig(); } catch {}
+  try { config = getNetworkConfig(networkOverride); } catch {}
   const configuredEnvName = config?.providerApiKeyEnv || "";
   const apiKey = String(
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
@@ -119,19 +119,19 @@ export function getProviderHeaders() {
   return { [headerName]: apiKey };
 }
 
-export function getTronWeb() {
-  const config = getNetworkConfig();
-  return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders() });
+export function getTronWeb(networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders(config.network) });
 }
-export async function getTokenContract(addressOverride) {
-  const config = getNetworkConfig();
+export async function getTokenContract(addressOverride, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
   const contractAddress = String(addressOverride || config.contractAddress || "").trim();
   if (!contractAddress) {
     const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS or add a token to TRON_TOKENS_JSON.");
     error.status = 503;
     throw error;
   }
-  const tronWeb = getTronWeb();
+  const tronWeb = getTronWeb(config.network);
   if (!tronWeb.isAddress(contractAddress)) {
     const error = new Error("Token contract address is invalid for the selected network.");
     error.status = 400;
@@ -237,15 +237,15 @@ async function readHistoryJson(response, source) {
   }
 }
 
-export async function getAccountHistory(address, limit = 20) {
-  const config = getNetworkConfig(), tronWeb = getTronWeb();
+export async function getAccountHistory(address, limit = 20, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride), tronWeb = getTronWeb(config.network);
   if (!tronWeb.isAddress(address)) {
     const error = new Error("Valid TRON address required");
     error.status = 400;
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const headers = { Accept: "application/json", ...getProviderHeaders() };
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network) };
   if (!config.apiUrl) {
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
     error.status = 503;
@@ -281,8 +281,8 @@ export async function getAccountHistory(address, limit = 20) {
 
 // Master write controls are operator-configured in Render. These gates only
 // permit transaction construction; the wallet owner must still sign each spend.
-export function assertNetworkWritesEnabled(action) {
-  getNetworkConfig();
+export function assertNetworkWritesEnabled(action, networkOverride = null) {
+  getNetworkConfig(networkOverride);
   if (!envEnabled("TRON_WRITES_ENABLED", false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
@@ -304,12 +304,12 @@ export function getTokenActionFeatureFlag(action) {
   return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
 }
 
-export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
+export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
   assertBalanceWriteEnabled(action);
-  assertNetworkWritesEnabled(action);
+  assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !envEnabled(enabledName, false)) throw new Error(`${action} is disabled by Render environment settings`);
-  const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
+  const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress, network);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
   if (!/^\d+$/.test(String(amountRaw || "")) || (action !== "approve" && BigInt(amountRaw) <= 0n)) throw new Error("amountRaw must be a non-negative integer for approval, and positive for other actions");
@@ -339,23 +339,23 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
 export function createTronLinkDeepLink(request) {
   return `tronlinkoutside://pull.activity?param=${encodeURIComponent(JSON.stringify(request))}`;
 }
-export function getWalletDappConfig() {
+export function getWalletDappConfig(networkOverride = null) {
   const dappUrl = process.env.TRON_DAPP_URL, callbackUrl = process.env.TRON_WALLET_CALLBACK_URL;
   if (!dappUrl || !/^https:\/\//i.test(dappUrl)) throw new Error("TRON_DAPP_URL must be a public HTTPS URL");
   if (!callbackUrl || !/^https:\/\//i.test(callbackUrl)) throw new Error("TRON_WALLET_CALLBACK_URL must be a public HTTPS URL");
-  const config = getNetworkConfig();
+  const config = getNetworkConfig(networkOverride);
   return { dappUrl, callbackUrl, chainId: config.chainId, network: config.network };
 }
 
-export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
+export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
   assertBalanceWriteEnabled("trx-transfer");
-  assertNetworkWritesEnabled("trx-transfer");
+  assertNetworkWritesEnabled("trx-transfer", network);
   if (!envEnabled("TRON_TRX_TRANSFER_ENABLED", false)) throw new Error("TRX transfers are disabled by Render environment settings");
-  const web = getTronWeb();
+  const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
   const transaction = await web.transactionBuilder.sendTrx(recipientAddress, Number(amountSun), signerAddress);
   if (!transaction?.txID || !transaction?.raw_data_hex) throw new Error("TRON node did not return an unsigned TRX transaction");
-  const config = getNetworkConfig();
+  const config = getNetworkConfig(network);
   return { network: config.network, chainId: config.chainId, action: "trx-transfer", signerAddress, method: "TransferContract", transaction, signingRequired: true, broadcastByServer: false };
 }
