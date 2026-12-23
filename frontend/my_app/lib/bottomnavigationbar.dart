@@ -19,7 +19,7 @@ class _HomePageState extends State<HomePage> {
   ];
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
-    (Icons.swap_horiz_outlined, Icons.swap_horiz_rounded, 'Transfer'),
+    (Icons.grid_view_outlined, Icons.grid_view_rounded, 'Tools'),
     (Icons.shield_outlined, Icons.shield_rounded, 'Allowance'),
     (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Backup'),
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'History'),
