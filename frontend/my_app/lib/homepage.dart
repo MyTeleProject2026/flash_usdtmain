@@ -16,7 +16,7 @@ class _HomeScreenState extends State<HomeScreen>{
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[];
- bool _loading=false,_connectingWallet=false;
+ bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
   final selected=context.read<authprovider>().selectedTokenContract;
@@ -96,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen>{
     if(results[3]!=null){
      final configured=results[3]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
+     _customTokenRegistrationEnabled=results[3]!['customTokenRegistrationEnabled']==true;
     }
     _capabilities=results[4]??_capabilities;
     _customTokens=savedCustomTokens;
@@ -227,11 +228,17 @@ class _HomeScreenState extends State<HomeScreen>{
           ),
           onSubmitted: (_) => _loading ? null : _refresh(),
         ),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: _loading ? null : _addCustomToken,
-          icon: const Icon(Icons.add_circle_outline, size: 16),
-          label: const Text('Add and verify token'),
-        )),
+        if(_customTokenRegistrationEnabled)
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: _loading ? null : _addCustomToken,
+            icon: const Icon(Icons.add_circle_outline, size: 16),
+            label: const Text('Add and verify token'),
+          ))
+        else
+          const Align(alignment: Alignment.centerRight, child: Text(
+            'Custom token registration is restricted by the operator.',
+            style: TextStyle(color: VexaColors.muted,fontSize:10),
+          )),
         const SizedBox(height: 18),
         VexaPanel(
           padding: const EdgeInsets.all(20),
