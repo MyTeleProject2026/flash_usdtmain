@@ -186,7 +186,10 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,preparedTransactionId:prepared._id,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});
   } catch (error) {
     // Do not strand a prepared transaction in "signing" if request persistence fails.
-    await PreparedTransaction.updateOne({_id:prepared._id,userId:req.user._id,status:"signing"},{$set:{status:"signed"}});
+    await PreparedTransaction.updateOne(
+      {_id:prepared._id,userId:req.user._id,status:"signing"},
+      {$set:{status:prepared.expiresAt>new Date()?"prepared":"expired"}}
+    );
     throw error;
   }
   const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"sign",actionId,loginAddress,signType:"signTransaction",method:methodName,data:JSON.stringify(transaction)};
@@ -207,7 +210,25 @@ export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,me
     await PreparedTransaction.updateOne({_id:record.preparedTransactionId,status:"signing"},{$set:{status:approved?"signed":"rejected"}});
   }
   res.json({accepted:true,actionId,status:approved?"callback_received":"rejected"});});
-export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
+export const getWalletRequest=asyncHandler(async(req,res)=>{
+  const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});
+  if(!record)return res.status(404).json({message:"Wallet request not found"});
+  if(record.status==="pending"&&record.expiresAt<=new Date()){
+    record.status="expired";
+    await record.save();
+    if(record.action==="sign"&&record.preparedTransactionId){
+      const prepared=await PreparedTransaction.findOne({_id:record.preparedTransactionId,userId:req.user._id,status:"signing"});
+      if(prepared){
+        const nextStatus=prepared.expiresAt>new Date()?"prepared":"expired";
+        await PreparedTransaction.updateOne(
+          {_id:prepared._id,userId:req.user._id,status:"signing"},
+          {$set:{status:nextStatus}}
+        );
+      }
+    }
+  }
+  res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});
+});
 export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   const txID=String(req.params.txID||"").toLowerCase();
   if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
