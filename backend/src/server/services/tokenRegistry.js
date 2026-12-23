@@ -11,6 +11,7 @@ export function getConfiguredTokens(network) {
   const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
   let profileAddress = "";
   let profilePriceNetwork = "";
+  let profileDecimals = null;
   const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
   if (profilesRaw) {
     try {
@@ -18,13 +19,14 @@ export function getConfiguredTokens(network) {
       const profile = profiles.find(item => item && String(item.network || "") === selectedNetwork);
       profileAddress = String(profile?.contractAddress || "").trim();
       profilePriceNetwork = String(profile?.priceNetwork || "").trim();
+      profileDecimals = profile?.decimals ?? null;
     } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
   }
   const legacyAddress = String(profileAddress || process.env.TRON_CONTRACT_ADDRESS || "").trim();
   if (legacyAddress && !selected.some(item => String(item.contractAddress || "").trim() === legacyAddress)) {
     selected.unshift({
       network: selectedNetwork, contractAddress: legacyAddress,
-      decimals: profile?.decimals != null ? Number(profile.decimals) : (process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined),
+      decimals: profileDecimals != null ? Number(profileDecimals) : (process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined),
       priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
       priceUsd: process.env.TRON_TOKEN_PRICE_USD || null, legacy: true
     });
