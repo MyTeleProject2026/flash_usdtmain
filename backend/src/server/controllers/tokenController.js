@@ -74,7 +74,19 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
 });
 export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,message,address,transactionHash,successful}=req.body||{},token=String(req.query.token||"");if(typeof actionId!=="string"||!/^[0-9a-f-]{36}$/i.test(actionId)||!Number.isInteger(Number(code))||token.length<32)return res.status(400).json({message:"Invalid wallet callback"});const record=await WalletRequest.findOne({actionId,status:"pending",expiresAt:{$gt:new Date()}}).select("+callbackTokenHash");if(!record)return res.status(404).json({message:"Wallet request not found or expired"});const suppliedHash=createHash("sha256").update(token).digest("hex");if(suppliedHash!==record.callbackTokenHash)return res.status(401).json({message:"Wallet callback token is invalid"});if(record.action==="login"&&Number(code)===0&&!validAddress(getTronWeb(),address))return res.status(400).json({message:"Wallet returned an invalid TRON address"});if(transactionHash&&!/^[0-9a-f]{64}$/i.test(transactionHash))return res.status(400).json({message:"Invalid transaction hash"});
   if(record.action==="sign"&&Number(code)===0){if(String(transactionHash||"").toLowerCase()!==String(record.txID||"").toLowerCase())return res.status(400).json({message:"Wallet callback transaction hash does not match the transaction approved by the app"});if(address&&String(address).toLowerCase()!==String(record.signerAddress||"").toLowerCase())return res.status(400).json({message:"Wallet callback signer does not match the authorized account"});}
-  const approved=Number(code)===0&&(record.action!=="sign"||successful===true);record.callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||null,successful:approved,receivedAt:new Date()};record.status="callback_received";await record.save();if(record.action==="sign"&&record.preparedTransactionId){await PreparedTransaction.updateOne({_id:record.preparedTransactionId,status:"signing"},{$set:{status:approved?"submitted":"rejected"}});}res.json({accepted:true,actionId,status:approved?"callback_received":"rejected"});});
+  const approved=Number(code)===0&&(record.action!=="sign"||successful===true);
+  const callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||null,successful:approved,receivedAt:new Date()};
+  // Claim the callback exactly once. Concurrent/replayed callbacks cannot overwrite
+  // the first accepted wallet response or change a transaction's outcome.
+  const claimed=await WalletRequest.updateOne(
+    {_id:record._id,status:"pending",expiresAt:{$gt:new Date()},callbackTokenHash:suppliedHash},
+    {$set:{callback,status:"callback_received"}}
+  );
+  if(claimed.modifiedCount!==1)return res.status(409).json({message:"Wallet callback was already processed or expired"});
+  if(record.action==="sign"&&record.preparedTransactionId){
+    await PreparedTransaction.updateOne({_id:record.preparedTransactionId,status:"signing"},{$set:{status:approved?"submitted":"rejected"}});
+  }
+  res.json({accepted:true,actionId,status:approved?"callback_received":"rejected"});});
 export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
 export const verifyTransaction=asyncHandler(async(req,res)=>{
   const txID=String(req.params.txID||"").toLowerCase();
