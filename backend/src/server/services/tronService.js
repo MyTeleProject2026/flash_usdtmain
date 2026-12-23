@@ -12,7 +12,7 @@ export function getNetworkConfig() {
   const network = String(process.env.TRON_NETWORK || "").trim();
   if (!network || !/^[a-zA-Z0-9_-]{2,64}$/.test(network)) throw new Error("TRON_NETWORK must be configured in Render");
   if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
-    const error = new Error("The configured TRON network is disabled by Render settings");
+    const error = new Error("The configured TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
     error.status = 403;
     throw error;
   }
