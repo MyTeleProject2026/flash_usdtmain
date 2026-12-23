@@ -62,9 +62,11 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
         widget.action == 'burn') {
       _owner.text = wallet;
     }
-    if (!_balanceLoadStarted && wallet != null && widget.action != 'mint') {
+    if (!_balanceLoadStarted && wallet != null && widget.action != 'mint' && widget.action != 'transferFrom') {
       _balanceLoadStarted = true;
-      _loadAvailableBalance();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadAvailableBalance();
+      });
     }
   }
 
