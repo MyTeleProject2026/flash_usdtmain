@@ -33,7 +33,16 @@ export function getNetworkConfig(networkOverride = null) {
     if (!Array.isArray(profiles) || profiles.length === 0) {
       throw new Error("TRON_NETWORKS_JSON must contain at least one network profile");
     }
-    profile = profiles.find(item => item && String(item.network || "").trim() === selectedNetwork);
+    const names = new Set();
+    for (const item of profiles) {
+      const name = String(item?.network || "").trim();
+      if (!item || typeof item !== "object" || Array.isArray(item) || !/^[a-zA-Z0-9_.-]{2,64}$/.test(name)) {
+        throw new Error("Every TRON_NETWORKS_JSON profile requires a valid network name");
+      }
+      if (names.has(name)) throw new Error("TRON_NETWORKS_JSON contains duplicate network names");
+      names.add(name);
+    }
+    profile = profiles.find(item => String(item.network || "").trim() === selectedNetwork);
     if (!profile) throw new Error("TRON_NETWORK does not match any profile in TRON_NETWORKS_JSON");
     if (profile.enabled === false || ["false", "0", "off", "no"].includes(String(profile.enabled).trim().toLowerCase())) {
       const error = new Error("The selected network profile is disabled in TRON_NETWORKS_JSON");
@@ -48,7 +57,7 @@ export function getNetworkConfig(networkOverride = null) {
   if (rpcUrl.protocol !== "https:") throw new Error("The selected network RPC endpoint must use HTTPS");
   const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
-  const decimals = Number(profile?.decimals ?? process.env.TRON_TOKEN_DECIMALS ?? 6);
+  const decimals = Number(profile?.decimals ?? (String(process.env.TRON_TOKEN_DECIMALS || "").trim() || 6));
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   const feeLimit = Number(profile?.feeLimit ?? process.env.TRON_FEE_LIMIT ?? 100000000);
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
@@ -85,6 +94,15 @@ export function getAvailableNetworkProfiles() {
   let profiles;
   try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
   if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
+  const names = new Set();
+  for (const item of profiles) {
+    const name = String(item?.network || "").trim();
+    if (!item || typeof item !== "object" || Array.isArray(item) || !/^[a-zA-Z0-9_.-]{2,64}$/.test(name)) {
+      throw new Error("Every TRON_NETWORKS_JSON profile requires a valid network name");
+    }
+    if (names.has(name)) throw new Error("TRON_NETWORKS_JSON contains duplicate network names");
+    names.add(name);
+  }
   const selected = String(process.env.TRON_NETWORK || "").trim();
   return profiles.map(item => ({
     network: String(item.network || ""),
