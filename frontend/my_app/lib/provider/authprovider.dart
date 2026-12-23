@@ -12,7 +12,7 @@ class authprovider with ChangeNotifier {
   static const _secureStorage=FlutterSecureStorage();
   static const _walletKeyStorageKey='vexawallet.tron.private_key';
   static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
-  String? _token,_userId,_name,_email,_error,_walletAddress,_selectedTokenContract;
+  String? _token,_userId,_name,_email,_error,_walletAddress,_selectedTokenContract,_selectedNetwork;
   bool _isLoading=false;
   bool get isLoading=>_isLoading;
   bool get isAuthenticated=>_token!=null;
@@ -23,6 +23,7 @@ class authprovider with ChangeNotifier {
   String? get error=>_error;
   String? get walletAddress=>_walletAddress;
   String? get selectedTokenContract=>_selectedTokenContract;
+  String? get selectedNetwork=>_selectedNetwork;
 
   Future<void> selectTokenContract(String? contractAddress) async {
     final value=contractAddress?.trim();
@@ -33,12 +34,33 @@ class authprovider with ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> selectNetwork(String? network) async {
+    final value=network?.trim();
+    if(value==_selectedNetwork)return;
+    _selectedNetwork=value==null||value.isEmpty?null:value;
+    _selectedTokenContract=null;
+    final prefs=await SharedPreferences.getInstance();
+    if(_selectedNetwork==null) await prefs.remove("selectedTronNetwork");
+    else await prefs.setString("selectedTronNetwork",_selectedNetwork!);
+    await prefs.remove("selectedTronTokenContract");
+    notifyListeners();
+  }
+
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body}) async {
     final headers=<String,String>{'Accept':'application/json'};
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
-    final uri=Uri.parse('$_baseUrl$path');
-    final encoded=body==null?null:jsonEncode(body);
+    var uri=Uri.parse('$_baseUrl$path');
+    final networkScoped=uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network';
+    if(networkScoped&&_selectedNetwork!=null&&!uri.queryParameters.containsKey('network')){
+      uri=uri.replace(queryParameters:{...uri.queryParameters,'network':_selectedNetwork!});
+    }
+    Map<String,dynamic>? requestBody=body==null?null:Map<String,dynamic>.from(body);
+    if(requestBody!=null&&_selectedNetwork!=null&&
+       (uri.path.startsWith('/api/token/prepare/')||uri.path=='/api/token/wallet/connect')){
+      requestBody.putIfAbsent('network',()=>_selectedNetwork);
+    }
+    final encoded=requestBody==null?null:jsonEncode(requestBody);
     final response=method=='GET' ? await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
       :method=='PUT' ? await http.put(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30))
       :method=='DELETE' ? await http.delete(uri,headers:headers).timeout(const Duration(seconds:30))
@@ -80,7 +102,7 @@ class authprovider with ChangeNotifier {
   }
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
-    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');
+    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');_selectedNetwork=prefs.getString('selectedTronNetwork');
     if(_token!=null){
       try {
         final session=await _request('GET','/api/auth/me');
@@ -191,7 +213,7 @@ class authprovider with ChangeNotifier {
     }
     throw Exception('No response received from TronLink. Return to the app and retry the request.');
   }
-  Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',null,'connect');
+  Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',<String,dynamic>{},'connect');
 
   Future<Map<String, dynamic>> getNetworkConfiguration() =>
       _request('GET', '/api/token/network');
@@ -212,14 +234,17 @@ class authprovider with ChangeNotifier {
 
   static const _customTokenStorageKey = 'vexawallet.custom_tron_tokens';
 
-  Future<List<Map<String, dynamic>>> getSavedCustomTokens() async {
+  Future<List<Map<String, dynamic>>> getSavedCustomTokens({String? network}) async {
     final prefs = await SharedPreferences.getInstance();
     final entries = prefs.getStringList(_customTokenStorageKey) ?? const <String>[];
     final tokens = <Map<String, dynamic>>[];
     for (final entry in entries) {
       try {
         final decoded = jsonDecode(entry);
-        if (decoded is Map) tokens.add(Map<String, dynamic>.from(decoded));
+        if (decoded is Map) {
+          final item=Map<String, dynamic>.from(decoded);
+          if(network==null||item['network']?.toString()==network)tokens.add(item);
+        }
       } catch (_) {}
     }
     return tokens;
@@ -234,22 +259,23 @@ class authprovider with ChangeNotifier {
     ).toString());
     final prefs = await SharedPreferences.getInstance();
     final saved = await getSavedCustomTokens();
-    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == normalized.toLowerCase());
+    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == normalized.toLowerCase() && item['network']?.toString()==metadata['network']?.toString());
     saved.add({
       'contractAddress': metadata['contractAddress']?.toString() ?? normalized,
       'name': metadata['name']?.toString() ?? 'Token',
       'symbol': metadata['symbol']?.toString() ?? 'TOKEN',
       'decimals': metadata['decimals'],
       'custom': true,
+      'network': metadata['network']?.toString() ?? _selectedNetwork,
     });
     await prefs.setStringList(_customTokenStorageKey, saved.map(jsonEncode).toList());
     return metadata;
   }
 
-  Future<void> removeCustomToken(String contractAddress) async {
+  Future<void> removeCustomToken(String contractAddress,{String? network}) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = await getSavedCustomTokens();
-    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == contractAddress.trim().toLowerCase());
+    saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == contractAddress.trim().toLowerCase() && (network==null||item['network']?.toString()==network));
     await prefs.setStringList(_customTokenStorageKey, saved.map(jsonEncode).toList());
   }
 
