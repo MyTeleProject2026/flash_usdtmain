@@ -162,6 +162,7 @@ export async function getAccountHistory(address, limit = 20) {
     error.status = 503;
     throw error;
   }
+  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
   const addressPath = encodeURIComponent(address);
   const urls = [
     `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
