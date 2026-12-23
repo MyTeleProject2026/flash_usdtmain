@@ -48,11 +48,19 @@ export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
 ];
 
+function getProviderHeaders() {
+  const apiKey = String(process.env.TRON_API_KEY || "");
+  const headerName = String(process.env.TRON_API_KEY_HEADER || "").trim();
+  if (!apiKey && !headerName) return {};
+  if (!apiKey || !headerName || !/^[A-Za-z0-9-]+$/.test(headerName)) {
+    throw new Error("Configure both TRON_API_KEY and a valid TRON_API_KEY_HEADER in Render");
+  }
+  return { [headerName]: apiKey };
+}
+
 export function getTronWeb() {
   const config = getNetworkConfig();
-  const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
-  const headers = apiKey ? { "TRON-PRO-API-KEY": apiKey } : {};
-  return new TronWeb({ fullHost: config.fullHost, headers });
+  return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders() });
 }
 export async function getTokenContract(addressOverride) {
   const config = getNetworkConfig(), contractAddress = String(addressOverride || config.contractAddress || "").trim();
@@ -155,9 +163,7 @@ export async function getAccountHistory(address, limit = 20) {
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
-  const headers = { Accept: "application/json", ...(apiKey ? { "TRON-PRO-API-KEY": apiKey } : {}) };
-  if (!config.apiUrl) {
+  const headers = { Accept: "application/json", ...getProviderHeaders() };
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
     error.status = 503;
     throw error;
