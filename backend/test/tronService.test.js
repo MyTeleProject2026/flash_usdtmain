@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID"];
+const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED"];
 
 function withEnvironment(values, run) {
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
@@ -99,6 +99,18 @@ test("requires a valid operator-provided hexadecimal chain identifier", () => {
     TRON_RPC_URL: "https://testnet.example/rpc",
     TRON_CHAIN_ID: "not-a-chain-id",
   }, () => assert.throws(() => getNetworkConfig(), /hexadecimal chain identifier/));
+});
+
+test("token balance writes require the Render master switch", () => {
+  withEnvironment({}, () => assert.throws(() => assertBalanceWriteEnabled("transfer"), /TRON_BALANCE_WRITE_ENABLED/));
+  withEnvironment({ TRON_BALANCE_WRITE_ENABLED: "false" }, () => assert.throws(() => assertBalanceWriteEnabled("mint"), /TRON_BALANCE_WRITE_ENABLED/));
+  withEnvironment({ TRON_BALANCE_WRITE_ENABLED: "true" }, () => assert.doesNotThrow(() => assertBalanceWriteEnabled("transferFrom")));
+});
+
+test("native TRX balance writes require their independent Render master switch", () => {
+  withEnvironment({}, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
+  withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "false" }, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
+  withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "true" }, () => assert.doesNotThrow(() => assertBalanceWriteEnabled("trx-transfer")));
 });
 
 test("maps each token operation to its Render feature flag", () => {
