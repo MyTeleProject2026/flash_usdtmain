@@ -1,32 +1,27 @@
-const testnet = {
-  privateKey: process.env.TRON_DEPLOYER_PRIVATE_KEY,
-  fullHost: process.env.TRON_TESTNET_RPC_URL,
-  network_id: process.env.TRON_TESTNET_NETWORK_ID,
-  userFeePercentage: Number(process.env.TRON_USER_FEE_PERCENTAGE || 100),
-  feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000),
-};
+const networkName = process.env.TRON_NETWORK;
+const rpcUrl = process.env.TRON_RPC_URL;
+const chainId = process.env.TRON_CHAIN_ID;
+const deployerKey = process.env.TRON_DEPLOYER_PRIVATE_KEY;
 
-const mainnet = {
-  privateKey: process.env.TRON_DEPLOYER_PRIVATE_KEY,
-  fullHost: process.env.TRON_MAINNET_RPC_URL,
-  network_id: process.env.TRON_MAINNET_NETWORK_ID,
+if (!networkName || !rpcUrl || !chainId || !deployerKey) {
+  throw new Error("Set TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and TRON_DEPLOYER_PRIVATE_KEY in the deployment environment.");
+}
+
+const configuredNetwork = {
+  privateKey: deployerKey,
+  fullHost: rpcUrl,
+  network_id: chainId,
   userFeePercentage: Number(process.env.TRON_USER_FEE_PERCENTAGE || 100),
-  feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000),
+  feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000)
 };
 
 module.exports = {
-  networks: {
-    testnet,
-    mainnet,
-  },
+  networks: { [networkName]: configuredNetwork },
   compilers: {
     solc: {
       version: "0.8.0",
-      optimizer: {
-        enabled: true,
-        runs: 200,
-      },
-      evmVersion: "petersburg",
-    },
-  },
+      optimizer: { enabled: true, runs: 200 },
+      evmVersion: "petersburg"
+    }
+  }
 };
