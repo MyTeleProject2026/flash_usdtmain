@@ -20,6 +20,10 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   final _spender = TextEditingController();
   final _amount = TextEditingController();
   bool _busy = false;
+  bool _balanceLoading = false;
+  bool _balanceLoadStarted = false;
+  String? _availableBalance;
+  String _availableSymbol = 'TOKEN';
   String? _message;
   bool? _confirmed;
 
@@ -58,6 +62,43 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
         widget.action == 'burn') {
       _owner.text = wallet;
     }
+    if (!_balanceLoadStarted && wallet != null && widget.action != 'mint') {
+      _balanceLoadStarted = true;
+      _loadAvailableBalance();
+    }
+  }
+
+  Future<void> _loadAvailableBalance() async {
+    final auth = context.read<authprovider>();
+    final wallet = auth.walletAddress;
+    if (wallet == null) return;
+    setState(() => _balanceLoading = true);
+    try {
+      final contract = _contract.text.trim();
+      if (_isTrxTransfer) {
+        final data = await auth.getNativeBalance(wallet);
+        _availableBalance = data['trx']?.toString();
+        _availableSymbol = 'TRX';
+      } else {
+        final owner = widget.action == 'transferFrom' && _owner.text.trim().isNotEmpty
+            ? _owner.text.trim() : wallet;
+        final data = await auth.getTokenBalance(owner,
+            contractAddress: contract.isEmpty ? null : contract);
+        _availableBalance = data['balance']?.toString();
+        _availableSymbol = data['symbol']?.toString() ?? 'TOKEN';
+      }
+    } catch (_) {
+      _availableBalance = null;
+    } finally {
+      if (mounted) setState(() => _balanceLoading = false);
+    }
+  }
+
+  void _fillAvailableBalance() {
+    final amount = _availableBalance;
+    if (amount == null || amount.isEmpty) return;
+    _amount.text = amount;
+    _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
   }
 
   @override
@@ -227,8 +268,23 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
             decoration: const InputDecoration(labelText: 'Recipient address')),
         ],
         const SizedBox(height: 12),
+        if (widget.action != 'mint') ...[
+          VexaPanel(padding: const EdgeInsets.all(12), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('AVAILABLE BALANCE', style: TextStyle(color: VexaColors.muted, fontSize: 9, letterSpacing: 1)),
+              const SizedBox(height: 4),
+              Text(_balanceLoading ? 'Loading…' : (_availableBalance == null ? 'Unavailable' : '$_availableBalance $_availableSymbol'),
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+            ])),
+            TextButton.icon(onPressed: _balanceLoading ? null : _loadAvailableBalance,
+              icon: const Icon(Icons.refresh_rounded, size: 16), label: const Text('Refresh')),
+            TextButton(onPressed: _availableBalance == null ? null : _fillAvailableBalance,
+              child: const Text('Use max')),
+          ])),
+          const SizedBox(height: 12),
+        ],
         TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: _isTrxTransfer ? 'Amount (TRX)' : 'Amount (tokens)', helperText: _isTrxTransfer ? 'Entered as TRX and converted to sun.' : 'Entered as a readable token amount using this contract’s decimals.')),
+          decoration: InputDecoration(labelText: _isTrxTransfer ? 'Amount (TRX)' : 'Amount (tokens)', helperText: _isTrxTransfer ? 'Enter a readable TRX amount; it is converted to sun internally.' : 'Enter a readable token quantity; raw blockchain units are calculated automatically.')),
         const SizedBox(height: 12),
         VexaNotice(message: 'This is a real TRC-20 contract call, not a simulated balance change. The selected contract must support the requested method and authorize your signer. Review contract, recipient, amount and network in your wallet before approving.',
           icon: Icons.security_rounded, color: VexaColors.cyan),
