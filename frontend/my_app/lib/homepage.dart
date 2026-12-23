@@ -137,7 +137,12 @@ class _HomeScreenState extends State<HomeScreen>{
  }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
-  final availableTokens=[..._tokens,..._customTokens];
+  final tokenOptions=<String,Map<String,dynamic>>{};
+  for(final item in [..._tokens,..._customTokens]){
+    final address=item['contractAddress']?.toString()??'';
+    if(address.isNotEmpty)tokenOptions.putIfAbsent(address.toLowerCase(),()=>item);
+  }
+  final availableTokens=tokenOptions.values.toList(growable:false);
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
