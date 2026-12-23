@@ -183,7 +183,7 @@ class _HomeScreenState extends State<HomeScreen>{
           const SizedBox(width: 10),
           _actionTile(Icons.call_split_rounded, 'Transfer', 'From', () => widget.onOpenOperation?.call('transferFrom')),
           const SizedBox(width: 10),
-          _actionTile(Icons.account_balance_wallet_outlined, 'Withdraw', 'TRX', () => widget.onOpenOperation?.call('withdraw')),
+          _actionTile(Icons.currency_exchange_rounded, 'Send TRX', 'Native', () => widget.onOpenOperation?.call('trx-transfer')),
         ]),
         const SizedBox(height: 20),
         const VexaSectionTitle('Wallet resources', subtitle: 'Live TRON account resources'),
