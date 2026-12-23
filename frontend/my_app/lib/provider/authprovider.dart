@@ -183,7 +183,7 @@ class authprovider with ChangeNotifier {
       notifyListeners();
     }
   }
-  Future<String> _launchWalletRequest(String endpoint,Map<String,dynamic>? body,String action) async {
+  Future<String> _launchWalletRequest(String endpoint,Map<String,dynamic>? body,String action,{void Function(Map<String,dynamic>)? onCallback}) async {
     if(_token==null)throw Exception('Please sign in first');
     final request=await _request('POST',endpoint,body:body);
     final launched=await launchUrl(Uri.parse(request['deepLink'].toString()),mode:LaunchMode.externalApplication);
@@ -195,6 +195,7 @@ class authprovider with ChangeNotifier {
       if(status['status']=='expired')throw Exception('Wallet request expired. Please try again.');
       if(status['status']=='callback_received'){
         final callback=Map<String,dynamic>.from(status['callback'] as Map? ?? {});
+        onCallback?.call(callback);
         if(callback['code']!=0)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet request was rejected.');
         if(action=='sign'&&callback['successful']!=true)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet did not confirm successful transaction submission.');
         if(action=='connect'){
@@ -342,7 +343,13 @@ class authprovider with ChangeNotifier {
     if(address==null)throw Exception('Connect your TRON wallet first.');
     final prepared=await _request('POST','/api/token/prepare/$action',body:{...params,'signerAddress':address});
     final tx=Map<String,dynamic>.from(prepared['transaction'] as Map);
-    final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign');
+    Map<String,dynamic>? signedTransaction;
+    final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign',onCallback:(callback){
+      final value=callback['signedTransaction'];
+      if(value is Map)signedTransaction=Map<String,dynamic>.from(value);
+    });
+    if(signedTransaction==null)throw Exception('The wallet approved the request but did not return the signed transaction payload. Nothing was broadcast.');
+    await _request('POST','/api/token/transactions/$hash/broadcast',body:{'transaction':signedTransaction});
     var lastStatus='pending';
     var lastFinality='not_yet_observed';
     String? verificationError;
