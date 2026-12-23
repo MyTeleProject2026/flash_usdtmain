@@ -170,6 +170,11 @@ class _HomeScreenState extends State<HomeScreen>{
    if(mounted)setState(()=>_loading=false);
   }
  }
+ bool _canRead(String flag)=>_capabilities==null||_capabilities![flag]==true;
+ bool _canTokenWrite(String flag)=>_capabilities==null||
+   (_capabilities!['writes']==true&&_capabilities!['tokenWrite']==true&&_capabilities![flag]==true);
+ bool _canNativeWrite()=>_capabilities==null||
+   (_capabilities!['writes']==true&&_capabilities!['nativeWrite']==true&&_capabilities!['trxTransfer']==true);
  Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  String _formatAmount(String value) {
   final parts=value.split('.');
@@ -366,29 +371,29 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 18),
         const VexaSectionTitle('Quick actions', subtitle: 'Open each wallet function directly'),
         Row(children: [
-          _actionTile(Icons.arrow_upward_rounded, 'Send', 'Token', () => widget.onOpenOperation?.call('send')),
+          _actionTile(Icons.arrow_upward_rounded, 'Send', 'Token', () => widget.onOpenOperation?.call('send'), enabled:_canTokenWrite('transfer')),
           const SizedBox(width: 10),
-          _actionTile(Icons.swap_horiz_rounded, 'Transfer', 'Token', () => widget.onOpenOperation?.call('transfer')),
+          _actionTile(Icons.swap_horiz_rounded, 'Transfer', 'Token', () => widget.onOpenOperation?.call('transfer'), enabled:_canTokenWrite('transfer')),
           const SizedBox(width: 10),
-          _actionTile(Icons.verified_user_outlined, 'Approve', 'Spender', () => widget.onOpenOperation?.call('approve')),
+          _actionTile(Icons.verified_user_outlined, 'Approve', 'Spender', () => widget.onOpenOperation?.call('approve'), enabled:_canTokenWrite('approve')),
           const SizedBox(width: 10),
-          _actionTile(Icons.account_balance_wallet_outlined, 'Allowance', 'View', () => widget.onNavigate?.call(2)),
+          _actionTile(Icons.account_balance_wallet_outlined, 'Allowance', 'View', () => widget.onNavigate?.call(2), enabled:_canRead('allowanceRead')),
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          _actionTile(Icons.add_circle_outline, 'Mint', 'Token', () => widget.onOpenOperation?.call('mint')),
+          _actionTile(Icons.add_circle_outline, 'Mint', 'Token', () => widget.onOpenOperation?.call('mint'), enabled:_canTokenWrite('mint')),
           const SizedBox(width: 10),
-          _actionTile(Icons.local_fire_department_outlined, 'Burn', 'Token', () => widget.onOpenOperation?.call('burn')),
+          _actionTile(Icons.local_fire_department_outlined, 'Burn', 'Token', () => widget.onOpenOperation?.call('burn'), enabled:_canTokenWrite('burn')),
           const SizedBox(width: 10),
-          _actionTile(Icons.call_split_rounded, 'Transfer', 'From', () => widget.onOpenOperation?.call('transferFrom')),
+          _actionTile(Icons.call_split_rounded, 'Transfer', 'From', () => widget.onOpenOperation?.call('transferFrom'), enabled:_canTokenWrite('transferFrom')),
           const SizedBox(width: 10),
-          _actionTile(Icons.currency_exchange_rounded, 'Send TRX', 'Native', () => widget.onOpenOperation?.call('trx-transfer')),
+          _actionTile(Icons.currency_exchange_rounded, 'Send TRX', 'Native', () => widget.onOpenOperation?.call('trx-transfer'), enabled:_canNativeWrite()),
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          _actionTile(Icons.account_balance_wallet_outlined, 'Withdraw', 'Token', () => widget.onOpenOperation?.call('withdraw')),
+          _actionTile(Icons.account_balance_wallet_outlined, 'Withdraw', 'Token', () => widget.onOpenOperation?.call('withdraw'), enabled:_canTokenWrite('tokenWithdraw')),
           const SizedBox(width: 10),
-          _actionTile(Icons.receipt_long_outlined, 'History', 'Records', () => widget.onNavigate?.call(4)),
+          _actionTile(Icons.receipt_long_outlined, 'History', 'Records', () => widget.onNavigate?.call(4), enabled:_canRead('historyRead')),
           const SizedBox(width: 10),
           _actionTile(Icons.lock_outline_rounded, 'Backup', 'Wallet', () => widget.onNavigate?.call(3)),
           const SizedBox(width: 10),
@@ -424,12 +429,12 @@ class _HomeScreenState extends State<HomeScreen>{
     ))),
   );
  }
- Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap) => Expanded(child: InkWell(
-   borderRadius: BorderRadius.circular(18), onTap: onTap,
+ Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap,{bool enabled=true}) => Expanded(child: InkWell(
+   borderRadius: BorderRadius.circular(18), onTap: enabled?onTap:null,
    child: VexaPanel(padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 5), child: Column(children: [
-     Icon(icon, color: VexaColors.cyan, size: 22), const SizedBox(height: 7),
-     Text(title, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-     Text(subtitle, style: const TextStyle(color: VexaColors.muted, fontSize: 9)),
+     Icon(icon, color: enabled?VexaColors.cyan:VexaColors.muted, size: 22), const SizedBox(height: 7),
+     Text(title, style: TextStyle(color: enabled?Colors.white:VexaColors.muted, fontSize: 11, fontWeight: FontWeight.w700)),
+     Text(enabled?subtitle:'Disabled by operator', style: const TextStyle(color: VexaColors.muted, fontSize: 9)),
    ])),
   ));
  Widget _resourceRow(String label, String value, IconData icon) => Row(children: [
