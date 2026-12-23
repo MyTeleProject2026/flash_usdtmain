@@ -231,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen>{
           ),
           if (auth.walletAddress == null)
             TextButton.icon(
-              onPressed: _connectingWallet ? null : _connectWallet,
+              onPressed: _connectingWallet || _capabilities?['walletConnect'] == false ? null : _connectWallet,
               icon: _connectingWallet
                   ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.link_rounded, size: 16),
@@ -393,7 +393,7 @@ class _HomeScreenState extends State<HomeScreen>{
         Row(children: [
           _actionTile(Icons.account_balance_wallet_outlined, 'Withdraw', 'Token', () => widget.onOpenOperation?.call('withdraw'), enabled:_canTokenWrite('tokenWithdraw')),
           const SizedBox(width: 10),
-          _actionTile(Icons.receipt_long_outlined, 'History', 'Records', () => widget.onNavigate?.call(4), enabled:_canRead('historyRead')),
+          _actionTile(Icons.receipt_long_outlined, 'History', 'Records', () => widget.onNavigate?.call(4)),
           const SizedBox(width: 10),
           _actionTile(Icons.lock_outline_rounded, 'Backup', 'Wallet', () => widget.onNavigate?.call(3)),
           const SizedBox(width: 10),
