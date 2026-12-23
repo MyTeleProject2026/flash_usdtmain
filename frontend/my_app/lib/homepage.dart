@@ -89,6 +89,7 @@ class _HomeScreenState extends State<HomeScreen>{
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens();
    if(!mounted)return;
+   var needsDefaultTokenRefresh=false;
    setState(() {
     _native=results[0]??_native;
     _history=results[1]??_history;
@@ -100,8 +101,18 @@ class _HomeScreenState extends State<HomeScreen>{
     }
     _capabilities=results[4]??_capabilities;
     _customTokens=savedCustomTokens;
+    if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
+     final first=[..._tokens,..._customTokens].where((item)=>item['available']!=false).firstOrNull;
+     final firstAddress=first?['contractAddress']?.toString();
+     if(firstAddress!=null&&firstAddress.isNotEmpty){_contract.text=firstAddress;needsDefaultTokenRefresh=true;}
+    }
     _error=failures.isEmpty?null:failures.join('\n');
    });
+   if(needsDefaultTokenRefresh){
+    await auth.selectTokenContract(_contract.text);
+    await _refresh();
+    return;
+   }
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
