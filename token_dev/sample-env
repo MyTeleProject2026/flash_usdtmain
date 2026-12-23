@@ -1,8 +1,7 @@
-# Copy into a local .env file; never commit real deployment secrets.
+# Supply all deployment values through the private deployment environment.
+TRON_NETWORK=
+TRON_RPC_URL=
+TRON_CHAIN_ID=
 TRON_DEPLOYER_PRIVATE_KEY=
-TRON_TESTNET_RPC_URL=
-TRON_TESTNET_NETWORK_ID=
-TRON_MAINNET_RPC_URL=
-TRON_MAINNET_NETWORK_ID=
 TRON_USER_FEE_PERCENTAGE=100
 TRON_FEE_LIMIT=100000000
