@@ -4,7 +4,7 @@ The backend does not select a particular chain or provider in source code. Rende
 
 ## Select an active network profile
 
-Set `TRON_NETWORK_ENABLED=true` and choose one profile name in `TRON_NETWORK`. For one or more profiles, use `TRON_NETWORKS_JSON`:
+Set `TRON_NETWORK_ENABLED=true` and define one or more profiles in `TRON_NETWORKS_JSON`. `TRON_NETWORK` is an optional default profile; users can switch between profiles that are enabled:
 
 ```json
 [
