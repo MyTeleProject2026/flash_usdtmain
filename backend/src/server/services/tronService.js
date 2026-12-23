@@ -14,7 +14,8 @@ export function getNetworkConfig() {
   const network = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
   if (!network) throw new Error("TRON_NETWORK is required; set it in Render (for example: testnet or mainnet)");
   if (!/^[a-z0-9_-]{2,32}$/.test(network)) throw new Error("TRON_NETWORK must be a valid network identifier");
-  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : network === "testnet" ? "TRON_TESTNET_ENABLED" : "TRON_OTHER_NETWORK_ENABLED");
+  const isTestnet = ["testnet", "nile", "shasta", "nile-testnet", "shasta-testnet"].includes(network);
+  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : isTestnet ? "TRON_TESTNET_ENABLED" : "TRON_OTHER_NETWORK_ENABLED");
   if (!enabled) throw new Error(`TRON network ${network} is disabled by Render environment settings`);
   const fullHost = process.env.TRON_RPC_URL;
   if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint configured for the selected TRON_NETWORK");
@@ -28,24 +29,50 @@ export function getNetworkConfig() {
   // Keep REST API origin separately; never combine /jsonrpc with walletsolidity paths.
   const rpcUrl = new URL(fullHost);
   const nodeBaseUrl = rpcUrl.origin;
-  const apiUrl = (process.env.TRON_API_URL || rpcUrl.origin).replace(/\/$/, "");
+  const apiUrl = (process.env.TRON_API_URL || rpcUrl.origin).replace(/\/+$/, "").replace(/\/v1$/i, "");
   return { network, chainId, fullHost: nodeBaseUrl, apiUrl,
-    contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.FLASHUSDT_ADDRESS || "", decimals,
+    contractAddress: process.env.TRON_CONTRACT_ADDRESS || process.env.TRON_USDT_CONTRACT || process.env.FLASHUSDT_ADDRESS || "", decimals,
     feeLimit: Number(process.env.TRON_FEE_LIMIT || 100000000) };
 }
 export function getTronWeb() {
   const config = getNetworkConfig();
-  const headers = process.env.TRON_API_KEY ? { "TRON-PRO-API-KEY": process.env.TRON_API_KEY } : {};
+  const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
+  const headers = apiKey ? { "TRON-PRO-API-KEY": apiKey } : {};
   return new TronWeb({ fullHost: config.fullHost, headers });
 }
 export async function getTokenContract(addressOverride) {
-  const config = getNetworkConfig(), contractAddress = addressOverride || config.contractAddress;
-  if (!contractAddress) throw new Error("A TRON token contract address is required");
+  const config = getNetworkConfig(), contractAddress = String(addressOverride || config.contractAddress || "").trim();
+  if (!contractAddress) {
+    const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS in Render to a deployed TRC-20 contract on the selected network.");
+    error.status = 503;
+    throw error;
+  }
   const tronWeb = getTronWeb();
-  if (!tronWeb.isAddress(contractAddress)) throw new Error("Token contract address is invalid");
+  if (!tronWeb.isAddress(contractAddress)) {
+    const error = new Error("Token contract address is invalid for the selected TRON network.");
+    error.status = 400;
+    throw error;
+  }
+  const normalize = value => {
+    try { return tronWeb.address.toHex(value).toLowerCase(); } catch { return String(value).trim().toLowerCase(); }
+  };
   const allowed = (process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
-  if (allowed.length && !allowed.includes(contractAddress)) throw new Error("Token contract is not in TRON_ALLOWED_CONTRACT_ADDRESSES");
-  return { tronWeb, config, contractAddress, contract: await tronWeb.contract().at(contractAddress) };
+  // The operator-configured default contract is always permitted. Additional
+  // contract overrides must be explicitly listed in TRON_ALLOWED_CONTRACT_ADDRESSES.
+  const permitted = [config.contractAddress, ...allowed].filter(Boolean).map(normalize);
+  if (!permitted.includes(normalize(contractAddress))) {
+    const error = new Error("Token contract is not permitted. Use the configured TRON_CONTRACT_ADDRESS or add this contract to TRON_ALLOWED_CONTRACT_ADDRESSES.");
+    error.status = 403;
+    throw error;
+  }
+  try {
+    return { tronWeb, config, contractAddress, contract: await tronWeb.contract().at(contractAddress) };
+  } catch (cause) {
+    const error = new Error("Unable to load this TRC-20 contract on the selected network. Verify that the contract is deployed on this network.");
+    error.status = 502;
+    error.cause = cause;
+    throw error;
+  }
 }
 
 /**
@@ -99,24 +126,38 @@ async function readHistoryJson(response, source) {
 
 export async function getAccountHistory(address, limit = 20) {
   const config = getNetworkConfig(), tronWeb = getTronWeb();
-  if (!tronWeb.isAddress(address)) throw new Error("Valid TRON address required");
+  if (!tronWeb.isAddress(address)) {
+    const error = new Error("Valid TRON address required");
+    error.status = 400;
+    throw error;
+  }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const headers = {
-    Accept: "application/json",
-    ...(process.env.TRON_API_KEY ? { "TRON-PRO-API-KEY": process.env.TRON_API_KEY } : {})
-  };
-  const base = config.apiUrl.endsWith("/") ? config.apiUrl.slice(0, -1) : config.apiUrl;
-  const [normalResponse, trc20Response] = await Promise.all([
-    fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions?limit=${safeLimit}&only_confirmed=true`, { headers }),
-    fetch(`${base}/v1/accounts/${encodeURIComponent(address)}/transactions/trc20?limit=${safeLimit}&only_confirmed=true`, { headers })
-  ]);
-  const [transactions, tokenTransactions] = await Promise.all([
-    readHistoryJson(normalResponse, "native"),
-    readHistoryJson(trc20Response, "TRC-20")
-  ]);
+  const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
+  const headers = { Accept: "application/json", ...(apiKey ? { "TRON-PRO-API-KEY": apiKey } : {}) };
+  const base = config.apiUrl.replace(/\\/+$/, "").replace(/\\/v1$/i, "");
+  const addressPath = encodeURIComponent(address);
+  const urls = [
+    `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
+    `${base}/v1/accounts/${addressPath}/transactions/trc20?limit=${safeLimit}&only_confirmed=true`
+  ];
+  const results = await Promise.allSettled(urls.map(async (url, index) => {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    return readHistoryJson(response, index === 0 ? "native" : "TRC-20");
+  }));
+  const warnings = [];
+  const native = results[0].status === "fulfilled" ? results[0].value : null;
+  const trc20 = results[1].status === "fulfilled" ? results[1].value : null;
+  if (!native) warnings.push({ source: "native", message: results[0].reason?.message || "Native history is unavailable" });
+  if (!trc20) warnings.push({ source: "trc20", message: results[1].reason?.message || "TRC-20 history is unavailable" });
+  if (!native && !trc20) {
+    const error = new Error(`Both TRON history endpoints failed. Check TRON_API_URL for the selected network. ${warnings.map(x => x.message).join("; ")}`);
+    error.status = 502;
+    throw error;
+  }
   return {
-    transactions: Array.isArray(transactions.data) ? transactions.data : [],
-    tokenTransactions: Array.isArray(tokenTransactions.data) ? tokenTransactions.data : []
+    transactions: Array.isArray(native?.data) ? native.data : [],
+    tokenTransactions: Array.isArray(trc20?.data) ? trc20.data : [],
+    warnings
   };
 }
 
