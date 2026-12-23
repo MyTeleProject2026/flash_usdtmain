@@ -9,32 +9,77 @@ export function envEnabled(name, fallback = true) {
 }
 
 export function getNetworkConfig() {
-  const network = String(process.env.TRON_NETWORK || "").trim();
-  if (!network || !/^[a-zA-Z0-9_-]{2,64}$/.test(network)) throw new Error("TRON_NETWORK must be configured in Render");
+  const selectedNetwork = String(process.env.TRON_NETWORK || "").trim();
+  if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
+    throw new Error("TRON_NETWORK must identify the network selected in Render");
+  }
   if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
-    const error = new Error("The configured TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
+    const error = new Error("The selected TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
     error.status = 403;
     throw error;
   }
-  const rpcValue = String(process.env.TRON_RPC_URL || "").trim();
-  if (!rpcValue) throw new Error("TRON_RPC_URL must be configured in Render");
+  let profile = null;
+  const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  if (profilesRaw) {
+    let profiles;
+    try { profiles = JSON.parse(profilesRaw); } catch {
+      throw new Error("TRON_NETWORKS_JSON must contain a valid JSON array of network profiles");
+    }
+    if (!Array.isArray(profiles) || profiles.length === 0) {
+      throw new Error("TRON_NETWORKS_JSON must contain at least one network profile");
+    }
+    profile = profiles.find(item => item && String(item.network || "").trim() === selectedNetwork);
+    if (!profile) throw new Error("TRON_NETWORK does not match any profile in TRON_NETWORKS_JSON");
+    if (profile.enabled === false) {
+      const error = new Error("The selected network profile is disabled in TRON_NETWORKS_JSON");
+      error.status = 403;
+      throw error;
+    }
+  }
+  const rpcValue = String(profile?.rpcUrl ?? process.env.TRON_RPC_URL ?? "").trim();
+  if (!rpcValue) throw new Error("The selected network requires rpcUrl in TRON_NETWORKS_JSON or TRON_RPC_URL in Render");
   let rpcUrl;
-  try { rpcUrl = new URL(rpcValue); } catch { throw new Error("TRON_RPC_URL must be a valid HTTPS URL"); }
-  if (rpcUrl.protocol !== "https:") throw new Error("TRON_RPC_URL must use HTTPS");
-  const chainId = String(process.env.TRON_CHAIN_ID || "").trim();
-  if (!chainId) throw new Error("TRON_CHAIN_ID must be configured in Render");
+  try { rpcUrl = new URL(rpcValue); } catch { throw new Error("The selected network RPC endpoint must be a valid HTTPS URL"); }
+  if (rpcUrl.protocol !== "https:") throw new Error("The selected network RPC endpoint must use HTTPS");
+  const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
+  if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
   const decimals = Number(process.env.TRON_TOKEN_DECIMALS || 6);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
-  const feeLimit = Number(process.env.TRON_FEE_LIMIT || 100000000);
+  const feeLimit = Number(profile?.feeLimit ?? process.env.TRON_FEE_LIMIT ?? 100000000);
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
   return {
-    network, chainId,
+    network: selectedNetwork, chainId,
     fullHost: rpcUrl.toString().replace(/\/+$/, ""),
-    apiUrl: String(process.env.TRON_API_URL || "").trim().replace(/\/+$/, ""),
-    contractAddress: process.env.TRON_CONTRACT_ADDRESS || "",
-    decimals, feeLimit
+    apiUrl: String(profile?.apiUrl ?? process.env.TRON_API_URL ?? "").trim().replace(/\/+$/, ""),
+    contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
+    decimals, feeLimit,
+    providerApiKeyEnv: String(profile?.apiKeyEnv || process.env.TRON_API_KEY_ENV || "").trim(),
+    providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim()
   };
 }
+
+export function getAvailableNetworkProfiles() {
+  const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  if (!raw) {
+    return process.env.TRON_NETWORK ? [{
+      network: String(process.env.TRON_NETWORK).trim(),
+      chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
+      selected: true,
+      enabled: envEnabled("TRON_NETWORK_ENABLED", false)
+    }] : [];
+  }
+  let profiles;
+  try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
+  if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
+  const selected = String(process.env.TRON_NETWORK || "").trim();
+  return profiles.map(item => ({
+    network: String(item.network || ""),
+    chainId: item.chainId == null ? null : String(item.chainId),
+    selected: String(item.network || "") === selected,
+    enabled: item.enabled !== false && envEnabled("TRON_NETWORK_ENABLED", false)
+  }));
+}
+
 // Minimal standard TRC-20 ABI fallback for nodes that do not publish verified ABIs.
 export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [{ name: 'owner', type: 'address' }], name: 'balanceOf', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' },
@@ -49,19 +94,19 @@ export const STANDARD_TRC20_ABI = [
 ];
 
 export function getProviderHeaders() {
+  let config = null;
+  try { config = getNetworkConfig(); } catch {}
+  const configuredEnvName = config?.providerApiKeyEnv || "";
   const apiKey = String(
+    (configuredEnvName ? process.env[configuredEnvName] : "") ||
     process.env.TRON_API_KEY ||
     process.env["TRON-PRO-API-KEY"] ||
     process.env.TRONGRID_API_KEY ||
     ""
   ).trim();
   if (!apiKey) return {};
-  // The header name is operator-configurable. Keep compatibility with the
-  // existing provider-key environment variables when the optional name is blank.
-  const headerName = String(process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY").trim();
-  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
-    throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
-  }
+  const headerName = String(config?.providerApiKeyHeader || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY").trim();
+  if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
   return { [headerName]: apiKey };
 }
 
@@ -70,33 +115,46 @@ export function getTronWeb() {
   return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders() });
 }
 export async function getTokenContract(addressOverride) {
-  const config = getNetworkConfig(), contractAddress = String(addressOverride || config.contractAddress || "").trim();
+  const config = getNetworkConfig();
+  const contractAddress = String(addressOverride || config.contractAddress || "").trim();
   if (!contractAddress) {
-    const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS in Render to a deployed TRC-20 contract on the selected network.");
+    const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS or add a token to TRON_TOKENS_JSON.");
     error.status = 503;
     throw error;
   }
   const tronWeb = getTronWeb();
   if (!tronWeb.isAddress(contractAddress)) {
-    const error = new Error("Token contract address is invalid for the selected TRON network.");
+    const error = new Error("Token contract address is invalid for the selected network.");
     error.status = 400;
     throw error;
   }
   const normalize = value => {
     try { return tronWeb.address.toHex(value).toLowerCase(); } catch { return String(value).trim().toLowerCase(); }
   };
-  const allowed = (process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
-  // The operator-configured default contract is always permitted. Additional
-  // contract overrides must be explicitly listed in TRON_ALLOWED_CONTRACT_ADDRESSES.
-  const permitted = [config.contractAddress, ...allowed].filter(Boolean).map(normalize);
+  let configuredTokens = [];
+  const tokensRaw = String(process.env.TRON_TOKENS_JSON || "").trim();
+  if (tokensRaw) {
+    try { configuredTokens = JSON.parse(tokensRaw); } catch {
+      throw new Error("TRON_TOKENS_JSON must contain a valid JSON array");
+    }
+    if (!Array.isArray(configuredTokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
+  }
+  const registryAddresses = configuredTokens
+    .filter(item => item && (!item.network || String(item.network) === config.network))
+    .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
+  const allowed = String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
+  const permitted = [config.contractAddress, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
   if (envEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", true) && !permitted.includes(normalize(contractAddress))) {
-    const error = new Error("Token contract is not permitted. Use the configured TRON_CONTRACT_ADDRESS or add this contract to TRON_ALLOWED_CONTRACT_ADDRESSES.");
+    const error = new Error("Token contract is not permitted by the Render contract allowlist.");
     error.status = 403;
     throw error;
   }
+  const tokenConfig = configuredTokens.find(item =>
+    item && (!item.network || String(item.network) === config.network) &&
+    item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
+  ) || null;
   try {
     let contract = null;
-    // Prefer a node-published ABI, then fall back to standard TRC-20 methods.
     try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       contract = await tronWeb.contract(STANDARD_TRC20_ABI, contractAddress);
@@ -104,7 +162,7 @@ export async function getTokenContract(addressOverride) {
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
     }
-    return { tronWeb, config, contractAddress, contract };
+    return { tronWeb, config, contractAddress, contract, tokenConfig };
   } catch (cause) {
     const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that it is deployed and implements standard TRC-20 methods.");
     error.status = 502;
