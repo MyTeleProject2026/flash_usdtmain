@@ -134,7 +134,7 @@ export async function getAccountHistory(address, limit = 20) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
   const headers = { Accept: "application/json", ...(apiKey ? { "TRON-PRO-API-KEY": apiKey } : {}) };
-  const base = config.apiUrl.replace(/\\/+$/, "").replace(/\\/v1$/i, "");
+  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
   const addressPath = encodeURIComponent(address);
   const urls = [
     `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
