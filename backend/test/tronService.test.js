@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID"];
+const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID"];
 
 function withEnvironment(values, run) {
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
@@ -42,6 +42,37 @@ test("mainnet is disabled unless explicitly enabled", () => {
     TRON_NETWORK: "mainnet",
     TRON_MAINNET_ENABLED: "false",
     TRON_RPC_URL: "https://mainnet.example/rpc",
+    TRON_CHAIN_ID: "0x2b6653dc",
+  }, () => assert.throws(() => getNetworkConfig(), /disabled/));
+});
+
+test("Nile and Shasta aliases obey the testnet switch and normalize a /v1 API base", () => {
+  withEnvironment({
+    TRON_NETWORK: "nile",
+    TRON_TESTNET_ENABLED: "false",
+    TRON_RPC_URL: "https://nile.example",
+    TRON_API_URL: "https://nile.example/v1",
+    TRON_CHAIN_ID: "0xcd8690dc",
+  }, () => assert.throws(() => getNetworkConfig(), /disabled/));
+
+  withEnvironment({
+    TRON_NETWORK: "nile",
+    TRON_TESTNET_ENABLED: "true",
+    TRON_RPC_URL: "https://nile.example",
+    TRON_API_URL: "https://nile.example/v1",
+    TRON_USDT_CONTRACT: "TNileTokenContract",
+    TRON_CHAIN_ID: "0xcd8690dc",
+  }, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.apiUrl, "https://nile.example");
+    assert.equal(config.contractAddress, "TNileTokenContract");
+  });
+});
+
+test("mainnet is disabled by default unless explicitly enabled", () => {
+  withEnvironment({
+    TRON_NETWORK: "mainnet",
+    TRON_RPC_URL: "https://mainnet.example",
     TRON_CHAIN_ID: "0x2b6653dc",
   }, () => assert.throws(() => getNetworkConfig(), /disabled/));
 });
