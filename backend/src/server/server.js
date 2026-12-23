@@ -7,6 +7,7 @@ import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { getNetworkConfig } from "./services/tronService.js";
+import PreparedTransaction from "./models/PreparedTransaction.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3002);
@@ -33,6 +34,16 @@ app.use(errorHandler);
 async function start() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   await connectDb();
+  // Older deployments may still have a TTL index on PreparedTransaction.expiresAt.
+  // Remove it: signing expiry must never delete the permanent transaction ledger.
+  const transactionIndexes = await PreparedTransaction.collection.indexes();
+  for (const index of transactionIndexes) {
+    if (index.key?.expiresAt === 1 && index.expireAfterSeconds !== undefined) {
+      await PreparedTransaction.collection.dropIndex(index.name);
+      console.log(`Removed obsolete transaction-history TTL index: ${index.name}`);
+    }
+  }
+  await PreparedTransaction.createIndexes();
   getNetworkConfig();
   app.listen(port, () => console.log(`API listening on ${port}`));
 }
