@@ -6,8 +6,10 @@ pragma solidity ^0.8.0;
  * It is not Tether USD (USDT), is not affiliated with Tether, and has no
  * representation as a real-world stablecoin or redeemable asset.
  *
- * Minting is restricted to the deployer/owner. A holder can burn only its
- * own balance. transferFrom requires an explicit allowance.
+ * Minting is intentionally permissionless for this test-only asset so any
+ * test wallet can exercise genuine on-chain mint transactions. This is not
+ * suitable for real-value assets. A holder can burn only its own balance;
+ * transferFrom still requires an explicit allowance.
  */
 contract FlashUSDT {
     string public name = "MTP Test Dollar";
@@ -55,7 +57,7 @@ contract FlashUSDT {
         return true;
     }
 
-    function mint(address to, uint256 amount) external onlyOwner {
+    function mint(address to, uint256 amount) external {
         _mint(to, amount);
     }
 
