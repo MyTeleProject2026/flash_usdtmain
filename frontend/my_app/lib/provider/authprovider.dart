@@ -248,16 +248,29 @@ class authprovider with ChangeNotifier {
     final tx=Map<String,dynamic>.from(prepared['transaction'] as Map);
     final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign');
     var lastStatus='pending';
+    var lastFinality='not_yet_observed';
+    String? verificationError;
     for(var i=0;i<30;i++){
       await Future<void>.delayed(const Duration(seconds:2));
       try{
         final verified=await _request('GET','/api/token/transactions/$hash');
         lastStatus=verified['status']?.toString()??'pending';
+        lastFinality=verified['finality']?.toString()??lastFinality;
+        verificationError=null;
         if(lastStatus=='confirmed')return {...verified,'transactionHash':hash};
         if(lastStatus=='failed')throw Exception('The TRON network reported a failed transaction.');
-      }catch(e){if(e.toString().contains('failed transaction'))rethrow;}
+      }catch(e){
+        if(e.toString().contains('failed transaction'))rethrow;
+        verificationError=e.toString().replaceFirst('Exception: ','');
+        // Authentication, authorization and missing-record errors will not
+        // become healthy by polling repeatedly. Preserve them for the UI.
+        if(RegExp(r'HTTP (400|401|403|404)\\b').hasMatch(verificationError))break;
+      }
     }
-    return {'transactionHash':hash,'status':lastStatus,'confirmed':false,'message':'Wallet submitted the transaction. On-chain confirmation is still pending; verify it again shortly.'};
+    final message=verificationError==null
+      ? 'Wallet reported submission. Network finality: $lastFinality. The transaction is not confirmed yet; verify it again shortly.'
+      : 'Wallet reported submission, but the app could not verify the transaction status: $verificationError';
+    return {'transactionHash':hash,'status':lastStatus,'finality':lastFinality,'confirmed':false,'verificationError':verificationError,'message':message};
   }
   Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
     if (_token == null) throw Exception('Please sign in first.');
