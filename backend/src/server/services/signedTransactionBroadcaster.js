@@ -57,8 +57,8 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   return { txID, contractType: contract.type };
 }
 
-export async function broadcastSignedTransaction({ transaction, prepared, web, network, chainId }) {
-  const validated = validateSignedTransaction({ transaction, prepared, web, network, chainId });
+export async function broadcastSignedTransaction({ transaction, prepared, web, network, chainId, now = Date.now() }) {
+  const validated = validateSignedTransaction({ transaction, prepared, web, network, chainId, now });
   const result = await web.trx.sendRawTransaction(transaction);
   if (!result?.result) {
     const error = new Error("TRON node rejected the signed transaction");
