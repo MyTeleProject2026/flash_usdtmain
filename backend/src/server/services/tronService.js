@@ -20,6 +20,11 @@ export function getNetworkConfig(networkOverride = null) {
   }
   let profile = null;
   const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  if (!profilesRaw && selectedNetwork !== String(process.env.TRON_NETWORK || "").trim()) {
+    const error = new Error("The requested network is not configured in TRON_NETWORKS_JSON");
+    error.status = 403;
+    throw error;
+  }
   if (profilesRaw) {
     let profiles;
     try { profiles = JSON.parse(profilesRaw); } catch {
