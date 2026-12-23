@@ -72,8 +72,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
  const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress);
- let decimalsRaw;
- try{decimalsRaw=await contract.decimals().call();}catch{decimalsRaw=tokenConfig?.decimals??config.decimals;}
+ const decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
  if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
