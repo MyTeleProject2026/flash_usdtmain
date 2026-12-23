@@ -18,6 +18,7 @@ Set `TRON_NETWORK_ENABLED=true` and choose one profile name in `TRON_NETWORK`. F
     "apiKeyHeader": "TRON-PRO-API-KEY",
     "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_A",
     "feeLimit": 100000000,
+    "decimals": 6,
     "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
   },
   {
@@ -30,12 +31,13 @@ Set `TRON_NETWORK_ENABLED=true` and choose one profile name in `TRON_NETWORK`. F
     "apiKeyHeader": "TRON-PRO-API-KEY",
     "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_B",
     "feeLimit": 100000000,
+    "decimals": 6,
     "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
   }
 ]
 ```
 
-Set `TRON_NETWORK` to exactly one of the profile names. The active profile supplies RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract and fee limit. Provider keys remain separate Render secrets; the JSON stores only the environment-variable names. If `TRON_NETWORKS_JSON` is empty, the existing single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported.
+The app can select any profile marked `enabled: true` in `TRON_NETWORKS_JSON`; the selected profile is sent with each read and transaction request. `TRON_NETWORK` is the optional default profile used when a user has not selected one. `TRON_NETWORK_ENABLED=true` is the global operator gate; setting it to false disables every profile. A profile with `enabled: false` is unavailable even when the global gate is enabled. Each profile supplies its own RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract, decimals, price-network identifier and fee limit. Provider keys remain separate Render secrets; the JSON stores only environment-variable names. If `TRON_NETWORKS_JSON` is empty, the existing single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported and only the configured `TRON_NETWORK` can be used.
 
 RPC and REST endpoints must use HTTPS. The REST endpoint is required for account history; the RPC endpoint is required for contract reads and transactions.
 
