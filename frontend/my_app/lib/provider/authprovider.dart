@@ -183,6 +183,23 @@ class authprovider with ChangeNotifier {
   }
   Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',null,'connect');
 
+  Future<Map<String, dynamic>> getNetworkConfiguration() =>
+      _request('GET', '/api/token/network');
+
+  Future<Map<String, dynamic>> getWalletCapabilities() =>
+      _request('GET', '/api/token/capabilities');
+
+  Future<List<Map<String, dynamic>>> getConfiguredTokens() async {
+    final response = await _request('GET', '/api/token/tokens');
+    final items = response['tokens'];
+    if (items is! List) {
+      throw const FormatException('The configured token registry response is invalid.');
+    }
+    return items.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
   Future<int> getTokenDecimals({String? contractAddress}) async {
     final query = <String, String>{};
     if (contractAddress != null && contractAddress.trim().isNotEmpty) {
