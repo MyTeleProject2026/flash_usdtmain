@@ -18,7 +18,9 @@ class _HomeScreenState extends State<HomeScreen>{
  List<Map<String,dynamic>> _tokens=[],_customTokens=[];
  bool _loading=false,_connectingWallet=false;
  String? _error;
- @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
+ @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
+  final selected=context.read<authprovider>().selectedTokenContract;
+  if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   final uri=Uri.parse('$_baseUrl$path');
@@ -113,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen>{
    setState((){
     _error=null;
     _contract.text=metadata['contractAddress']?.toString()??address;
+    context.read<authprovider>().selectTokenContract(_contract.text);
    });
    await _refresh();
   }catch(e){
@@ -207,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen>{
               final symbol=item['symbol']?.toString()??'TOKEN';
               return DropdownMenuItem<String>(value:address,child:Text('$symbol · ${address.length>12?address.substring(0,8)+'…'+address.substring(address.length-4):address}',overflow:TextOverflow.ellipsis));
             }).toList(),
-            onChanged:(value){_contract.text=value??'';if(!_loading)_refresh();},
+            onChanged:(value){_contract.text=value??'';context.read<authprovider>().selectTokenContract(value);if(!_loading)_refresh();},
           ),
           const SizedBox(height:10),
         ],
