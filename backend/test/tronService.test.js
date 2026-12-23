@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertTestnetWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES"];
+const keys = [
+  "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
+  "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID",
+  "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
+  "TRON_CONTRACT_ALLOWLIST_ENABLED"
+];
 
 function withEnvironment(values, run) {
-  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
   Object.assign(process.env, values);
   try { run(); }
@@ -17,88 +22,63 @@ function withEnvironment(values, run) {
   }
 }
 
-test("testnet configuration reads operator-provided network, chain and RPC settings", () => {
+test("network configuration uses only operator-provided endpoints and identifiers", () => {
   withEnvironment({
-    TRON_NETWORK: "testnet",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_MAINNET_ENABLED: "false",
-    TRON_RPC_URL: "https://testnet.example/rpc",
-    TRON_CONTRACT_ADDRESS: "TTestContractAddress",
-    TRON_TOKEN_DECIMALS: "6",
-    TRON_CHAIN_ID: "0xcd8690dc",
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid/custom/path",
+    TRON_API_URL: "https://api.operator.invalid/rest",
+    TRON_CONTRACT_ADDRESS: "TConfiguredContract",
+    TRON_TOKEN_DECIMALS: "8",
+    TRON_CHAIN_ID: "operator-chain"
   }, () => {
     const config = getNetworkConfig();
-    assert.equal(config.network, "testnet");
-    assert.equal(config.fullHost, "https://testnet.example");
-    assert.equal(config.apiUrl, "https://testnet.example");
-    assert.equal(config.contractAddress, "TTestContractAddress");
-    assert.equal(config.decimals, 6);
-    assert.equal(config.chainId, "0xcd8690dc");
+    assert.equal(config.network, "operator-network");
+    assert.equal(config.fullHost, "https://rpc.operator.invalid/custom/path");
+    assert.equal(config.apiUrl, "https://api.operator.invalid/rest");
+    assert.equal(config.contractAddress, "TConfiguredContract");
+    assert.equal(config.decimals, 8);
+    assert.equal(config.chainId, "operator-chain");
   });
 });
 
-test("mainnet is disabled unless explicitly enabled", () => {
+test("network access is disabled unless explicitly enabled", () => {
   withEnvironment({
-    TRON_NETWORK: "mainnet",
-    TRON_MAINNET_ENABLED: "false",
-    TRON_RPC_URL: "https://mainnet.example/rpc",
-    TRON_CHAIN_ID: "0x2b6653dc",
-  }, () => assert.throws(() => getNetworkConfig(), /disabled/));
+    TRON_NETWORK: "operator-network",
+    TRON_RPC_URL: "https://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain"
+  }, () => assert.throws(() => getNetworkConfig(), /TRON_NETWORK_ENABLED/));
 });
 
-test("Nile and Shasta aliases obey the testnet switch and normalize a /v1 API base", () => {
+test("network configuration requires an operator-provided RPC endpoint", () => {
   withEnvironment({
-    TRON_NETWORK: "nile",
-    TRON_TESTNET_ENABLED: "false",
-    TRON_RPC_URL: "https://nile.example",
-    TRON_API_URL: "https://nile.example/v1",
-    TRON_CHAIN_ID: "0xcd8690dc",
-  }, () => assert.throws(() => getNetworkConfig(), /disabled/));
-
-  withEnvironment({
-    TRON_NETWORK: "nile",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "https://nile.example",
-    TRON_API_URL: "https://nile.example/v1",
-    TRON_USDT_CONTRACT: "TNileTokenContract",
-    TRON_CHAIN_ID: "0xcd8690dc",
-  }, () => {
-    const config = getNetworkConfig();
-    assert.equal(config.apiUrl, "https://nile.example");
-    assert.equal(config.contractAddress, "TNileTokenContract");
-  });
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_CHAIN_ID: "operator-chain"
+  }, () => assert.throws(() => getNetworkConfig(), /TRON_RPC_URL/));
 });
 
-test("mainnet is disabled by default unless explicitly enabled", () => {
+test("network configuration rejects invalid and non-HTTPS RPC endpoints", () => {
   withEnvironment({
-    TRON_NETWORK: "mainnet",
-    TRON_RPC_URL: "https://mainnet.example",
-    TRON_CHAIN_ID: "0x2b6653dc",
-  }, () => assert.throws(() => getNetworkConfig(), /disabled/));
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "not-a-url",
+    TRON_CHAIN_ID: "operator-chain"
+  }, () => assert.throws(() => getNetworkConfig(), /valid HTTPS URL/));
+  withEnvironment({
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "http://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain"
+  }, () => assert.throws(() => getNetworkConfig(), /must use HTTPS/));
 });
 
-test("rejects invalid network identifiers and non-HTTPS RPC endpoints", () => {
+test("network configuration requires an operator-provided chain identifier", () => {
   withEnvironment({
-    TRON_NETWORK: "invalid network!",
-    TRON_RPC_URL: "https://testnet.example/rpc",
-    TRON_CHAIN_ID: "0xcd8690dc",
-  }, () => assert.throws(() => getNetworkConfig(), /valid network identifier/));
-
-  withEnvironment({
-    TRON_NETWORK: "testnet",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "http://localhost:9090",
-    TRON_CHAIN_ID: "0xcd8690dc",
-  }, () => assert.throws(() => getNetworkConfig(), /HTTPS endpoint/));
-});
-
-test("requires a valid operator-provided hexadecimal chain identifier", () => {
-  withEnvironment({
-    TRON_NETWORK: "testnet",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "https://testnet.example/rpc",
-    TRON_CHAIN_ID: "not-a-chain-id",
-  }, () => assert.throws(() => getNetworkConfig(), /hexadecimal chain identifier/));
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid"
+  }, () => assert.throws(() => getNetworkConfig(), /TRON_CHAIN_ID/));
 });
 
 test("token balance writes require the Render master switch", () => {
@@ -107,27 +87,19 @@ test("token balance writes require the Render master switch", () => {
   withEnvironment({ TRON_BALANCE_WRITE_ENABLED: "true" }, () => assert.doesNotThrow(() => assertBalanceWriteEnabled("transferFrom")));
 });
 
-test("native TRX balance writes require their independent Render master switch", () => {
+test("native balance writes require their independent Render master switch", () => {
   withEnvironment({}, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
   withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "false" }, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
   withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "true" }, () => assert.doesNotThrow(() => assertBalanceWriteEnabled("trx-transfer")));
 });
 
-
-test("write operations follow the selected network when network-only restrictions are disabled", () => {
-  const common = { TRON_RPC_URL: "https://tron.example", TRON_CHAIN_ID: "0xcd8690dc" };
-  withEnvironment({ ...common, TRON_NETWORK: "nile", TRON_TESTNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("mint")));
-  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "false", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("transfer")));
+test("all write operations obey the generic Render write switch", () => {
+  const env = { TRON_NETWORK: "operator-network", TRON_NETWORK_ENABLED: "true", TRON_RPC_URL: "https://rpc.operator.invalid", TRON_CHAIN_ID: "operator-chain" };
+  withEnvironment(env, () => assert.throws(() => assertNetworkWritesEnabled("mint"), /TRON_WRITES_ENABLED/));
+  withEnvironment({ ...env, TRON_WRITES_ENABLED: "true" }, () => assert.doesNotThrow(() => assertNetworkWritesEnabled("mint")));
 });
 
-test("testnet-only and mainnet-only write settings each restrict the other network", () => {
-  const common = { TRON_RPC_URL: "https://tron.example", TRON_CHAIN_ID: "0xcd8690dc" };
-  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /TRON_TESTNET_ONLY_WRITES/));
-  withEnvironment({ ...common, TRON_NETWORK: "nile", TRON_TESTNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "false", TRON_MAINNET_ONLY_WRITES: "true" }, () => assert.throws(() => assertTestnetWritesEnabled("transfer"), /TRON_MAINNET_ONLY_WRITES/));
-  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "true" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /cannot both be enabled/));
-});
-
-test("maps each token operation to its Render feature flag", () => {
+test("maps each token operation to its independent Render feature flag", () => {
   assert.equal(getTokenActionFeatureFlag("transfer"), "TRON_TRANSFER_ENABLED");
   assert.equal(getTokenActionFeatureFlag("token-withdraw"), "TRON_TOKEN_WITHDRAW_ENABLED");
   assert.equal(getTokenActionFeatureFlag("mint"), "TRON_MINT_ENABLED");
@@ -148,7 +120,7 @@ test("solidified receipt classifier fails only known explicit execution failures
   }
 });
 
-test("all documented TRON execution failure receipts remain failures", () => {
+test("all documented execution failure receipts remain failures", () => {
   const failures = [
     "REVERT", "BAD_JUMP_DESTINATION", "OUT_OF_MEMORY", "PRECOMPILED_CONTRACT",
     "STACK_TOO_SMALL", "STACK_TOO_LARGE", "ILLEGAL_OPERATION", "OUT_OF_ENERGY",
@@ -157,9 +129,7 @@ test("all documented TRON execution failure receipts remain failures", () => {
     "DUP_TRANSACTION_ERROR", "TAPOS_ERROR", "TOO_BIG_TRANSACTION_ERROR",
     "TRANSACTION_EXPIRATION_ERROR", "SERVER_BUSY", "OTHER_ERROR", "FAILED"
   ];
-  for (const result of failures) {
-    assert.equal(classifyConfirmedReceipt(result), "failed", result);
-  }
+  for (const result of failures) assert.equal(classifyConfirmedReceipt(result), "failed", result);
 });
 
 test("receipt classification trims whitespace and normalizes case", () => {
@@ -167,13 +137,14 @@ test("receipt classification trims whitespace and normalizes case", () => {
   assert.equal(classifyConfirmedReceipt("  out_of_energy "), "failed");
 });
 
-test("unknown or absent receipt values remain pending, never false failures", () => {
+test("unknown or absent receipt values remain pending", () => {
   for (const result of ["", null, undefined, "UNKNOWN", "PENDING", "PROVIDER_MAINTENANCE", "SOMETHING_NEW"]) {
     assert.equal(classifyConfirmedReceipt(result), "pending", String(result));
   }
 });
-test("standard TRC-20 fallback ABI exposes balance, allowance, metadata and write methods", () => {
-  const methods = new Set(STANDARD_TRC20_ABI.map((entry) => entry.name));
+
+test("standard TRC-20 ABI exposes balance, allowance, metadata and write methods", () => {
+  const methods = new Set(STANDARD_TRC20_ABI.map(entry => entry.name));
   for (const method of ["balanceOf", "allowance", "decimals", "symbol", "name", "totalSupply", "transfer", "approve", "transferFrom"]) {
     assert.ok(methods.has(method), `missing standard TRC-20 method: ${method}`);
   }
