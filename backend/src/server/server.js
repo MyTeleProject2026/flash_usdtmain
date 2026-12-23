@@ -7,6 +7,7 @@ import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3002);
