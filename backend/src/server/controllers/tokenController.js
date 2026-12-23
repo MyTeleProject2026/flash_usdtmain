@@ -5,6 +5,7 @@ import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
+import { broadcastSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
 export const getNetwork=asyncHandler(async(_req,res)=>{const c=getNetworkConfig();res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null});});
@@ -88,6 +89,34 @@ export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,me
   }
   res.json({accepted:true,actionId,status:approved?"callback_received":"rejected"});});
 export const getWalletRequest=asyncHandler(async(req,res)=>{const record=await WalletRequest.findOne({actionId:req.params.actionId,userId:req.user._id});if(!record)return res.status(404).json({message:"Wallet request not found"});if(record.status==="pending"&&record.expiresAt<=new Date()){record.status="expired";await record.save();}res.json({actionId:record.actionId,action:record.action,status:record.status,network:record.network,chainId:record.chainId,txID:record.txID,callback:record.callback,expiresAt:record.expiresAt});});
+export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
+  const txID=String(req.params.txID||"").toLowerCase();
+  if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
+  const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id});
+  if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
+  const config=getNetworkConfig();
+  if(prepared.network!==config.network||prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
+  const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
+  if(!actionFlag||!envEnabled(actionFlag))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
+  const transaction=req.body?.transaction;
+  const web=getTronWeb();
+  // Claim once before broadcasting. A retry after a network timeout must first
+  // inspect the transaction hash instead of submitting duplicate work.
+  const claim=await PreparedTransaction.updateOne(
+    {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
+    {$set:{status:"broadcasting"}}
+  );
+  if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
+  try{
+    const result=await broadcastSignedTransaction({transaction,prepared:{...prepared.toObject(),status:"prepared"},web,network:config.network,chainId:config.chainId});
+    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
+    return res.status(202).json(result);
+  }catch(error){
+    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"prepared"}});
+    throw error;
+  }
+});
+
 export const verifyTransaction=asyncHandler(async(req,res)=>{
   const txID=String(req.params.txID||"").toLowerCase();
   if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
