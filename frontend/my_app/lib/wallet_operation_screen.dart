@@ -276,6 +276,11 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
             onSubmitted: (_) => _loadAvailableBalance(),
             decoration: const InputDecoration(labelText: 'Token owner address',
               helperText: 'Enter the owner address, then load the available balance and allowance.')),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: _balanceLoading ? null : _loadAvailableBalance,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Load balance and allowance'),
+          )),
         ],
         if (widget.action == 'approve') ...[
           const SizedBox(height: 12),
