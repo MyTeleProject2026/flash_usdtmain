@@ -54,7 +54,8 @@ test("rejects wrong network, chain, status, contract, and expired authorization"
 });
 
 test("broadcasts only after validation and returns the node-accepted transaction ID", async () => {
-  const result = await broadcastSignedTransaction(fixture());
+  const input = fixture();
+  const result = await broadcastSignedTransaction(input);
   assert.equal(result.txID, txID);
   assert.equal(result.status, "submitted");
   assert.equal(result.broadcast, true);
