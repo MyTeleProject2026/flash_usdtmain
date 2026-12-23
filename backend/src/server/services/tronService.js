@@ -162,11 +162,25 @@ export async function getAccountHistory(address, limit = 20) {
   };
 }
 
+
+// Master write controls are operator-configured in Render. These gates only
+// permit transaction construction; the wallet owner must still sign each spend.
+export function assertBalanceWriteEnabled(action) {
+  const native = action === "trx-transfer";
+  const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
+  if (!envEnabled(flag, false)) {
+    const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
+    error.status = 403;
+    throw error;
+  }
+}
+
 export function getTokenActionFeatureFlag(action) {
   return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
 }
 
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw }) {
+  assertBalanceWriteEnabled(action);
   const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !envEnabled(enabledName)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
@@ -208,6 +222,7 @@ export function getWalletDappConfig() {
 }
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
+  assertBalanceWriteEnabled("trx-transfer");
   if (!envEnabled("TRON_TRX_TRANSFER_ENABLED")) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb();
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
