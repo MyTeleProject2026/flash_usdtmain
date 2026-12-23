@@ -183,19 +183,16 @@ class authprovider with ChangeNotifier {
   }
   Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',null,'connect');
 
-  Future<int> getTokenDecimals({String? contractAddress, String? address}) async {
-    final targetAddress = address ?? _walletAddress;
-    if (targetAddress == null || targetAddress.isEmpty) {
-      throw Exception('Connect a TRON wallet before loading token precision.');
-    }
-    final query = <String, String>{'address': targetAddress};
+  Future<int> getTokenDecimals({String? contractAddress}) async {
+    final query = <String, String>{};
     if (contractAddress != null && contractAddress.trim().isNotEmpty) {
       query['contractAddress'] = contractAddress.trim();
     }
-    final response = await _request(
-      'GET',
-      '/api/token/balance?${Uri(queryParameters: query).query}',
+    final uri = Uri(
+      path: '/api/token/metadata',
+      queryParameters: query.isEmpty ? null : query,
     );
+    final response = await _request('GET', uri.toString());
     final decimals = int.tryParse(response['decimals']?.toString() ?? '');
     if (decimals == null || decimals < 0 || decimals > 30) {
       throw Exception('The configured token returned invalid decimal precision.');
