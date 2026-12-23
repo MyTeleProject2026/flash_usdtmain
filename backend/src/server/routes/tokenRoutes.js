@@ -15,5 +15,5 @@ router.post("/transactions/:txID/broadcast",auth,broadcastPreparedTransaction);
 router.post("/wallet/connect",auth,createWalletConnect);
 router.post("/wallet/sign",auth,createWalletSign);
 router.get("/wallet/requests/:actionId",auth,getWalletRequest);
-for(const action of ["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"])router.post(`/prepare/${action}`,auth,prepareTransaction);
+router.post("/prepare/:action",auth,prepareTransaction);
 export default router;
