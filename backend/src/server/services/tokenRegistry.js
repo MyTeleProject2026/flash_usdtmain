@@ -81,7 +81,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   const headers = { Accept: "application/json" };
   const apiKey = String(process.env.TRON_TOKEN_PRICE_API_KEY || "").trim();
   if (apiKey) {
-    const header = String(process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "x-cg-demo-api-key").trim();
+    const header = String(process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "x-cg-pro-api-key").trim();
     if (!/^[A-Za-z0-9-]+$/.test(header)) throw new Error("TRON_TOKEN_PRICE_API_KEY_HEADER must be a valid HTTP header name");
     headers[header] = apiKey;
   }
