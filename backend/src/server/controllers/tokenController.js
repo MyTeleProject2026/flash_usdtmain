@@ -88,10 +88,11 @@ export const getTokenRegistry=asyncHandler(async(_req,res)=>{
  for(const item of tokens){
   try{
    const {contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress);
+   const includeTokenInfo=envEnabled("TRON_TOKEN_INFO_ENABLED");
    const [chainDecimals,symbol,name]=await Promise.all([
     contract.decimals().call().catch(()=>tokenConfig?.decimals??config.decimals),
-    contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"),
-    contract.name().call().catch(()=>tokenConfig?.name||"Token")
+    includeTokenInfo?contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"):Promise.resolve(tokenConfig?.symbol||"TOKEN"),
+    includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token")
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
