@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 14),
         if (_tokens.isNotEmpty) ...[
           DropdownButtonFormField<String>(
-            value: _tokens.any((item)=>item['contractAddress']?.toString()==_contract.text.trim())
+            value: _tokens.any((item)=>item['available']!=false&&item['contractAddress']?.toString()==_contract.text.trim())
                 ? _contract.text.trim() : null,
             dropdownColor: VexaColors.panel,
             style: const TextStyle(color: Colors.white),
