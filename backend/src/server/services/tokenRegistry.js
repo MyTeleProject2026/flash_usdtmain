@@ -1,4 +1,25 @@
-const DECIMAL_PATTERN = /^\d+(?:\.\d{1,24})?$/;
+const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
+const priceCache = new Map();
+
+function normalizeDecimal(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(raw)) return null;
+  const [coefficient, exponentText] = raw.toLowerCase().split("e");
+  const exponent = Number(exponentText || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 60) return null;
+  const [whole, fraction = ""] = coefficient.split(".");
+  const digits = whole + fraction;
+  const decimalPosition = whole.length + exponent;
+  let normalized;
+  if (decimalPosition <= 0) normalized = "0." + "0".repeat(-decimalPosition) + digits;
+  else if (decimalPosition >= digits.length) normalized = digits + "0".repeat(decimalPosition - digits.length);
+  else normalized = digits.slice(0, decimalPosition) + "." + digits.slice(decimalPosition);
+  const [integerPart, fractionalPart = ""] = normalized.split(".");
+  const cleanInteger = integerPart.replace(/^0+(?=\d)/, "");
+  const cleanFraction = fractionalPart.replace(/0+$/, "");
+  const result = cleanFraction ? cleanInteger + "." + cleanFraction : cleanInteger;
+  return DECIMAL_PATTERN.test(result) ? result : null;
+}
 
 export function getConfiguredTokens(network) {
   const raw = String(process.env.TRON_TOKENS_JSON || "").trim();
@@ -61,9 +82,9 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   }
   if (source === "operator-configured") {
     const configured = tokenConfig?.priceUsd ?? (tokenConfig?.legacy ? process.env.TRON_TOKEN_PRICE_USD : null);
-    const price = configured == null ? "" : String(configured).trim();
-    if (!price) return { priceUsd: null, source, updatedAt: null };
-    if (!DECIMAL_PATTERN.test(price)) throw new Error("Configured token price must be a non-negative decimal");
+    const price = configured == null ? null : normalizeDecimal(configured);
+    if (configured == null || String(configured).trim() === "") return { priceUsd: null, source, updatedAt: null };
+    if (price == null) throw new Error("Configured token price must be a non-negative decimal");
     return { priceUsd: price, source, updatedAt: new Date().toISOString() };
   }
   if (source !== "coingecko") return { priceUsd: null, source, updatedAt: null };
@@ -75,6 +96,9 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   if (!template.includes("{network}") || !template.includes("{addresses}")) {
     throw new Error("TRON_TOKEN_PRICE_API_URL must include {network} and {addresses} placeholders");
   }
+  const cacheKey = priceNetwork + ":" + contractAddress.toLowerCase();
+  const cached = priceCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < 30000) return cached.value;
   const endpoint = template.replaceAll("{network}", encodeURIComponent(priceNetwork))
     .replaceAll("{addresses}", encodeURIComponent(contractAddress));
   let url;
@@ -93,8 +117,13 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   const prices = payload?.data?.attributes?.token_prices || {};
   const price = prices[contractAddress] ?? Object.entries(prices)
     .find(([address]) => address.toLowerCase() === contractAddress.toLowerCase())?.[1];
-  if (price == null || !DECIMAL_PATTERN.test(String(price))) {
-    return { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this contract address" };
+  const normalizedPrice = price == null ? null : normalizeDecimal(price);
+  if (normalizedPrice == null) {
+    const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this contract address" };
+    priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+    return value;
   }
-  return { priceUsd: String(price), source, updatedAt: new Date().toISOString() };
+  const value = { priceUsd: normalizedPrice, source, updatedAt: new Date().toISOString() };
+  priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+  return value;
 }
