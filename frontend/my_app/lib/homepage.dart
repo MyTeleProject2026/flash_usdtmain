@@ -52,12 +52,29 @@ class _HomeScreenState extends State<HomeScreen>{
    final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
-   final results=await Future.wait([_get(nativePath,token),_get(historyPath,token)]);
-   Map<String,dynamic>? tokenData;
-   String? tokenError;
-   try{tokenData=await _get(tokenPath,token);}catch(e){tokenError=e.toString().replaceFirst('Exception: ','');}
+   final failures=<String>[];
+   Future<Map<String,dynamic>?> loadSection(String label,String path) async {
+    try {
+     return await _get(path,token);
+    } catch(e) {
+     failures.add('$label: ${e.toString().replaceFirst('Exception: ','')}');
+     return null;
+    }
+   }
+   // Keep dashboard sections independent: a history-provider outage must not
+   // hide a successfully fetched native or TRC20 balance (and vice versa).
+   final results=await Future.wait([
+    loadSection('TRX and resources',nativePath),
+    loadSection('Recent activity',historyPath),
+    loadSection('TRC20 balance',tokenPath),
+   ]);
    if(!mounted)return;
-   setState(() { _native = results[0]; _history = results[1]; _token = tokenData; _error = tokenError; });
+   setState(() {
+    _native=results[0]??_native;
+    _history=results[1]??_history;
+    _token=results[2]??_token;
+    _error=failures.isEmpty?null:failures.join('\\n');
+   });
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
