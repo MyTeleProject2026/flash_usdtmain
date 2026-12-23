@@ -33,9 +33,14 @@ export const formatUsdValue=(raw,decimals,price)=>{
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
  const availableNetworks=getAvailableNetworkProfiles();
- const requested=String(req.query.network||process.env.TRON_NETWORK||"").trim();
- if(!requested)return res.json({network:null,chainId:null,contractAddress:null,availableNetworks});
- const c=getNetworkConfig(requested);
+ const requested=String(req.query.network||"").trim();
+ const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
+ const selected=requested||(
+   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
+     ?defaultNetwork:""
+ );
+ if(!selected)return res.json({network:null,chainId:null,contractAddress:null,availableNetworks});
+ const c=getNetworkConfig(selected);
  res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,availableNetworks});
 });
 export const getBalance=asyncHandler(async(req,res)=>{
