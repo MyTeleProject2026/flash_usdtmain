@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertTestnetWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED","TRON_TESTNET_ONLY_WRITES"];
+const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES"];
 
 function withEnvironment(values, run) {
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
@@ -114,10 +114,17 @@ test("native TRX balance writes require their independent Render master switch",
 });
 
 
-test("transaction writes are restricted to TRON testnets by default", () => {
-  withEnvironment({ TRON_NETWORK: "nile" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("mint")));
-  withEnvironment({ TRON_NETWORK: "mainnet" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /restricted to TRON testnet/));
-  withEnvironment({ TRON_NETWORK: "mainnet", TRON_TESTNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("transfer")));
+test("write operations follow the selected network when network-only restrictions are disabled", () => {
+  const common = { TRON_RPC_URL: "https://tron.example", TRON_CHAIN_ID: "0xcd8690dc" };
+  withEnvironment({ ...common, TRON_NETWORK: "nile", TRON_TESTNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("mint")));
+  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "false", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("transfer")));
+});
+
+test("testnet-only and mainnet-only write settings each restrict the other network", () => {
+  const common = { TRON_RPC_URL: "https://tron.example", TRON_CHAIN_ID: "0xcd8690dc" };
+  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "false" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /TRON_TESTNET_ONLY_WRITES/));
+  withEnvironment({ ...common, TRON_NETWORK: "nile", TRON_TESTNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "false", TRON_MAINNET_ONLY_WRITES: "true" }, () => assert.throws(() => assertTestnetWritesEnabled("transfer"), /TRON_MAINNET_ONLY_WRITES/));
+  withEnvironment({ ...common, TRON_NETWORK: "mainnet", TRON_MAINNET_ENABLED: "true", TRON_TESTNET_ONLY_WRITES: "true", TRON_MAINNET_ONLY_WRITES: "true" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /cannot both be enabled/));
 });
 
 test("maps each token operation to its Render feature flag", () => {
