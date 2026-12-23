@@ -112,6 +112,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   final tokenBalance=_token?['balance']?.toString() ?? '—';
+  final marketPrice=_token?['marketPriceUsd'];
+  final usdValue=_token?['usdValue'];
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   return Scaffold(
     backgroundColor: VexaColors.navy,
@@ -179,10 +181,26 @@ class _HomeScreenState extends State<HomeScreen>{
             const SizedBox(height: 15),
             Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               const VexaLogo(size: 38), const SizedBox(width: 12),
-              Expanded(child: Text('$tokenBalance $symbol', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
+              Expanded(child: Text(_formatAmount(tokenBalance)+' '+symbol, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
             ]),
             const SizedBox(height: 7),
             Text(_token == null ? 'Refresh to load your on-chain token balance' : 'Verified TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            const SizedBox(height: 14),
+            Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('USD BALANCE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(_formatUsd(usdValue), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                ])),
+                Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('PRICE PER TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(marketPrice == null ? 'Not configured' : _formatUsd(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                ])),
+              ])),
+            if (_token != null && marketPrice == null) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Set TRON_TOKEN_PRICE_USD in Render to display the configured price and USD valuation.', style: TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
