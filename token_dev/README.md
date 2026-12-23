@@ -60,7 +60,7 @@ The transaction feature flags default to disabled. Enable only the operations yo
 - TRON_MINT_ENABLED=true
 - TRON_BURN_ENABLED=true
 
-The custom mint/burn function signatures are configured by TRON_MINT_FUNCTION and TRON_BURN_FUNCTION; they must exactly match the target contract ABI. Mint requires the connected wallet to hold mint permission. Burn must be implemented and permitted by the contract. transferFrom requires an existing allowance from the token owner to the connected spender. A wallet approval is not proof of a successful transaction: the app separately verifies the transaction on-chain.
+The custom mint/burn function signatures are configured by TRON_MINT_FUNCTION and TRON_BURN_FUNCTION; they must exactly match the target contract ABI. The repository-owned MTP Test Dollar contract intentionally exposes permissionless minting for test-only exercises: each user can mint to a recipient by submitting a real wallet-signed transaction. This does not change permissions on any other deployed contract. Existing deployments are immutable; redeploy the updated contract and set TRON_CONTRACT_ADDRESS to its new address before using permissionless mint. Burn is limited to the caller's own balance. transferFrom requires an existing allowance from the token owner to the connected spender. A wallet approval is not proof of a successful transaction: the app separately verifies the transaction on-chain.
 
 ## Render deployment configuration
 
