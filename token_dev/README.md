@@ -11,7 +11,7 @@ Set these values on the backend service in Render. The application does not sele
 - TRON_CHAIN_ID: identifier that matches the configured node.
 - TRON_RPC_URL: HTTPS node endpoint used for contract reads, transaction preparation, broadcast and receipt verification.
 - TRON_API_URL: optional HTTPS REST API base used for account history. History reports a configuration error when this value is absent.
-- TRON_API_KEY: optional provider credential.
+- TRON_API_KEY and TRON_API_KEY_HEADER: optional provider credential and its header name, both supplied by the operator.
 - TRON_CONTRACT_ADDRESS: default contract address.
 - TRON_ALLOWED_CONTRACT_ADDRESSES: comma-separated additional contract addresses.
 - TRON_CONTRACT_ALLOWLIST_ENABLED: when enabled, only the configured default and listed addresses are accepted.
