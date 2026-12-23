@@ -129,6 +129,7 @@ class authprovider with ChangeNotifier {
       if(status['status']=='callback_received'){
         final callback=Map<String,dynamic>.from(status['callback'] as Map? ?? {});
         if(callback['code']!=0)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet request was rejected.');
+        if(action=='sign'&&callback['successful']!=true)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet did not confirm successful transaction submission.');
         if(action=='connect'){
           final address=callback['address']?.toString();
           if(address==null||address.isEmpty)throw Exception('Wallet did not return an address.');
