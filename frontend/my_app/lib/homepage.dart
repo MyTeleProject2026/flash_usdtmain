@@ -15,7 +15,7 @@ class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
- List<Map<String,dynamic>> _tokens=[];
+ List<Map<String,dynamic>> _tokens=[],_customTokens=[];
  bool _loading=false,_connectingWallet=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
@@ -85,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen>{
     loadSection('Configured tokens','/api/token/tokens'),
     loadSection('Wallet permissions','/api/token/capabilities'),
    ]);
+   final savedCustomTokens=await auth.getSavedCustomTokens();
    if(!mounted)return;
    setState(() {
     _native=results[0]??_native;
@@ -95,10 +96,30 @@ class _HomeScreenState extends State<HomeScreen>{
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
     }
     _capabilities=results[4]??_capabilities;
+    _customTokens=savedCustomTokens;
     _error=failures.isEmpty?null:failures.join('\n');
    });
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
+ }
+ Future<void> _addCustomToken() async {
+  final auth=context.read<authprovider>();
+  final address=_contract.text.trim();
+  if(address.isEmpty){setState(()=>_error='Enter a TRC-20 contract address first.');return;}
+  setState(()=>_loading=true);
+  try{
+   final metadata=await auth.addCustomToken(address);
+   if(!mounted)return;
+   setState((){
+    _error=null;
+    _contract.text=metadata['contractAddress']?.toString()??address;
+   });
+   await _refresh();
+  }catch(e){
+   if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+  }finally{
+   if(mounted)setState(()=>_loading=false);
+  }
  }
  Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  String _formatAmount(String value) {
@@ -116,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen>{
  }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
+  final availableTokens=[..._tokens,..._customTokens];
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
@@ -164,9 +186,9 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
-        if (_tokens.isNotEmpty) ...[
+        if (availableTokens.isNotEmpty) ...[
           DropdownButtonFormField<String>(
-            value: _tokens.any((item)=>item['available']!=false&&item['contractAddress']?.toString()==_contract.text.trim())
+            value: availableTokens.any((item)=>item['available']!=false&&item['contractAddress']?.toString()==_contract.text.trim())
                 ? _contract.text.trim() : null,
             dropdownColor: VexaColors.panel,
             style: const TextStyle(color: Colors.white),
@@ -175,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen>{
               helperText: 'Choose a token configured by the platform operator.',
               prefixIcon: Icon(Icons.token_rounded),
             ),
-            items: _tokens.where((item)=>item['available']!=false).map((item){
+            items: availableTokens.where((item)=>item['available']!=false).map((item){
               final address=item['contractAddress']?.toString()??'';
               final symbol=item['symbol']?.toString()??'TOKEN';
               return DropdownMenuItem<String>(value:address,child:Text('$symbol · ${address.length>12?address.substring(0,8)+'…'+address.substring(address.length-4):address}',overflow:TextOverflow.ellipsis));
@@ -197,6 +219,11 @@ class _HomeScreenState extends State<HomeScreen>{
           ),
           onSubmitted: (_) => _loading ? null : _refresh(),
         ),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(
+          onPressed: _loading ? null : _addCustomToken,
+          icon: const Icon(Icons.add_circle_outline, size: 16),
+          label: const Text('Add and verify token'),
+        )),
         const SizedBox(height: 18),
         VexaPanel(
           padding: const EdgeInsets.all(20),
