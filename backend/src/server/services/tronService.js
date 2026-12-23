@@ -47,13 +47,21 @@ export function getNetworkConfig() {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   const feeLimit = Number(profile?.feeLimit ?? process.env.TRON_FEE_LIMIT ?? 100000000);
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
+  const apiValue = String(profile?.apiUrl ?? process.env.TRON_API_URL ?? "").trim();
+  if (apiValue) {
+    let apiUrl;
+    try { apiUrl = new URL(apiValue); } catch { throw new Error("The selected network REST API endpoint must be a valid HTTPS URL"); }
+    if (apiUrl.protocol !== "https:") throw new Error("The selected network REST API endpoint must use HTTPS");
+  }
+  const apiKeyEnv = String(profile?.apiKeyEnv || process.env.TRON_API_KEY_ENV || "").trim();
+  if (apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) throw new Error("Network profile apiKeyEnv must be a valid Render environment-variable name");
   return {
     network: selectedNetwork, chainId,
     fullHost: rpcUrl.toString().replace(/\/+$/, ""),
-    apiUrl: String(profile?.apiUrl ?? process.env.TRON_API_URL ?? "").trim().replace(/\/+$/, ""),
+    apiUrl: apiValue.replace(/\/+$/, ""),
     contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
     decimals, feeLimit,
-    providerApiKeyEnv: String(profile?.apiKeyEnv || process.env.TRON_API_KEY_ENV || "").trim(),
+    providerApiKeyEnv: apiKeyEnv,
     providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim()
   };
 }
