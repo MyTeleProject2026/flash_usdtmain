@@ -28,7 +28,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   String get _apiAction => _isTokenWithdrawal ? 'token-withdraw' : widget.action == 'send' ? 'transfer' : widget.action;
   String get _title => switch (widget.action) {
     'trx-transfer' => 'Send TRX',
-    'mint' => 'Mint test tokens',
+    'mint' => 'Mint tokens',
     'burn' => 'Burn tokens',
     'transfer' => 'Transfer tokens',
     'transferFrom' => 'Transfer from',
@@ -39,7 +39,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   };
   String get _subtitle => switch (widget.action) {
     'trx-transfer' => 'Send native TRX on the selected TRON network. Amounts are entered in TRX and converted to sun.',
-    'mint' => 'Mint your own test token only when the deployed contract authorizes the connected signer.',
+    'mint' => 'Mint tokens only when the configured contract exposes the mint method and authorizes the connected signer.',
     'burn' => 'Burn tokens from your connected wallet, if the configured contract permits it.',
     'transfer' => 'Move tokens you own to another TRON address.',
     'transferFrom' => 'Move another owner’s tokens using an existing on-chain allowance.',
@@ -114,9 +114,45 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
               contractAddress: contract.isEmpty ? null : contract,
             );
       final amountRaw = authprovider.parseUnits(enteredAmount, decimals);
-      if (BigInt.parse(amountRaw) == BigInt.zero && widget.action != 'approve') {
+      final requestedUnits = BigInt.parse(amountRaw);
+      if (requestedUnits == BigInt.zero && widget.action != 'approve') {
         throw Exception('Enter an amount greater than zero.');
       }
+
+      // Read the selected network immediately before preparing a spend. This is
+      // a preflight check only; the contract remains authoritative at execution.
+      if (_isTrxTransfer) {
+        final native = await auth.getNativeBalance(wallet);
+        final available = BigInt.tryParse(native['trxSun']?.toString() ?? '');
+        if (available == null) {
+          throw Exception('The network did not return a verifiable TRX balance. Refresh and try again.');
+        }
+        if (requestedUnits > available) {
+          throw Exception('Insufficient TRX balance. Available: ${native['trx'] ?? 'unknown'} TRX.');
+        }
+      } else if (widget.action == 'send' || widget.action == 'transfer' ||
+          widget.action == 'withdraw' || widget.action == 'burn' ||
+          widget.action == 'transferFrom') {
+        final owner = widget.action == 'transferFrom' ? _owner.text.trim() : wallet;
+        final balance = await auth.getTokenBalance(owner,
+          contractAddress: contract.isEmpty ? null : contract);
+        final available = BigInt.tryParse(balance['rawBalance']?.toString() ?? '');
+        if (available == null) {
+          throw Exception('The network did not return a verifiable token balance. Refresh and try again.');
+        }
+        if (requestedUnits > available) {
+          throw Exception('Insufficient token balance. Available: ${balance['balance'] ?? 'unknown'} ${balance['symbol'] ?? ''}.');
+        }
+        if (widget.action == 'transferFrom') {
+          final allowance = await auth.getTokenAllowance(owner, wallet,
+            contractAddress: contract.isEmpty ? null : contract);
+          final permitted = BigInt.tryParse(allowance['rawAllowance']?.toString() ?? '');
+          if (permitted == null || requestedUnits > permitted) {
+            throw Exception('Insufficient on-chain allowance for this transfer. Available allowance: ${allowance['allowance'] ?? 'unknown'}.');
+          }
+        }
+      }
+
       final args = <String, dynamic>{
         'contractAddress': contract.isEmpty ? null : contract,
         if (_isTrxTransfer) 'amountSun': amountRaw else 'amountRaw': amountRaw,
