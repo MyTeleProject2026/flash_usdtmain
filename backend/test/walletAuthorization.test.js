@@ -71,3 +71,38 @@ test("rejects native transfer submitted under a token operation", () => {
   input.transaction.raw_data.contract[0].type = "TransferContract";
   assert.throws(() => validatePreparedWalletAuthorization(input), /does not match/);
 });
+
+
+test("rejects a transaction whose expiration is implausibly far in the future", () => {
+  const input = fixture();
+  input.transaction.raw_data.expiration = now + 11 * 60 * 1000;
+  assert.throws(() => validatePreparedWalletAuthorization(input), /expired or has an invalid expiration/);
+});
+
+test("rejects a prepared transaction that is no longer in the prepared state", () => {
+  for (const status of ["signing", "submitted", "confirmed", "failed", "rejected", "expired"]) {
+    const input = fixture();
+    input.prepared.status = status;
+    assert.throws(() => validatePreparedWalletAuthorization(input), /not prepared/);
+  }
+});
+
+test("rejects a transaction ID not bound to the persisted preparation record", () => {
+  const input = fixture();
+  input.prepared.txID = "f".repeat(64);
+  assert.throws(() => validatePreparedWalletAuthorization(input), /not prepared/);
+});
+
+test("rejects missing, malformed and unsupported contract structures", () => {
+  const missing = fixture();
+  missing.transaction.raw_data.contract = [];
+  assert.throws(() => validatePreparedWalletAuthorization(missing), /one-contract/);
+
+  const unsupported = fixture();
+  unsupported.transaction.raw_data.contract[0].type = "AccountPermissionUpdateContract";
+  assert.throws(() => validatePreparedWalletAuthorization(unsupported), /Unsupported TRON transaction type/);
+
+  const malformed = fixture();
+  malformed.transaction.raw_data.contract[0].parameter.value.owner_address = "not-an-address";
+  assert.throws(() => validatePreparedWalletAuthorization(malformed), /owner does not match/);
+});
