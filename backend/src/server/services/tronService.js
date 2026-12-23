@@ -62,7 +62,8 @@ export function getNetworkConfig() {
     contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
-    providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim()
+    providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
+    priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim()
   };
 }
 
@@ -160,7 +161,15 @@ export async function getTokenContract(addressOverride) {
   const tokenConfig = configuredTokens.find(item =>
     item && (!item.network || String(item.network) === config.network) &&
     item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
-  ) || null;
+  ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
+    contractAddress,
+    decimals: config.decimals,
+    priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
+    priceNetwork: config.priceNetwork,
+    priceUsd: process.env.TRON_TOKEN_PRICE_USD || null,
+    priceEnabled: true,
+    legacy: true
+  } : null);
   try {
     let contract = null;
     try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
