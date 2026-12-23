@@ -14,7 +14,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
- Map<String,dynamic>? _token,_native,_history;
+ Map<String,dynamic>? _token,_native,_history,_capabilities;
+ List<Map<String,dynamic>> _tokens=[];
  bool _loading=false,_connectingWallet=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
@@ -81,12 +82,19 @@ class _HomeScreenState extends State<HomeScreen>{
     loadSection('TRX and resources',nativePath),
     loadSection('Recent activity',historyPath),
     loadSection('TRC20 balance',tokenPath),
+    loadSection('Configured tokens','/api/token/tokens'),
+    loadSection('Wallet permissions','/api/token/capabilities'),
    ]);
    if(!mounted)return;
    setState(() {
     _native=results[0]??_native;
     _history=results[1]??_history;
     _token=results[2]??_token;
+    if(results[3]!=null){
+     final configured=results[3]!['tokens'];
+     if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
+    }
+    _capabilities=results[4]??_capabilities;
     _error=failures.isEmpty?null:failures.join('\n');
    });
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
@@ -156,6 +164,26 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
+        if (_tokens.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            value: _tokens.any((item)=>item['contractAddress']?.toString()==_contract.text.trim())
+                ? _contract.text.trim() : null,
+            dropdownColor: VexaColors.panel,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              labelText: 'Configured token contracts',
+              helperText: 'Choose a token configured by the platform operator.',
+              prefixIcon: Icon(Icons.token_rounded),
+            ),
+            items: _tokens.where((item)=>item['available']!=false).map((item){
+              final address=item['contractAddress']?.toString()??'';
+              final symbol=item['symbol']?.toString()??'TOKEN';
+              return DropdownMenuItem<String>(value:address,child:Text('$symbol · ${address.length>12?address.substring(0,8)+'…'+address.substring(address.length-4):address}',overflow:TextOverflow.ellipsis));
+            }).toList(),
+            onChanged:(value){_contract.text=value??'';if(!_loading)_refresh();},
+          ),
+          const SizedBox(height:10),
+        ],
         TextField(
           controller: _contract,
           style: const TextStyle(color: Colors.white),
@@ -200,7 +228,7 @@ class _HomeScreenState extends State<HomeScreen>{
                   Text(marketPrice == null ? 'Not configured' : _formatUsd(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ])),
               ])),
-            if (_token != null && marketPrice == null) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Set TRON_TOKEN_PRICE_USD in Render to display the configured price and USD valuation.', style: TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -209,6 +237,11 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
           ]),
         ),
+        if (_capabilities != null && _capabilities!['writes'] != true)
+          const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
+            message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
+            icon: Icons.lock_outline_rounded,
+          )),
         if (_error != null) Padding(
           padding: const EdgeInsets.only(top: 12),
           child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
