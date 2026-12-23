@@ -6,7 +6,6 @@ import authRoutes from "./routes/authRoutes.js";
 import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
-import { getNetworkConfig } from "./services/tronService.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
 
 const app = express();
@@ -44,7 +43,6 @@ async function start() {
     }
   }
   await PreparedTransaction.createIndexes();
-  getNetworkConfig();
   app.listen(port, () => console.log(`API listening on ${port}`));
 }
 start().catch(error => { console.error("Startup failed:", error.message); process.exit(1); });
