@@ -183,7 +183,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
         _confirmed = confirmed;
         _message = confirmed
             ? 'Solidified on-chain transaction confirmed: $hash'
-            : 'Transaction submitted but not confirmed yet: $hash. Check History for updates.';
+            : "${result['message'] ?? 'Transaction submitted but not confirmed yet. Check History for updates.'} Transaction ID: $hash";
       });
     } catch (error) {
       if (mounted) setState(() {
