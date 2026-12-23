@@ -50,8 +50,14 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(allow.length&&!allow.includes(target.toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed"});
   }
+  // Atomically claim the prepared transaction so two concurrent signing
+  // requests cannot create multiple wallet-approval requests for the same tx.
+  const claimed=await PreparedTransaction.updateOne(
+    {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
+    {$set:{status:"signing"}}
+  );
+  if(claimed.modifiedCount!==1)return res.status(409).json({message:"Prepared transaction is expired, already claimed, or no longer available for signing"});
   prepared.status="signing";
-  await prepared.save();
   const actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);
   callbackUrl.searchParams.set("token",callbackToken);
   const expiresAt=new Date(Date.now()+5*60*1000),methodName=String(method||"TRON contract transaction");
