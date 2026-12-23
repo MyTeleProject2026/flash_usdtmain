@@ -191,7 +191,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
             decoration: const InputDecoration(labelText: 'Recipient address')),
         ],
         const SizedBox(height: 12),
-        TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: TextInputType.number,
+        TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(labelText: _isTrxTransfer ? 'Amount (TRX)' : 'Amount (tokens)', helperText: _isTrxTransfer ? 'Entered as TRX and converted to sun.' : 'Entered as a readable token amount using this contract’s decimals.')),
         const SizedBox(height: 12),
         VexaNotice(message: 'This is a real TRC-20 contract call, not a simulated balance change. The selected contract must support the requested method and authorize your signer. Review contract, recipient, amount and network in your wallet before approving.',
