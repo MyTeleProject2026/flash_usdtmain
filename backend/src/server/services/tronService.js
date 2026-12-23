@@ -30,7 +30,7 @@ export function getNetworkConfig() {
     }
     profile = profiles.find(item => item && String(item.network || "").trim() === selectedNetwork);
     if (!profile) throw new Error("TRON_NETWORK does not match any profile in TRON_NETWORKS_JSON");
-    if (profile.enabled === false) {
+    if (profile.enabled === false || ["false", "0", "off", "no"].includes(String(profile.enabled).trim().toLowerCase())) {
       const error = new Error("The selected network profile is disabled in TRON_NETWORKS_JSON");
       error.status = 403;
       throw error;
