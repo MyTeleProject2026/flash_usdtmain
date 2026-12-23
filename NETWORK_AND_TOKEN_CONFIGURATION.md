@@ -76,7 +76,7 @@ For tokens with an active supported market pool, configure:
 ```env
 TRON_TOKEN_PRICE_API_URL=https://api.coingecko.com/api/v3/onchain/simple/networks/{network}/token_price/{addresses}
 TRON_TOKEN_PRICE_API_KEY=YOUR_PRIVATE_API_KEY
-TRON_TOKEN_PRICE_API_KEY_HEADER=x-cg-demo-api-key
+TRON_TOKEN_PRICE_API_KEY_HEADER=x-cg-pro-api-key
 ```
 
 Set each token's `priceNetwork` to the network identifier accepted by CoinGecko's on-chain API, or set `TRON_TOKEN_PRICE_NETWORK` globally. The key is optional for plans that allow unauthenticated access; otherwise keep it in Render and never put it in the app. For a Pro key, use the provider's required header name.
