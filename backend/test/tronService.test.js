@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertTestnetWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED"];
+const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED","TRON_TESTNET_ONLY_WRITES"];
 
 function withEnvironment(values, run) {
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
@@ -111,6 +111,13 @@ test("native TRX balance writes require their independent Render master switch",
   withEnvironment({}, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
   withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "false" }, () => assert.throws(() => assertBalanceWriteEnabled("trx-transfer"), /TRON_NATIVE_BALANCE_WRITE_ENABLED/));
   withEnvironment({ TRON_NATIVE_BALANCE_WRITE_ENABLED: "true" }, () => assert.doesNotThrow(() => assertBalanceWriteEnabled("trx-transfer")));
+});
+
+
+test("transaction writes are restricted to TRON testnets by default", () => {
+  withEnvironment({ TRON_NETWORK: "nile" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("mint")));
+  withEnvironment({ TRON_NETWORK: "mainnet" }, () => assert.throws(() => assertTestnetWritesEnabled("mint"), /restricted to TRON testnet/));
+  withEnvironment({ TRON_NETWORK: "mainnet", TRON_TESTNET_ONLY_WRITES: "false" }, () => assert.doesNotThrow(() => assertTestnetWritesEnabled("transfer")));
 });
 
 test("maps each token operation to its Render feature flag", () => {
