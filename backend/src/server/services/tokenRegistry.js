@@ -40,7 +40,7 @@ export function getConfiguredTokens(network) {
       id: String(item.id || contractAddress), network: selectedNetwork, contractAddress,
       name: String(item.name || ""), symbol: String(item.symbol || ""),
       decimals: item.decimals == null ? null : Number(item.decimals),
-      priceSource: String(item.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "coingecko"),
+      priceSource: String(item.priceSource || "coingecko"),
       priceNetwork: String(item.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
       priceEnabled: item.priceEnabled !== false,
       priceUsd: item.priceUsd == null ? null : String(item.priceUsd),
