@@ -166,11 +166,25 @@ export async function getAccountHistory(address, limit = 20) {
 // Master write controls are operator-configured in Render. These gates only
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertTestnetWritesEnabled(action) {
-  if (!envEnabled("TRON_TESTNET_ONLY_WRITES", true)) return;
-  const network = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
-  const testnets = new Set(["testnet", "nile", "shasta", "nile-testnet", "shasta-testnet"]);
-  if (!testnets.has(network)) {
-    const error = new Error(`${action || "This"} write operation is restricted to TRON testnet while TRON_TESTNET_ONLY_WRITES is enabled`);
+  // The selected network must first be enabled by its corresponding Render switch.
+  const { network } = getNetworkConfig();
+  const isTestnet = ["testnet", "nile", "shasta", "nile-testnet", "shasta-testnet"].includes(network);
+  const isMainnet = network === "mainnet";
+  const testnetOnly = envEnabled("TRON_TESTNET_ONLY_WRITES", false);
+  const mainnetOnly = envEnabled("TRON_MAINNET_ONLY_WRITES", false);
+
+  if (testnetOnly && mainnetOnly) {
+    const error = new Error("TRON_TESTNET_ONLY_WRITES and TRON_MAINNET_ONLY_WRITES cannot both be enabled");
+    error.status = 409;
+    throw error;
+  }
+  if (testnetOnly && !isTestnet) {
+    const error = new Error(`${action || "This"} write operation is disabled because TRON_TESTNET_ONLY_WRITES is enabled and TRON_NETWORK is ${network}`);
+    error.status = 403;
+    throw error;
+  }
+  if (mainnetOnly && !isMainnet) {
+    const error = new Error(`${action || "This"} write operation is disabled because TRON_MAINNET_ONLY_WRITES is enabled and TRON_NETWORK is ${network}`);
     error.status = 403;
     throw error;
   }
