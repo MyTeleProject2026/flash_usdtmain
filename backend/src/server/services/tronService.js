@@ -29,8 +29,8 @@ export function getNetworkConfig() {
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
   return {
     network, chainId,
-    fullHost: rpcUrl.toString().replace(/\\/+$/, ""),
-    apiUrl: String(process.env.TRON_API_URL || "").trim().replace(/\\/+$/, ""),
+    fullHost: rpcUrl.toString().replace(/\/+$/, ""),
+    apiUrl: String(process.env.TRON_API_URL || "").trim().replace(/\/+$/, ""),
     contractAddress: process.env.TRON_CONTRACT_ADDRESS || "",
     decimals, feeLimit
   };
