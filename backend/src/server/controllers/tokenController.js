@@ -134,8 +134,18 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   const web=getTronWeb();
   const confirmedTx=await web.trx.getConfirmedTransaction(txID).catch(()=>null);
   if(!confirmedTx?.txID){
-    if(prepared.status!=="confirmed"&&prepared.status!=="failed")return res.json({txID,network:prepared.network,status:"pending",confirmed:false,finality:"not_solidified",blockNumber:null});
-    return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",finality:prepared.status==="confirmed"?"solidified":"failed",blockNumber:prepared.blockNumber??null});
+    // Check the ordinary node view as well. A transaction can be accepted into
+    // the pending/unconfirmed pool before it becomes solidified. This is still
+    // pending, never a successful confirmation.
+    const observedTx=await web.trx.getTransaction(txID).catch(()=>null);
+    if(prepared.status==="confirmed"||prepared.status==="failed"){
+      return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",finality:prepared.status==="confirmed"?"solidified":"failed",broadcastSeen:true,blockNumber:prepared.blockNumber??null});
+    }
+    return res.json({
+      txID,network:prepared.network,status:"pending",confirmed:false,
+      finality:observedTx?.txID?"included_unconfirmed":"not_yet_observed",
+      broadcastSeen:Boolean(observedTx?.txID),blockNumber:null
+    });
   }
   if(String(confirmedTx.txID).toLowerCase()!==txID)return res.status(502).json({message:"Configured TRON node returned a mismatched transaction"});
   const contract=confirmedTx.raw_data?.contract?.[0];
@@ -150,7 +160,12 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
     if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
-  res.json({txID,network,status,confirmed:status==="confirmed",finality:"solidified",receiptResult:receiptResult||null,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null});
+  res.json({
+    txID,network,status,confirmed:status==="confirmed",
+    finality:status==="pending"?"solidified_receipt_pending":status==="confirmed"?"solidified":"failed",
+    broadcastSeen:true,receiptResult:receiptResult||null,
+    blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null
+  });
 });
 
 export const listPreparedTransactions=asyncHandler(async(req,res)=>{
