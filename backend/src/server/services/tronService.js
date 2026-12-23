@@ -157,7 +157,11 @@ export async function getAccountHistory(address, limit = 20) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
   const headers = { Accept: "application/json", ...(apiKey ? { "TRON-PRO-API-KEY": apiKey } : {}) };
-  if (!config.apiUrl) {\n    const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");\n    error.status = 503;\n    throw error;\n  }\n  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
+  if (!config.apiUrl) {
+    const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
+    error.status = 503;
+    throw error;
+  }
   const addressPath = encodeURIComponent(address);
   const urls = [
     `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
