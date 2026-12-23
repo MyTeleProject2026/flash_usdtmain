@@ -14,8 +14,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
- Map<String,dynamic>? _token,_native,_history,_simulation;
- bool _loading=false;
+ Map<String,dynamic>? _token,_native,_history;
+ bool _loading=false,_connectingWallet=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
@@ -40,6 +40,20 @@ class _HomeScreenState extends State<HomeScreen>{
    throw Exception(data['message']?.toString()??'API request failed (HTTP ${r.statusCode}).');
   }
   return data;
+ }
+ Future<void> _connectWallet() async {
+  if (_connectingWallet) return;
+  setState(() { _connectingWallet = true; _error = null; });
+  try {
+   await context.read<authprovider>().connectWallet();
+   if (!mounted) return;
+   if (_address.text.isEmpty) _address.text = context.read<authprovider>().walletAddress ?? '';
+   await _refresh();
+  } catch (e) {
+   if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+  } finally {
+   if (mounted) setState(() => _connectingWallet = false);
+  }
  }
  Future<void> _refresh()async{
   final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
@@ -78,14 +92,6 @@ class _HomeScreenState extends State<HomeScreen>{
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
- Future<void> _loadSimulation()async{
-  final auth=context.read<authprovider>(),address=_address.text.trim(),token=auth.token;
-  if(token==null||address.isEmpty){setState(()=>_error='Sign in and enter a public address to view simulation data.');return;}
-  try{
-   final data=await _get(Uri(path:'/api/token/simulation/balance',queryParameters:{'address':address}).toString(),token);
-   if(mounted)setState(()=>_simulation=data);
-  }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
- }
  Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
@@ -115,6 +121,14 @@ class _HomeScreenState extends State<HomeScreen>{
             icon: auth.walletAddress == null ? Icons.link_off_rounded : Icons.link_rounded,
             color: auth.walletAddress == null ? Colors.orangeAccent : VexaColors.green,
           ),
+          if (auth.walletAddress == null)
+            TextButton.icon(
+              onPressed: _connectingWallet ? null : _connectWallet,
+              icon: _connectingWallet
+                  ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.link_rounded, size: 16),
+              label: Text(_connectingWallet ? 'Connecting' : 'Connect'),
+            ),
           const Spacer(),
           if (_loading) const Row(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2)),
