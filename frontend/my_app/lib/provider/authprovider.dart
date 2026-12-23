@@ -200,6 +200,27 @@ class authprovider with ChangeNotifier {
     return decimals;
   }
 
+  Future<Map<String, dynamic>> getTokenBalance(String address, {String? contractAddress}) async {
+    final query = <String, String>{'address': address.trim()};
+    if (contractAddress != null && contractAddress.trim().isNotEmpty) {
+      query['contractAddress'] = contractAddress.trim();
+    }
+    return _request('GET', Uri(path: '/api/token/balance', queryParameters: query).toString());
+  }
+
+  Future<Map<String, dynamic>> getNativeBalance(String address) async {
+    return _request('GET', Uri(path: '/api/token/native-balance',
+      queryParameters: {'address': address.trim()}).toString());
+  }
+
+  Future<Map<String, dynamic>> getTokenAllowance(String owner, String spender, {String? contractAddress}) async {
+    final query = <String, String>{'owner': owner.trim(), 'spender': spender.trim()};
+    if (contractAddress != null && contractAddress.trim().isNotEmpty) {
+      query['contractAddress'] = contractAddress.trim();
+    }
+    return _request('GET', Uri(path: '/api/token/allowance', queryParameters: query).toString());
+  }
+
   static String parseUnits(String input, int decimals) {
     if (decimals < 0 || decimals > 30) {
       throw const FormatException('Unsupported token decimal precision.');
