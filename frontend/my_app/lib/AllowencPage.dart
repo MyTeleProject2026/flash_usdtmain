@@ -132,7 +132,12 @@ class _AllowancePageState extends State<AllowancePage> {
       return;
     }
     final enteredAmount = _amount.text.trim();
-    if (!RegExp(r'^\\d+(?:\\.\\d+)?
+    final amountMatch = RegExp(r'^\d+(?:\.\d+)?').firstMatch(enteredAmount);
+    if (amountMatch == null || amountMatch.group(0) != enteredAmount) {
+      setState(() => _actionMessage =
+          'Enter a valid token amount. Use 0 to revoke the allowance.');
+      return;
+    }
 
     setState(() {
       _loading = true;
