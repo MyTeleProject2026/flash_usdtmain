@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag } from "../services/tronService.js";
+import { getNetworkConfig, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
