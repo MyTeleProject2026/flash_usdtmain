@@ -1,0 +1,92 @@
+# Network and token configuration
+
+The backend does not select a particular chain or provider in source code. Render environment variables are the operator-controlled source of truth.
+
+## Select an active network profile
+
+Set `TRON_NETWORK_ENABLED=true` and choose one profile name in `TRON_NETWORK`. For one or more profiles, use `TRON_NETWORKS_JSON`:
+
+```json
+[
+  {
+    "network": "operator-network-a",
+    "chainId": "YOUR_CHAIN_ID_A",
+    "rpcUrl": "https://YOUR_RPC_PROVIDER_A",
+    "apiUrl": "https://YOUR_REST_PROVIDER_A",
+    "enabled": true,
+    "apiKeyEnv": "TRON_PROVIDER_A_KEY",
+    "apiKeyHeader": "TRON-PRO-API-KEY",
+    "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_A",
+    "feeLimit": 100000000,
+    "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
+  },
+  {
+    "network": "operator-network-b",
+    "chainId": "YOUR_CHAIN_ID_B",
+    "rpcUrl": "https://YOUR_RPC_PROVIDER_B",
+    "apiUrl": "https://YOUR_REST_PROVIDER_B",
+    "enabled": true,
+    "apiKeyEnv": "TRON_PROVIDER_B_KEY",
+    "apiKeyHeader": "TRON-PRO-API-KEY",
+    "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_B",
+    "feeLimit": 100000000,
+    "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
+  }
+]
+```
+
+Set `TRON_NETWORK` to exactly one of the profile names. The active profile supplies RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract and fee limit. Provider keys remain separate Render secrets; the JSON stores only the environment-variable names. If `TRON_NETWORKS_JSON` is empty, the existing single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported.
+
+RPC and REST endpoints must use HTTPS. The REST endpoint is required for account history; the RPC endpoint is required for contract reads and transactions.
+
+## Configure multiple token contracts
+
+Set `TRON_TOKENS_JSON` to an array. Each entry may include `network`, `contractAddress`, `name`, `symbol`, `decimals`, `priceSource`, `priceNetwork`, `priceEnabled`, and `priceUsd`.
+
+```json
+[
+  {
+    "network": "operator-network-a",
+    "contractAddress": "YOUR_TOKEN_CONTRACT_A",
+    "name": "Token A",
+    "symbol": "TKA",
+    "decimals": 6,
+    "priceSource": "coingecko",
+    "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG",
+    "priceEnabled": true
+  },
+  {
+    "network": "operator-network-a",
+    "contractAddress": "YOUR_TOKEN_CONTRACT_B",
+    "name": "Token B",
+    "symbol": "TKB",
+    "decimals": 18,
+    "priceSource": "none",
+    "priceEnabled": false
+  }
+]
+```
+
+Decimals are validated against the contract's on-chain `decimals()` value. A mismatch is reported rather than silently formatting a balance incorrectly. If a token is not included in the registry, the user may enter its contract address only when `TRON_CONTRACT_ALLOWLIST_ENABLED=false`; otherwise it must be in the registry or `TRON_ALLOWED_CONTRACT_ADDRESSES`.
+
+## CoinGecko on-chain token prices
+
+For tokens with an active supported market pool, configure:
+
+```env
+TRON_TOKEN_PRICE_API_URL=https://api.coingecko.com/api/v3/onchain/simple/networks/{network}/token_price/{addresses}
+TRON_TOKEN_PRICE_API_KEY=YOUR_PRIVATE_API_KEY
+TRON_TOKEN_PRICE_API_KEY_HEADER=x-cg-demo-api-key
+```
+
+Set each token's `priceNetwork` to the network identifier accepted by CoinGecko's on-chain API, or set `TRON_TOKEN_PRICE_NETWORK` globally. The key is optional for plans that allow unauthenticated access; otherwise keep it in Render and never put it in the app. For a Pro key, use the provider's required header name.
+
+A contract without returned market data keeps its real on-chain balance, but its USD valuation is unavailable. The app does not invent a price. The on-chain endpoint returns USD prices by contract address and ignores addresses for which it has no data: https://docs.coingecko.com/demo/reference/onchain-simple-price
+
+## Permissions
+
+Network access requires `TRON_NETWORK_ENABLED=true`. Read features are controlled separately by `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED`, `TRON_TRANSACTION_HISTORY_ENABLED`, and `TRON_TRANSACTION_VERIFY_ENABLED`.
+
+Transaction creation requires the global `TRON_WRITES_ENABLED=true`, the relevant balance-write switch (`TRON_BALANCE_WRITE_ENABLED` or `TRON_NATIVE_BALANCE_WRITE_ENABLED`), and the operation switch (`TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, or `TRON_BURN_ENABLED`). The connected wallet must still sign. Contract owner/minter roles, balances, allowances, network fees and contract method support remain authoritative.
+
+The authenticated API endpoints `GET /api/token/network`, `GET /api/token/capabilities`, and `GET /api/token/tokens` expose the active network, feature permissions and configured token registry without exposing provider credentials.
