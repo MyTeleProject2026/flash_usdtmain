@@ -62,7 +62,13 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   const actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);
   callbackUrl.searchParams.set("token",callbackToken);
   const expiresAt=new Date(Date.now()+5*60*1000),methodName=String(method||"TRON contract transaction");
-  await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,preparedTransactionId:prepared._id,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});
+  try {
+    await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,preparedTransactionId:prepared._id,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});
+  } catch (error) {
+    // Do not strand a prepared transaction in "signing" if request persistence fails.
+    await PreparedTransaction.updateOne({_id:prepared._id,userId:req.user._id,status:"signing"},{$set:{status:"prepared"}});
+    throw error;
+  }
   const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"MTP Test Wallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"sign",actionId,loginAddress,signType:"signTransaction",method:methodName,data:JSON.stringify(transaction)};
   res.json({actionId,txID:transaction.txID,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt,status:"awaiting_wallet_approval"});
 });
