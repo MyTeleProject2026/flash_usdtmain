@@ -11,7 +11,7 @@ const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**
 const getConfiguredTokenPrice=()=>{
  const raw=String(process.env.TRON_TOKEN_PRICE_USD||"").trim();
  if(!raw)return null;
- if(!/^\\d+(?:\\.\\d{1,8})?$/.test(raw))throw new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");
+ if(!/^\d+(?:\.\d{1,8})?$/.test(raw))throw new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");
  return raw;
 };
 const formatUsdValue=(raw,decimals,price)=>{
