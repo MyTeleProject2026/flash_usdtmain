@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt } from "../src/server/services/tronService.js";
 
 const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID"];
 
@@ -78,4 +78,21 @@ test("maps each token operation to its Render feature flag", () => {
   assert.equal(getTokenActionFeatureFlag("approve"), "TRON_APPROVE_ENABLED");
   assert.equal(getTokenActionFeatureFlag("transferFrom"), "TRON_TRANSFER_FROM_ENABLED");
   assert.equal(getTokenActionFeatureFlag("unknown"), null);
+});
+
+test("solidified receipt classifier confirms only SUCCESS", () => {
+  assert.equal(classifyConfirmedReceipt("SUCCESS"), "confirmed");
+  assert.equal(classifyConfirmedReceipt("success"), "confirmed");
+});
+
+test("solidified receipt classifier fails only known explicit execution failures", () => {
+  for (const result of ["REVERT", "OUT_OF_ENERGY", "TRANSFER_FAILED", "CONTRACT_EXE_ERROR", "FAILED"]) {
+    assert.equal(classifyConfirmedReceipt(result), "failed", result);
+  }
+});
+
+test("unknown or absent receipt values remain pending, never false failures", () => {
+  for (const result of ["", null, undefined, "UNKNOWN", "PENDING", "PROVIDER_MAINTENANCE", "SOMETHING_NEW"]) {
+    assert.equal(classifyConfirmedReceipt(result), "pending", String(result));
+  }
 });
