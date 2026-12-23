@@ -55,7 +55,7 @@ test("rejects wrong network, chain, status, contract, and expired authorization"
 
 test("broadcasts only after validation and returns the node-accepted transaction ID", async () => {
   const input = fixture();
-  const result = await broadcastSignedTransaction(input);
+  const result = await broadcastSignedTransaction({...input, now});
   assert.equal(result.txID, txID);
   assert.equal(result.status, "submitted");
   assert.equal(result.broadcast, true);
@@ -64,5 +64,5 @@ test("broadcasts only after validation and returns the node-accepted transaction
 test("does not report success when the configured node rejects broadcast", async () => {
   const input = fixture();
   input.web.trx.sendRawTransaction = async () => ({ result: false, code: "SIGERROR" });
-  await assert.rejects(() => broadcastSignedTransaction(input), /rejected/);
+  await assert.rejects(() => broadcastSignedTransaction({...input, now}), /rejected/);
 });
