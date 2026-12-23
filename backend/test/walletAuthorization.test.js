@@ -23,10 +23,10 @@ function fixture(overrides = {}) {
   };
   const prepared = {
     txID, status: "prepared", action: "transfer", signerAddress: loginAddress,
-    network: "testnet", chainId: "0xcd8690dc", expiresAt: new Date(now + 120_000),
+    network: "operator-network", chainId: "operator-chain", expiresAt: new Date(now + 120_000),
   };
   return {
-    transaction, loginAddress, network: "testnet", chainId: "0xcd8690dc",
+    transaction, loginAddress, network: "operator-network", chainId: "operator-chain",
     prepared, ownerAddressHex, now, ...overrides,
   };
 }
@@ -44,8 +44,8 @@ test("rejects a modified raw transaction whose hash no longer matches txID", () 
 
 test("rejects a different signer, network or chain", () => {
   assert.throws(() => validatePreparedWalletAuthorization(fixture({ loginAddress: "TOtherSigner" })), /not prepared/);
-  assert.throws(() => validatePreparedWalletAuthorization(fixture({ network: "mainnet" })), /not prepared/);
-  assert.throws(() => validatePreparedWalletAuthorization(fixture({ chainId: "0x2b6653dc" })), /not prepared/);
+  assert.throws(() => validatePreparedWalletAuthorization(fixture({ network: "alternate-network" })), /not prepared/);
+  assert.throws(() => validatePreparedWalletAuthorization(fixture({ chainId: "alternate-chain" })), /not prepared/);
 });
 
 test("rejects expired transaction or prepared authorization", () => {
