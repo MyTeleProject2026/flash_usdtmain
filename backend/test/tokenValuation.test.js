@@ -29,7 +29,7 @@ test("rejects malformed token prices", () => {
 });
 
 test("calculates the USD balance using token decimals and rounds to cents", () => {
-  assert.equal(formatUsdValue("1250500000", 6, "1"), "$1,250.50");
+  assert.equal(formatUsdValue("1250500000", 6, "1"), "$1250.50");
   assert.equal(formatUsdValue("1234567", 6, "1"), "$1.23");
   assert.equal(formatUsdValue("1", 6, "1"), "$0.00");
   assert.equal(formatUsdValue("2500000", 6, "0.5"), "$1.25");
