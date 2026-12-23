@@ -7,7 +7,8 @@ import 'package:provider/provider.dart';
 
 void main() {
   const actions = <String, String>{
-    'mint': 'Mint tokens',
+    'mint': 'Mint test tokens',
+    'trx-transfer': 'Send TRX',
     'burn': 'Burn tokens',
     'transfer': 'Transfer tokens',
     'transferFrom': 'Transfer from',
