@@ -1,4 +1,4 @@
-const DECIMAL_PATTERN = /^\d+(?:\.\d{1,12})?$/;
+const DECIMAL_PATTERN = /^\d+(?:\.\d{1,24})?$/;
 
 export function getConfiguredTokens(network) {
   const raw = String(process.env.TRON_TOKENS_JSON || "").trim();
