@@ -109,12 +109,47 @@ class authprovider with ChangeNotifier {
   Future<void> _requestSession(String path,Map<String,dynamic> body,Set<int> successCodes) async {
     _isLoading=true;_error=null;notifyListeners();
     try{
-      final response=await http.post(Uri.parse('$_baseUrl$path'),headers:const{'Content-Type':'application/json'},body:jsonEncode(body)).timeout(const Duration(seconds:25));
-      final decoded=response.body.isEmpty?<String,dynamic>{}:jsonDecode(response.body) as Map<String,dynamic>;
-      if(!successCodes.contains(response.statusCode))throw Exception(decoded['message']?.toString()??'Request failed (${response.statusCode})');
+      final response=await http.post(
+        Uri.parse('$_baseUrl$path'),
+        headers:const{'Accept':'application/json','Content-Type':'application/json'},
+        body:jsonEncode(body),
+      ).timeout(const Duration(seconds:25));
+
+      Map<String,dynamic> decoded={};
+      if(response.body.trim().isNotEmpty){
+        dynamic value;
+        try {
+          value=jsonDecode(response.body);
+        } on FormatException {
+          final contentType=response.headers['content-type']??'';
+          final detail=contentType.contains('text/html') ||
+                  response.body.trimLeft().toLowerCase().startsWith('<!doctype html') ||
+                  response.body.trimLeft().toLowerCase().startsWith('<html')
+              ? 'The backend returned an HTML page instead of JSON. Check the Render backend URL and deployment.'
+              : 'The backend returned invalid JSON (HTTP ${response.statusCode}).';
+          throw Exception(detail);
+        }
+        if(value is Map){
+          decoded=Map<String,dynamic>.from(value);
+        } else {
+          throw Exception('The backend returned an unexpected response format (HTTP ${response.statusCode}).');
+        }
+      }
+
+      if(!successCodes.contains(response.statusCode)){
+        throw Exception(decoded['message']?.toString()??'Request failed (HTTP ${response.statusCode}).');
+      }
       await _saveSession(decoded);
-    }catch(e){_error=e.toString().replaceFirst('Exception: ','');rethrow;}
-    finally{_isLoading=false;notifyListeners();}
+    } on TimeoutException {
+      _error='The request timed out. Check your connection and try again.';
+      rethrow;
+    } catch(e){
+      _error=e.toString().replaceFirst('Exception: ','');
+      rethrow;
+    } finally {
+      _isLoading=false;
+      notifyListeners();
+    }
   }
   Future<String> _launchWalletRequest(String endpoint,Map<String,dynamic>? body,String action) async {
     if(_token==null)throw Exception('Please sign in first');
