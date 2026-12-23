@@ -24,9 +24,11 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   bool? _confirmed;
 
   bool get _isTokenWithdrawal => widget.action == 'withdraw';
+  bool get _isTrxTransfer => widget.action == 'trx-transfer';
   String get _apiAction => _isTokenWithdrawal ? 'token-withdraw' : widget.action == 'send' ? 'transfer' : widget.action;
   String get _title => switch (widget.action) {
-    'mint' => 'Mint tokens',
+    'trx-transfer' => 'Send TRX',
+    'mint' => 'Mint test tokens',
     'burn' => 'Burn tokens',
     'transfer' => 'Transfer tokens',
     'transferFrom' => 'Transfer from',
@@ -36,7 +38,8 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
     _ => 'Wallet operation',
   };
   String get _subtitle => switch (widget.action) {
-    'mint' => 'Request a mint from the configured token contract. The contract must authorize the connected signer.',
+    'trx-transfer' => 'Send native TRX on the selected TRON network. Amounts are entered in TRX and converted to sun.',
+    'mint' => 'Mint your own test token only when the deployed contract authorizes the connected signer.',
     'burn' => 'Burn tokens from your connected wallet, if the configured contract permits it.',
     'transfer' => 'Move tokens you own to another TRON address.',
     'transferFrom' => 'Move another owner’s tokens using an existing on-chain allowance.',
@@ -74,10 +77,9 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       setState(() => _message = 'No connected signer is available. Connect your wallet first.');
       return;
     }
-    final raw = _amount.text.trim();
-    if (!RegExp(r'^\d+$').hasMatch(raw) || BigInt.tryParse(raw) == null ||
-        (BigInt.parse(raw) < BigInt.zero || (BigInt.parse(raw) == BigInt.zero && widget.action != 'approve'))) {
-      setState(() => _message = widget.action == 'approve' ? 'Enter a non-negative whole-number amount. Use 0 to revoke the allowance.' : 'Enter a positive whole-number amount in the asset’s smallest units.');
+    final enteredAmount = _amount.text.trim();
+    if (!RegExp(r'^\d+(?:\.\d+)?$').hasMatch(enteredAmount)) {
+      setState(() => _message = 'Enter a valid decimal amount.');
       return;
     }
     final contract = _contract.text.trim();
@@ -85,8 +87,13 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       setState(() => _message = 'Enter a valid TRON token contract address.');
       return;
     }
-    if ((widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw' ||
-        widget.action == 'transferFrom' || widget.action == 'mint') && !_validAddress(_recipient.text)) {
+    final needsRecipient = widget.action == 'send' ||
+        widget.action == 'transfer' ||
+        widget.action == 'trx-transfer' ||
+        widget.action == 'withdraw' ||
+        widget.action == 'transferFrom' ||
+        widget.action == 'mint';
+    if (needsRecipient && !_validAddress(_recipient.text)) {
       setState(() => _message = 'Enter a valid recipient address.');
       return;
     }
@@ -99,28 +106,40 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       return;
     }
 
-    final args = <String, dynamic>{
-      'contractAddress': contract.isEmpty ? null : contract,
-      'amountRaw': raw,
-    };
-    if (widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw') {
-      args['ownerAddress'] = wallet;
-      args['recipientAddress'] = _recipient.text.trim();
-    } else if (widget.action == 'mint') {
-      args['recipientAddress'] = _recipient.text.trim();
-    } else if (widget.action == 'burn') {
-      args['ownerAddress'] = wallet;
-    } else if (widget.action == 'approve') {
-      args['ownerAddress'] = wallet;
-      args['spenderAddress'] = _spender.text.trim();
-    } else if (widget.action == 'transferFrom') {
-      args['ownerAddress'] = _owner.text.trim();
-      args['spenderAddress'] = wallet;
-      args['recipientAddress'] = _recipient.text.trim();
-    }
-
     setState(() { _busy = true; _message = null; _confirmed = null; });
     try {
+      final decimals = _isTrxTransfer
+          ? 6
+          : await auth.getTokenDecimals(
+              contractAddress: contract.isEmpty ? null : contract,
+              address: wallet,
+            );
+      final amountRaw = authprovider.parseUnits(enteredAmount, decimals);
+      if (BigInt.parse(amountRaw) == BigInt.zero && widget.action != 'approve') {
+        throw Exception('Enter an amount greater than zero.');
+      }
+      final args = <String, dynamic>{
+        'contractAddress': contract.isEmpty ? null : contract,
+        if (_isTrxTransfer) 'amountSun': amountRaw else 'amountRaw': amountRaw,
+      };
+      if (widget.action == 'send' || widget.action == 'transfer' || widget.action == 'withdraw') {
+        args['ownerAddress'] = wallet;
+        args['recipientAddress'] = _recipient.text.trim();
+      } else if (widget.action == 'trx-transfer') {
+        args['recipientAddress'] = _recipient.text.trim();
+      } else if (widget.action == 'mint') {
+        args['recipientAddress'] = _recipient.text.trim();
+      } else if (widget.action == 'burn') {
+        args['ownerAddress'] = wallet;
+      } else if (widget.action == 'approve') {
+        args['ownerAddress'] = wallet;
+        args['spenderAddress'] = _spender.text.trim();
+      } else if (widget.action == 'transferFrom') {
+        args['ownerAddress'] = _owner.text.trim();
+        args['spenderAddress'] = wallet;
+        args['recipientAddress'] = _recipient.text.trim();
+      }
+
       final result = await auth.executeTokenAction(_apiAction, args);
       if (!mounted) return;
       final confirmed = result['confirmed'] == true;
@@ -128,8 +147,8 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       setState(() {
         _confirmed = confirmed;
         _message = confirmed
-          ? 'Solidified on-chain transaction confirmed: $hash'
-          : 'Transaction submitted but not confirmed yet: $hash. Check History for updates.';
+            ? 'Solidified on-chain transaction confirmed: $hash'
+            : 'Transaction submitted but not confirmed yet: $hash. Check History for updates.';
       });
     } catch (error) {
       if (mounted) setState(() {
@@ -174,7 +193,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
         ],
         const SizedBox(height: 12),
         TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: 'Amount in smallest token units (raw integer)')),
+          decoration: InputDecoration(labelText: _isTrxTransfer ? 'Amount (TRX)' : 'Amount (tokens)', helperText: _isTrxTransfer ? 'Entered as TRX and converted to sun.' : 'Entered as a readable token amount using this contract’s decimals.')),
         const SizedBox(height: 12),
         VexaNotice(message: 'This is a real TRC-20 contract call, not a simulated balance change. The selected contract must support the requested method and authorize your signer. Review contract, recipient, amount and network in your wallet before approving.',
           icon: Icons.security_rounded, color: VexaColors.cyan),
@@ -192,6 +211,7 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   }
 
   IconData get _icon => switch (widget.action) {
+    'trx-transfer' => Icons.currency_exchange_rounded,
     'mint' => Icons.add_circle_outline,
     'burn' => Icons.local_fire_department_outlined,
     'transfer' || 'send' => Icons.send_rounded,
@@ -206,6 +226,7 @@ class WalletOperationHub extends StatelessWidget {
   const WalletOperationHub({super.key});
   static const _operations = <(String, String, String, IconData)>[
     ('send', 'Send', 'Send TRC-20 tokens', Icons.send_rounded),
+    ('trx-transfer', 'Send TRX', 'Native TRX transfer', Icons.currency_exchange_rounded),
     ('transfer', 'Transfer', 'Transfer owned tokens', Icons.swap_horiz_rounded),
     ('transferFrom', 'Transfer from', 'Use an existing allowance', Icons.call_split_rounded),
     ('mint', 'Mint', 'Contract-authorized mint only', Icons.add_circle_outline),
