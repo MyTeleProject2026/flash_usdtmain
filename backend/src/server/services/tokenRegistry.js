@@ -24,7 +24,7 @@ export function getConfiguredTokens(network) {
   if (legacyAddress && !selected.some(item => String(item.contractAddress || "").trim() === legacyAddress)) {
     selected.unshift({
       network: selectedNetwork, contractAddress: legacyAddress,
-      decimals: process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined,
+      decimals: profile?.decimals != null ? Number(profile.decimals) : (process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined),
       priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
       priceUsd: process.env.TRON_TOKEN_PRICE_USD || null, legacy: true
     });
