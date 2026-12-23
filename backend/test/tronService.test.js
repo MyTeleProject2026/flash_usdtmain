@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
   "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID",
   "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
-  "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_API_KEY","TRON_API_KEY_HEADER","TRON-PRO-API-KEY","TRONGRID_API_KEY"
+  "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_NETWORKS_JSON","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_API_KEY_ENV","TRON-PRO-API-KEY","TRONGRID_API_KEY","PROFILE_B_PROVIDER_KEY"
 ];
 
 function withEnvironment(values, run) {
@@ -39,6 +39,42 @@ test("network configuration uses only operator-provided endpoints and identifier
     assert.equal(config.contractAddress, "TConfiguredContract");
     assert.equal(config.decimals, 8);
     assert.equal(config.chainId, "operator-chain");
+  });
+});
+
+test("operator can select any enabled profile without changing the Render default", () => {
+  withEnvironment({
+    TRON_NETWORK: "profile-a",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_NETWORKS_JSON: JSON.stringify([
+      { network: "profile-a", chainId: "chain-a", rpcUrl: "https://rpc-a.example", apiUrl: "https://api-a.example", enabled: true },
+      { network: "profile-b", chainId: "chain-b", rpcUrl: "https://rpc-b.example", apiUrl: "https://api-b.example", enabled: true, apiKeyEnv: "PROFILE_B_PROVIDER_KEY", apiKeyHeader: "X-Profile-Key", decimals: 18 }
+    ]),
+    PROFILE_B_PROVIDER_KEY: "profile-b-secret"
+  }, () => {
+    const config = getNetworkConfig("profile-b");
+    assert.equal(config.network, "profile-b");
+    assert.equal(config.chainId, "chain-b");
+    assert.equal(config.fullHost, "https://rpc-b.example");
+    assert.equal(config.apiUrl, "https://api-b.example");
+    assert.equal(config.decimals, 18);
+    assert.deepEqual(getProviderHeaders("profile-b"), { "X-Profile-Key": "profile-b-secret" });
+    assert.equal(process.env.TRON_NETWORK, "profile-a");
+  });
+});
+
+test("disabled and unconfigured profiles cannot be selected by a client", () => {
+  withEnvironment({
+    TRON_NETWORK: "profile-a",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_NETWORKS_JSON: JSON.stringify([
+      { network: "profile-a", chainId: "chain-a", rpcUrl: "https://rpc-a.example", enabled: true },
+      { network: "profile-b", chainId: "chain-b", rpcUrl: "https://rpc-b.example", enabled: false }
+    ])
+  }, () => {
+    assert.throws(() => getNetworkConfig("profile-b"), error => error.status === 403);
+    assert.throws(() => getNetworkConfig("not-configured"), /does not match any profile/);
+    assert.deepEqual(getAvailableNetworkProfiles().map(item => [item.network,item.enabled]), [["profile-a",true],["profile-b",false]]);
   });
 });
 
