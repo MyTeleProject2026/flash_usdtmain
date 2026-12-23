@@ -24,3 +24,11 @@ All work stays on the existing `main` branch and preserves the current app archi
 - A zero-value approval is supported as an allowance revocation.
 - Simulated balance display/API paths have been removed from the application. Balance panels use the selected network's on-chain reads.
 - Never put private keys, recovery passwords, RPC credentials or API keys into source code or logs.
+
+## 9. Live TRC-20 read-path repair
+
+- Added a standard TRC-20 ABI fallback when the configured node does not publish the contract ABI. This addresses the observed `contract.balanceOf is not a function` runtime failure for ordinary TRC-20 contracts.
+- Added a backend test that checks the fallback ABI contains balance, allowance, metadata, transfer, approval and transfer-from methods.
+- Live TRON history still depends on `TRON_API_URL` being a provider REST API root that supports `/v1/accounts/{address}/transactions` and `/v1/accounts/{address}/transactions/trc20`. The current Render logs show HTTP 404 from both endpoints, so the configured REST API URL must be corrected by the operator.
+- Live contract overrides still require the configured default contract or an address in `TRON_ALLOWED_CONTRACT_ADDRESSES`. A 403 means the requested address is not currently permitted by that Render setting.
+- Wallet connection/signing also requires `TRON_DAPP_URL` and `TRON_WALLET_CALLBACK_URL`; these keys were not present in the latest Render backend environment-variable name listing and must be added by the operator.
