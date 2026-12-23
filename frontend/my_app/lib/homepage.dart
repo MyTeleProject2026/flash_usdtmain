@@ -23,7 +23,11 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
-  final uri=Uri.parse('$_baseUrl$path');
+  var uri=Uri.parse('$_baseUrl$path');
+  final selectedNetwork=context.read<authprovider>().selectedNetwork;
+  if(uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network'&&selectedNetwork!=null){
+   uri=uri.replace(queryParameters:{...uri.queryParameters,'network':selectedNetwork});
+  }
   final r=await http.get(uri,headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
   Map<String,dynamic> data={};
   if(r.body.trim().isNotEmpty){
@@ -64,6 +68,29 @@ class _HomeScreenState extends State<HomeScreen>{
   if(address.isEmpty){setState(()=>_error='Connect a wallet or enter a public TRON address.');return;}
   setState(() { _loading = true; _error = null; });
   try{
+   final networkInfo=await auth.getNetworkConfiguration();
+   final configuredNetworks=(networkInfo['availableNetworks'] as List? ?? const [])
+     .whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
+   final enabledNetworks=configuredNetworks.where((item)=>item['enabled']==true&&item['network']?.toString().isNotEmpty==true).toList();
+   final savedNetwork=auth.selectedNetwork;
+   final selectedIsEnabled=enabledNetworks.any((item)=>item['network']?.toString()==savedNetwork);
+   final defaultNetwork=networkInfo['network']?.toString();
+   final nextNetwork=selectedIsEnabled?savedNetwork:
+     (enabledNetworks.any((item)=>item['network']?.toString()==defaultNetwork)
+       ?defaultNetwork
+       :(enabledNetworks.isNotEmpty?enabledNetworks.first['network']?.toString():null));
+   if(nextNetwork==null||nextNetwork.isEmpty){
+    throw Exception('No enabled network profile is available. Configure TRON_NETWORK_ENABLED and at least one enabled TRON_NETWORKS_JSON profile in Render.');
+   }
+   if(savedNetwork!=nextNetwork){
+    await auth.selectNetwork(nextNetwork);
+    if(!mounted)return;
+    setState(()=>_networks=configuredNetworks);
+    await _refresh();
+    return;
+   }
+   if(!mounted)return;
+   setState(()=>_networks=configuredNetworks);
    final q={'address':address};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
    final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
@@ -87,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen>{
     loadSection('Configured tokens','/api/token/tokens'),
     loadSection('Wallet permissions','/api/token/capabilities'),
    ]);
-   final savedCustomTokens=await auth.getSavedCustomTokens();
+   final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
    if(!mounted)return;
    var needsDefaultTokenRefresh=false;
    setState(() {
