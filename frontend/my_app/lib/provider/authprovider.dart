@@ -207,103 +207,14 @@ class authprovider with ChangeNotifier {
     if (decimals < 0 || decimals > 30) {
       throw const FormatException('Unsupported token decimal precision.');
     }
-    final match = RegExp(r'^(\\d+)(?:\\.(\\d+))?
-    final address=_walletAddress;
-    if(address==null)throw Exception('Connect your TRON wallet first.');
-    final prepared=await _request('POST','/api/token/prepare/$action',body:{...params,'signerAddress':address});
-    final tx=Map<String,dynamic>.from(prepared['transaction'] as Map);
-    final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign');
-    var lastStatus='pending';
-    for(var i=0;i<30;i++){
-      await Future<void>.delayed(const Duration(seconds:2));
-      try{
-        final verified=await _request('GET','/api/token/transactions/$hash');
-        lastStatus=verified['status']?.toString()??'pending';
-        if(lastStatus=='confirmed')return {...verified,'transactionHash':hash};
-        if(lastStatus=='failed')throw Exception('The TRON network reported a failed transaction.');
-      }catch(e){if(e.toString().contains('failed transaction'))rethrow;}
-    }
-    return {'transactionHash':hash,'status':lastStatus,'confirmed':false,'message':'Wallet submitted the transaction. On-chain confirmation is still pending; verify it again shortly.'};
-  }
-  Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
-    if (_token == null) throw Exception('Please sign in first.');
-    final safeLimit = limit.clamp(1, 100);
-    final response = await _request(
-      'GET',
-      '/api/token/transactions?limit=$safeLimit',
-    );
-    final items = response['transactions'];
-    if (items is! List) {
-      throw const FormatException('The transaction history response is invalid.');
-    }
-    return items
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList(growable: false);
-  }
-
-  Future<Map<String, dynamic>> refreshTransactionStatus(String transactionHash) async {
-    if (_token == null) throw Exception('Please sign in first.');
-    final normalizedHash = transactionHash.trim().toLowerCase();
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalizedHash)) {
-      throw const FormatException('Invalid transaction hash.');
-    }
-    return _request('GET', '/api/token/transactions/$normalizedHash');
-  }
-
-  Future<void> backupWallet(String recoveryPassword) async {
-    if (_token == null) throw Exception('Please sign in first.');
-    final key = await _secureStorage.read(key: _walletKeyStorageKey);
-    if (key == null) {
-      throw Exception('No locally stored wallet key is available on this device.');
-    }
-    final encrypted = WalletBackupCrypto.encrypt(key, recoveryPassword);
-    await _request('PUT', '/api/auth/wallet-backup', body: encrypted);
-  }
-
-  Future<void> restoreWallet(String recoveryPassword) async {
-    if (_token == null) throw Exception('Please sign in first.');
-    final response = await _request('GET', '/api/auth/wallet-backup');
-    final backup = Map<String, dynamic>.from(response['backup'] as Map);
-    final privateKey = WalletBackupCrypto.decrypt(backup, recoveryPassword);
-    final derived = TronWalletImport.deriveAddress(privateKey);
-    if (_walletAddress != null &&
-        derived.toUpperCase() != _walletAddress!.toUpperCase()) {
-      throw Exception('Recovered key does not match this account wallet.');
-    }
-    await _secureStorage.write(key: _walletKeyStorageKey, value: privateKey);
-    _walletAddress = derived;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('tronWalletAddress', derived);
-    notifyListeners();
-  }
-
-  Future<void> deleteWalletBackup() async {
-    if (_token == null) throw Exception('Please sign in first.');
-    await _request('DELETE', '/api/auth/wallet-backup');
-  }
-
-  Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    for (final key in ['token', 'userId', 'name', 'email', 'tronWalletAddress']) {
-      await prefs.remove(key);
-    }
-    _token = null;
-    _userId = null;
-    _name = null;
-    _email = null;
-    _walletAddress = null;
-    notifyListeners();
-  }
-}
-).firstMatch(input.trim());
+    final match = RegExp(r'^(\d+)(?:\.(\d+))?$').firstMatch(input.trim());
     if (match == null) {
-      throw const FormatException('Enter a valid positive decimal amount.');
+      throw const FormatException('Enter a valid non-negative decimal amount.');
     }
     final whole = match.group(1)!;
     final fraction = match.group(2) ?? '';
     if (fraction.length > decimals) {
-      throw FormatException('This token supports at most $decimals decimal places.');
+      throw FormatException('This token supports at most ' + decimals.toString() + ' decimal places.');
     }
     final scale = BigInt.from(10).pow(decimals);
     final fractionalUnits = fraction.isEmpty
