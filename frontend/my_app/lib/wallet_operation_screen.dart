@@ -88,6 +88,20 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
             contractAddress: contract.isEmpty ? null : contract);
         _availableBalance = data['balance']?.toString();
         _availableSymbol = data['symbol']?.toString() ?? 'TOKEN';
+        if (widget.action == 'transferFrom') {
+          final allowance = await auth.getTokenAllowance(owner, wallet,
+              contractAddress: contract.isEmpty ? null : contract);
+          final balanceRaw = BigInt.tryParse(data['rawBalance']?.toString() ?? '');
+          final allowanceRaw = BigInt.tryParse(allowance['rawAllowance']?.toString() ?? '');
+          if (balanceRaw == null || allowanceRaw == null) {
+            throw Exception('The network did not return a verifiable balance and allowance.');
+          }
+          // "Use max" for transferFrom must never exceed either the owner's
+          // balance or the connected spender's on-chain allowance.
+          if (allowanceRaw < balanceRaw) {
+            _availableBalance = allowance['allowance']?.toString() ?? '0';
+          }
+        }
       }
     } catch (_) {
       _availableBalance = null;
@@ -258,7 +272,10 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
           decoration: const InputDecoration(labelText: 'Token contract address (optional)', helperText: 'Leave blank to use the contract configured on the backend.')),
         if (isTransferFrom) ...[
           const SizedBox(height: 12),
-          TextField(controller: _owner, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Token owner address')),
+          TextField(controller: _owner, style: const TextStyle(color: Colors.white),
+            onSubmitted: (_) => _loadAvailableBalance(),
+            decoration: const InputDecoration(labelText: 'Token owner address',
+              helperText: 'Enter the owner address, then load the available balance and allowance.')),
         ],
         if (widget.action == 'approve') ...[
           const SizedBox(height: 12),
