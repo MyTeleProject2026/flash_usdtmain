@@ -15,7 +15,8 @@ export function getNetworkConfig() {
   if (!network) throw new Error("TRON_NETWORK is required; set it in Render (for example: testnet or mainnet)");
   if (!/^[a-z0-9_-]{2,32}$/.test(network)) throw new Error("TRON_NETWORK must be a valid network identifier");
   const isTestnet = ["testnet", "nile", "shasta", "nile-testnet", "shasta-testnet"].includes(network);
-  const enabled = envEnabled(network === "mainnet" ? "TRON_MAINNET_ENABLED" : isTestnet ? "TRON_TESTNET_ENABLED" : "TRON_OTHER_NETWORK_ENABLED");
+  const networkFlag = network === "mainnet" ? "TRON_MAINNET_ENABLED" : isTestnet ? "TRON_TESTNET_ENABLED" : "TRON_OTHER_NETWORK_ENABLED";
+  const enabled = envEnabled(networkFlag, isTestnet);
   if (!enabled) throw new Error(`TRON network ${network} is disabled by Render environment settings`);
   const fullHost = process.env.TRON_RPC_URL;
   if (!fullHost || !/^https:\/\//i.test(fullHost)) throw new Error("TRON_RPC_URL must be an HTTPS endpoint configured for the selected TRON_NETWORK");
