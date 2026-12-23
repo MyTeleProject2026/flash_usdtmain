@@ -56,8 +56,18 @@ export async function getTokenContract(addressOverride) {
 export function classifyConfirmedReceipt(receiptResult) {
   const result = String(receiptResult || "").trim().toUpperCase();
   if (result === "SUCCESS") return "confirmed";
+  // A missing, transient, or unrecognized provider value is not proof of a
+  // failed contract execution. Keep it pending until a known TRON result arrives.
   if (!result || result === "UNKNOWN" || result === "PENDING") return "pending";
-  return "failed";
+  const failures = new Set([
+    "REVERT", "BAD_JUMP_DESTINATION", "OUT_OF_MEMORY", "PRECOMPILED_CONTRACT",
+    "STACK_TOO_SMALL", "STACK_TOO_LARGE", "ILLEGAL_OPERATION", "OUT_OF_ENERGY",
+    "OUT_OF_TIME", "JVM_STACK_OVER_FLOW", "TRANSFER_FAILED",
+    "CONTRACT_VALIDATE_ERROR", "CONTRACT_EXE_ERROR", "BANDWIDTH_ERROR",
+    "DUP_TRANSACTION_ERROR", "TAPOS_ERROR", "TOO_BIG_TRANSACTION_ERROR",
+    "TRANSACTION_EXPIRATION_ERROR", "SERVER_BUSY", "OTHER_ERROR", "FAILED"
+  ]);
+  return failures.has(result) ? "failed" : "pending";
 }
 
 async function readHistoryJson(response, source) {
