@@ -12,7 +12,7 @@ class authprovider with ChangeNotifier {
   static const _secureStorage=FlutterSecureStorage();
   static const _walletKeyStorageKey='vexawallet.tron.private_key';
   static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
-  String? _token,_userId,_name,_email,_error,_walletAddress;
+  String? _token,_userId,_name,_email,_error,_walletAddress,_selectedTokenContract;
   bool _isLoading=false;
   bool get isLoading=>_isLoading;
   bool get isAuthenticated=>_token!=null;
@@ -22,6 +22,16 @@ class authprovider with ChangeNotifier {
   String? get email=>_email;
   String? get error=>_error;
   String? get walletAddress=>_walletAddress;
+  String? get selectedTokenContract=>_selectedTokenContract;
+
+  Future<void> selectTokenContract(String? contractAddress) async {
+    final value=contractAddress?.trim();
+    _selectedTokenContract=value==null||value.isEmpty?null:value;
+    final prefs=await SharedPreferences.getInstance();
+    if(_selectedTokenContract==null) await prefs.remove("selectedTronTokenContract");
+    else await prefs.setString("selectedTronTokenContract",_selectedTokenContract!);
+    notifyListeners();
+  }
 
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body}) async {
     final headers=<String,String>{'Accept':'application/json'};
@@ -70,7 +80,7 @@ class authprovider with ChangeNotifier {
   }
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
-    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');
+    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');
     if(_token!=null){
       try {
         final session=await _request('GET','/api/auth/me');
@@ -392,7 +402,7 @@ class authprovider with ChangeNotifier {
 
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final key in ['token', 'userId', 'name', 'email', 'tronWalletAddress']) {
+    for (final key in ['token', 'userId', 'name', 'email', 'tronWalletAddress', 'selectedTronTokenContract']) {
       await prefs.remove(key);
     }
     _token = null;
@@ -400,6 +410,7 @@ class authprovider with ChangeNotifier {
     _name = null;
     _email = null;
     _walletAddress = null;
+    _selectedTokenContract = null;
     notifyListeners();
   }
 }
