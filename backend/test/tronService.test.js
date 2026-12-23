@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertTestnetWritesEnabled } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertTestnetWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = ["TRON_NETWORK","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_OTHER_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_USDT_CONTRACT","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES"];
 
@@ -170,5 +170,11 @@ test("receipt classification trims whitespace and normalizes case", () => {
 test("unknown or absent receipt values remain pending, never false failures", () => {
   for (const result of ["", null, undefined, "UNKNOWN", "PENDING", "PROVIDER_MAINTENANCE", "SOMETHING_NEW"]) {
     assert.equal(classifyConfirmedReceipt(result), "pending", String(result));
+  }
+});
+test("standard TRC-20 fallback ABI exposes balance, allowance, metadata and write methods", () => {
+  const methods = new Set(STANDARD_TRC20_ABI.map((entry) => entry.name));
+  for (const method of ["balanceOf", "allowance", "decimals", "symbol", "name", "totalSupply", "transfer", "approve", "transferFrom"]) {
+    assert.ok(methods.has(method), `missing standard TRC-20 method: ${method}`);
   }
 });
