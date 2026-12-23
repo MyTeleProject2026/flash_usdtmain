@@ -85,7 +85,13 @@ class _HomeScreenState extends State<HomeScreen>{
    if(savedNetwork!=nextNetwork){
     await auth.selectNetwork(nextNetwork);
     if(!mounted)return;
-    setState(()=>_networks=configuredNetworks);
+    setState((){
+     _networks=configuredNetworks;
+     if(savedNetwork!=null){
+      _contract.clear();
+      _token=null;_native=null;_history=null;_tokens=[];_customTokens=[];
+     }
+    });
     await _refresh();
     return;
    }
