@@ -91,6 +91,25 @@ test("solidified receipt classifier fails only known explicit execution failures
   }
 });
 
+test("all documented TRON execution failure receipts remain failures", () => {
+  const failures = [
+    "REVERT", "BAD_JUMP_DESTINATION", "OUT_OF_MEMORY", "PRECOMPILED_CONTRACT",
+    "STACK_TOO_SMALL", "STACK_TOO_LARGE", "ILLEGAL_OPERATION", "OUT_OF_ENERGY",
+    "OUT_OF_TIME", "JVM_STACK_OVER_FLOW", "TRANSFER_FAILED",
+    "CONTRACT_VALIDATE_ERROR", "CONTRACT_EXE_ERROR", "BANDWIDTH_ERROR",
+    "DUP_TRANSACTION_ERROR", "TAPOS_ERROR", "TOO_BIG_TRANSACTION_ERROR",
+    "TRANSACTION_EXPIRATION_ERROR", "SERVER_BUSY", "OTHER_ERROR", "FAILED"
+  ];
+  for (const result of failures) {
+    assert.equal(classifyConfirmedReceipt(result), "failed", result);
+  }
+});
+
+test("receipt classification trims whitespace and normalizes case", () => {
+  assert.equal(classifyConfirmedReceipt("  success  "), "confirmed");
+  assert.equal(classifyConfirmedReceipt("  out_of_energy "), "failed");
+});
+
 test("unknown or absent receipt values remain pending, never false failures", () => {
   for (const result of ["", null, undefined, "UNKNOWN", "PENDING", "PROVIDER_MAINTENANCE", "SOMETHING_NEW"]) {
     assert.equal(classifyConfirmedReceipt(result), "pending", String(result));
