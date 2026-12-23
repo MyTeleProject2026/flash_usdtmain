@@ -102,7 +102,8 @@ class _HomeScreenState extends State<HomeScreen>{
     _capabilities=results[4]??_capabilities;
     _customTokens=savedCustomTokens;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
-     final first=[..._tokens,..._customTokens].where((item)=>item['available']!=false).firstOrNull;
+     final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
+     final first=options.isEmpty?null:options.first;
      final firstAddress=first?['contractAddress']?.toString();
      if(firstAddress!=null&&firstAddress.isNotEmpty){_contract.text=firstAddress;needsDefaultTokenRefresh=true;}
     }
