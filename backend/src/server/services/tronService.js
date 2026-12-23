@@ -164,6 +164,7 @@ export async function getAccountHistory(address, limit = 20) {
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const headers = { Accept: "application/json", ...getProviderHeaders() };
+  if (!config.apiUrl) {
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
     error.status = 503;
     throw error;
