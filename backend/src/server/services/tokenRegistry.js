@@ -9,7 +9,15 @@ export function getConfiguredTokens(network) {
   }
   const selectedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
   const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
-  const legacyAddress = String(process.env.TRON_CONTRACT_ADDRESS || "").trim();
+  let profileAddress = "";
+  const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  if (profilesRaw) {
+    try {
+      const profiles = JSON.parse(profilesRaw);
+      profileAddress = String(profiles.find(item => item && String(item.network || "") === selectedNetwork)?.contractAddress || "").trim();
+    } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
+  }
+  const legacyAddress = String(process.env.TRON_CONTRACT_ADDRESS || profileAddress || "").trim();
   if (legacyAddress && !selected.some(item => String(item.contractAddress || "").trim() === legacyAddress)) {
     selected.unshift({
       network: selectedNetwork, contractAddress: legacyAddress,
