@@ -1,0 +1,87 @@
+const DECIMAL_PATTERN = /^\d+(?:\.\d{1,12})?$/;
+
+export function getConfiguredTokens(network) {
+  const raw = String(process.env.TRON_TOKENS_JSON || "").trim();
+  let tokens = [];
+  if (raw) {
+    try { tokens = JSON.parse(raw); } catch { throw new Error("TRON_TOKENS_JSON must contain a valid JSON array"); }
+    if (!Array.isArray(tokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
+  }
+  const selectedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
+  const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
+  const legacyAddress = String(process.env.TRON_CONTRACT_ADDRESS || "").trim();
+  if (legacyAddress && !selected.some(item => String(item.contractAddress || "").trim() === legacyAddress)) {
+    selected.unshift({
+      network: selectedNetwork, contractAddress: legacyAddress,
+      decimals: process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined,
+      priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
+      priceUsd: process.env.TRON_TOKEN_PRICE_USD || null, legacy: true
+    });
+  }
+  const seen = new Set();
+  return selected.map(item => {
+    const contractAddress = String(item.contractAddress || "").trim();
+    if (!contractAddress) throw new Error("Every TRON_TOKENS_JSON entry requires contractAddress");
+    if (item.decimals != null && (!Number.isInteger(Number(item.decimals)) || Number(item.decimals) < 0 || Number(item.decimals) > 30)) {
+      throw new Error("Token decimals must be an integer from 0 to 30");
+    }
+    const key = contractAddress.toLowerCase();
+    if (seen.has(key)) throw new Error("TRON_TOKENS_JSON contains duplicate contract addresses for the selected network");
+    seen.add(key);
+    return {
+      id: String(item.id || contractAddress), network: selectedNetwork, contractAddress,
+      name: String(item.name || ""), symbol: String(item.symbol || ""),
+      decimals: item.decimals == null ? null : Number(item.decimals),
+      priceSource: String(item.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "coingecko"),
+      priceNetwork: String(item.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
+      priceEnabled: item.priceEnabled !== false,
+      priceUsd: item.priceUsd == null ? null : String(item.priceUsd),
+      legacy: item.legacy === true
+    };
+  });
+}
+
+export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
+  const source = String(tokenConfig?.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "coingecko").trim().toLowerCase();
+  if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
+    return { priceUsd: null, source: null, updatedAt: null };
+  }
+  if (source === "operator-configured") {
+    const configured = tokenConfig?.priceUsd ?? (tokenConfig?.legacy ? process.env.TRON_TOKEN_PRICE_USD : null);
+    const price = configured == null ? "" : String(configured).trim();
+    if (!price) return { priceUsd: null, source, updatedAt: null };
+    if (!DECIMAL_PATTERN.test(price)) throw new Error("Configured token price must be a non-negative decimal");
+    return { priceUsd: price, source, updatedAt: new Date().toISOString() };
+  }
+  if (source !== "coingecko") return { priceUsd: null, source, updatedAt: null };
+  const template = String(process.env.TRON_TOKEN_PRICE_API_URL || "").trim();
+  const priceNetwork = String(tokenConfig?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim();
+  if (!template || !priceNetwork) {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "Configure TRON_TOKEN_PRICE_API_URL and TRON_TOKEN_PRICE_NETWORK in Render" };
+  }
+  if (!template.includes("{network}") || !template.includes("{addresses}")) {
+    throw new Error("TRON_TOKEN_PRICE_API_URL must include {network} and {addresses} placeholders");
+  }
+  const endpoint = template.replaceAll("{network}", encodeURIComponent(priceNetwork))
+    .replaceAll("{addresses}", encodeURIComponent(contractAddress));
+  let url;
+  try { url = new URL(endpoint); } catch { throw new Error("TRON_TOKEN_PRICE_API_URL must be a valid HTTPS URL template"); }
+  if (url.protocol !== "https:") throw new Error("TRON_TOKEN_PRICE_API_URL must use HTTPS");
+  const headers = { Accept: "application/json" };
+  const apiKey = String(process.env.TRON_TOKEN_PRICE_API_KEY || "").trim();
+  if (apiKey) {
+    const header = String(process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "x-cg-demo-api-key").trim();
+    if (!/^[A-Za-z0-9-]+$/.test(header)) throw new Error("TRON_TOKEN_PRICE_API_KEY_HEADER must be a valid HTTP header name");
+    headers[header] = apiKey;
+  }
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) return { priceUsd: null, source, updatedAt: null, unavailableReason: "Price provider returned HTTP " + response.status };
+  const payload = await response.json();
+  const prices = payload?.data?.attributes?.token_prices || {};
+  const price = prices[contractAddress] ?? Object.entries(prices)
+    .find(([address]) => address.toLowerCase() === contractAddress.toLowerCase())?.[1];
+  if (price == null || !DECIMAL_PATTERN.test(String(price))) {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this contract address" };
+  }
+  return { priceUsd: String(price), source, updatedAt: new Date().toISOString() };
+}
