@@ -340,8 +340,46 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   };
 }
 
-class WalletOperationHub extends StatelessWidget {
+class WalletOperationHub extends StatefulWidget {
   const WalletOperationHub({super.key});
+
+  @override
+  State<WalletOperationHub> createState() => _WalletOperationHubState();
+}
+
+class _WalletOperationHubState extends State<WalletOperationHub> {
+  Map<String,dynamic>? _capabilities;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCapabilities());
+  }
+
+  Future<void> _loadCapabilities() async {
+    try {
+      final result=await context.read<authprovider>().getWalletCapabilities();
+      if(mounted)setState(()=>_capabilities=result);
+    } catch (_) {}
+  }
+
+  bool _enabled(String action) {
+    if(_capabilities==null)return true;
+    final flag=switch(action){
+      'send'||'transfer'=>'transfer',
+      'withdraw'=>'tokenWithdraw',
+      'transferFrom'=>'transferFrom',
+      'approve'=>'approve',
+      'mint'=>'mint',
+      'burn'=>'burn',
+      _=>null,
+    };
+    if(action=='trx-transfer'){
+      return _capabilities!['writes']==true&&_capabilities!['nativeWrite']==true&&_capabilities!['trxTransfer']==true;
+    }
+    return flag!=null&&_capabilities!['writes']==true&&_capabilities!['tokenWrite']==true&&_capabilities![flag]==true;
+  }
+
   static const _operations = <(String, String, String, IconData)>[
     ('send', 'Send', 'Send TRC-20 tokens', Icons.send_rounded),
     ('trx-transfer', 'Send TRX', 'Native TRX transfer', Icons.currency_exchange_rounded),
@@ -362,22 +400,27 @@ class WalletOperationHub extends StatelessWidget {
       const VexaPageIntro(icon: Icons.grid_view_rounded, title: 'Choose an operation',
         subtitle: 'Each action opens its own screen with its own inputs, validation and signing flow.'),
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
+      if(_capabilities!=null&&_capabilities!['writes']!=true)
+        const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
-      ..._operations.map((item) => Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
-        child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
-          Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
-            child: Icon(item.$4, color: VexaColors.cyan)),
-          const SizedBox(width: 13),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3),
-            Text(item.$3, style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
+      ..._operations.map((item) {
+        final enabled=_enabled(item.$1);
+        return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: enabled?()=>Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))):null,
+          child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
+            Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
+              child: Icon(item.$4, color: enabled?VexaColors.cyan:VexaColors.muted)),
+            const SizedBox(width: 13),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.$2, style: TextStyle(color: enabled?Colors.white:VexaColors.muted, fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text(enabled?item.$3:'Disabled by operator settings', style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
+            ])),
+            Icon(enabled?Icons.chevron_right_rounded:Icons.lock_outline_rounded, color: VexaColors.muted),
           ])),
-          const Icon(Icons.chevron_right_rounded, color: VexaColors.muted),
-        ])),
-      ))),
+        ));
+      }),
     ])),
   );
 }
