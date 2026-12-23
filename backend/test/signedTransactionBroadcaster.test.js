@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { validateSignedTransaction, broadcastSignedTransaction } from "../src/server/services/signedTransactionBroadcaster.js";
+
+const now = 1_800_000_000_000;
+const raw = "0a0b0c";
+const txID = createHash("sha256").update(Buffer.from(raw, "hex")).digest("hex");
+const owner = "41" + "a".repeat(40);
+const contractHex = "41" + "b".repeat(40);
+const web = { address: { toHex: () => owner, fromHex: value => value === contractHex ? "TContract" : "TUnknown" }, trx: { sendRawTransaction: async () => ({ result: true, txid: txID }) } };
+function fixture() {
+  return {
+    transaction: { txID, raw_data_hex: raw, signature: ["a".repeat(130)], raw_data: {
+      expiration: now + 60_000,
+      contract: [{ type: "TriggerSmartContract", parameter: { value: { owner_address: owner, contract_address: contractHex } } }]
+    }},
+    prepared: { txID, status: "prepared", network: "testnet", chainId: "0xcd8690dc", signerAddress: "TSigner", contractAddress: "TContract", action: "transfer", expiresAt: new Date(now + 120_000) },
+    web, network: "testnet", chainId: "0xcd8690dc", now
+  };
+}
+
+test("validates the signed transaction against the exact prepared wallet and network", () => {
+  const result = validateSignedTransaction(fixture());
+  assert.equal(result.txID, txID);
+  assert.equal(result.contractType, "TriggerSmartContract");
+});
+
+test("rejects a missing, malformed or multiple signature set", () => {
+  for (const signature of [undefined, [], ["abcd"], ["a".repeat(130), "b".repeat(130)]]) {
+    const input = fixture(); input.transaction.signature = signature;
+    assert.throws(() => validateSignedTransaction(input), /signature/);
+  }
+});
+
+test("rejects changed raw transaction data and mismatched owner", () => {
+  const changed = fixture(); changed.transaction.raw_data_hex = "0d0e0f";
+  assert.throws(() => validateSignedTransaction(changed), /does not match/);
+  const wrong = fixture(); wrong.transaction.raw_data.contract[0].parameter.value.owner_address = "41" + "c".repeat(40);
+  assert.throws(() => validateSignedTransaction(wrong), /owner does not match/);
+});
+
+test("rejects wrong network, chain, status, contract, and expired authorization", () => {
+  for (const change of [
+    x => x.prepared.network = "mainnet",
+    x => x.prepared.chainId = "0x2b6653dc",
+    x => x.prepared.status = "submitted",
+    x => x.prepared.contractAddress = "TOtherContract",
+    x => x.prepared.expiresAt = new Date(now)
+  ]) {
+    const input = fixture(); change(input);
+    assert.throws(() => validateSignedTransaction(input));
+  }
+});
+
+test("broadcasts only after validation and returns the node-accepted transaction ID", async () => {
+  const result = await broadcastSignedTransaction(fixture());
+  assert.equal(result.txID, txID);
+  assert.equal(result.status, "submitted");
+  assert.equal(result.broadcast, true);
+});
+
+test("does not report success when the configured node rejects broadcast", async () => {
+  const input = fixture();
+  input.web.trx.sendRawTransaction = async () => ({ result: false, code: "SIGERROR" });
+  await assert.rejects(() => broadcastSignedTransaction(input), /rejected/);
+});
