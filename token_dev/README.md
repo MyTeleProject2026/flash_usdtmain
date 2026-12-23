@@ -1,99 +1,88 @@
-# MTP TRON Testnet Application
+# VexaWallet TRON integration
 
-The Flutter client and Node/Express API provide authenticated TRON testnet reads and external-wallet-signed transaction flows. The app does not request, store, or transmit a wallet private key or mnemonic phrase.
+The Flutter client and Node/Express API read their network, RPC endpoint, REST endpoint, chain identifier, contract address and transaction permissions from environment variables configured by the operator.
 
-## Network and Render configuration
+## Render configuration
 
-Recommended testnet configuration (set values in Render's backend service):
+Set these values on the backend service in Render. The application does not select a provider or endpoint automatically.
 
-- TRON_NETWORK=testnet
-- TRON_TESTNET_ENABLED=true
-- TRON_MAINNET_ENABLED=false
-- TRON_CHAIN_ID=0xcd8690dc for Nile, or 0x94a9059e for Shasta
-- TRON_RPC_URL: HTTPS RPC endpoint for the same testnet
-- TRON_API_URL: TronGrid-compatible REST API root for the same testnet
-- TRON_API_KEY: provider key, if required
-- TRON_CONTRACT_ADDRESS: optional default TRC20 contract
-- TRON_ALLOWED_CONTRACT_ADDRESSES: optional comma-separated contract allowlist
-- TRON_DAPP_URL: public HTTPS app/DApp URL shown by TronLink
-- TRON_WALLET_CALLBACK_URL: public HTTPS callback endpoint, normally https://YOUR_BACKEND/api/token/wallet/callback
-- TRON_DAPP_NAME=MTP Test Wallet
-- MONGODB_URI: persistent MongoDB connection string
-- JWT_SECRET: random secret of at least 32 characters
-- FRONTEND_URL: allowed frontend origin(s), comma-separated
+- TRON_NETWORK: operator-defined network identifier.
+- TRON_NETWORK_ENABLED: master switch for the configured network.
+- TRON_CHAIN_ID: identifier that matches the configured node.
+- TRON_RPC_URL: HTTPS node endpoint used for contract reads, transaction preparation, broadcast and receipt verification.
+- TRON_API_URL: optional HTTPS REST API base used for account history. History reports a configuration error when this value is absent.
+- TRON_API_KEY: optional provider credential.
+- TRON_CONTRACT_ADDRESS: default contract address.
+- TRON_ALLOWED_CONTRACT_ADDRESSES: comma-separated additional contract addresses.
+- TRON_CONTRACT_ALLOWLIST_ENABLED: when enabled, only the configured default and listed addresses are accepted.
+- TRON_TOKEN_DECIMALS: fallback decimal precision when the contract does not return it.
+- TRON_FEE_LIMIT: maximum transaction fee limit.
+- TRON_DAPP_URL and TRON_WALLET_CALLBACK_URL: wallet connection and signing callback URLs.
+- MONGODB_URI, JWT_SECRET and FRONTEND_URL: application configuration.
 
-Keep TRON_MAINNET_ENABLED=false for testnet-only operation. The default testnet chain ID is Nile; explicitly set Shasta's chain ID if using Shasta. The RPC URL, REST API URL, and chain ID must all refer to the same network. Do not commit API keys, deployment private keys, wallet keys, or mnemonic phrases. If a real private key was ever committed in repository history, rotate it; removing it from the latest source does not make it safe again.
+No RPC or REST provider URL is embedded in the application configuration. No chain is selected by source-code defaults. Supply the network and both endpoints yourself in Render.
 
-## Read endpoints
+## Read permissions
 
-All endpoints below except the public wallet callback require a valid app session (Authorization: Bearer JWT).
+- TRON_BALANCE_READ_ENABLED controls token balance reads.
+- TRON_NATIVE_BALANCE_READ_ENABLED controls native balance reads.
+- TRON_ALLOWANCE_ENABLED controls allowance reads.
+- TRON_TOKEN_INFO_ENABLED controls token metadata reads.
+- TRON_TRANSACTION_HISTORY_ENABLED controls history retrieval.
+- TRON_TRANSACTION_VERIFY_ENABLED controls transaction receipt verification.
 
-- GET /api/token/network: selected network and chain ID.
-- GET /api/token/balance?address=T...&contractAddress=T...: TRC20 balance, name, symbol, decimals, raw units and formatted balance. The contract query parameter is optional when a default contract is configured.
-- GET /api/token/allowance?owner=T...&spender=T...&contractAddress=T...: actual on-chain TRC20 allowance.
-- GET /api/token/native-balance?address=T...: actual TRX balance, bandwidth usage/limits, and energy usage/limits.
-- GET /api/token/history?address=T...&limit=20: confirmed account and TRC20 transaction history from the configured TronGrid-compatible REST API.
-- GET /api/token/transactions/:txID: transaction lookup and execution status; only chain-confirmed successful transactions are stored as confirmed.
-- GET /api/token/simulation/balance?address=T...: a separate simulation-only value. It is explicitly labelled as simulated and is never combined with on-chain balances. Enable with TRON_SIMULATION_ENABLED=true.
+## Write permissions
 
-## External wallet and transaction operations
+Every write operation must pass all applicable switches:
 
-The Flutter app uses the TronLink mobile deep-link signing flow. The app asks the backend to create an expiring wallet request, launches TronLink, and polls the authenticated request status. TronLink returns the wallet address or a transaction hash through the configured HTTPS callback. The backend validates the request owner, chain, transaction ID integrity and callback transaction hash; it then checks the transaction against the configured chain. No private key or recovery phrase is sent to the backend.
+1. TRON_NETWORK_ENABLED must be true.
+2. TRON_WRITES_ENABLED must be true.
+3. The relevant balance write switch must be true.
+4. The individual action switch must be true.
 
-- POST /api/token/wallet/connect: create a TronLink login/address request.
-- POST /api/token/prepare/transfer: prepare an unsigned TRC20 transfer.
-- POST /api/token/prepare/approve: prepare an unsigned TRC20 approval.
-- POST /api/token/prepare/transferFrom: prepare an unsigned transferFrom. The connected signer must be the approved spender.
-- POST /api/token/prepare/mint: prepare a configured mint call.
-- POST /api/token/prepare/burn: prepare a configured burn call.
-- POST /api/token/prepare/trx-transfer: prepare a native TRX transfer in SUN.
-- POST /api/token/wallet/sign: create a TronLink transaction-sign request from a prepared unsigned transaction.
-- GET /api/token/wallet/requests/:actionId: poll a wallet callback result.
-- POST /api/token/wallet/callback: public callback endpoint used by TronLink.
+Token actions use TRON_BALANCE_WRITE_ENABLED. Native transfers use TRON_NATIVE_BALANCE_WRITE_ENABLED.
 
-The transaction feature flags default to disabled. Enable only the operations you intend to test:
+Individual action switches:
 
-- TRON_TRANSFER_ENABLED=true
-- TRON_TRX_TRANSFER_ENABLED=true
-- TRON_APPROVE_ENABLED=true
-- TRON_TRANSFER_FROM_ENABLED=true
-- TRON_MINT_ENABLED=true
-- TRON_BURN_ENABLED=true
+- TRON_TRANSFER_ENABLED
+- TRON_TOKEN_WITHDRAW_ENABLED
+- TRON_TRX_TRANSFER_ENABLED
+- TRON_APPROVE_ENABLED
+- TRON_TRANSFER_FROM_ENABLED
+- TRON_MINT_ENABLED
+- TRON_BURN_ENABLED
 
-The custom mint/burn function signatures are configured by TRON_MINT_FUNCTION and TRON_BURN_FUNCTION; they must exactly match the target contract ABI. The repository-owned MTP Test Dollar contract intentionally exposes permissionless minting for test-only exercises: each user can mint to a recipient by submitting a real wallet-signed transaction. This does not change permissions on any other deployed contract. Existing deployments are immutable; redeploy the updated contract and set TRON_CONTRACT_ADDRESS to its new address before using permissionless mint. Burn is limited to the caller's own balance. transferFrom requires an existing allowance from the token owner to the connected spender. A wallet approval is not proof of a successful transaction: the app separately verifies the transaction on-chain.
+Set any switch to false to block the corresponding operation. The environment-variable switches control application access; they do not change the rules enforced by a deployed smart contract.
 
-## Render deployment configuration
+## Transaction authorization
 
-This repository now includes a root Dockerfile for the backend and
-frontend/my_app/render-build.sh for Flutter Web.
+The backend creates unsigned transactions. The connected wallet signs them, and the configured node broadcasts and verifies them. The backend does not need the user's private key.
 
-- Backend Web Service: use this repository, branch main, Docker runtime, root
-  directory /, Dockerfile path ./Dockerfile, and health check /api/health.
-- Flutter Static Site: use this repository, branch main, root directory
-  frontend/my_app, build command bash render-build.sh, publish directory
-  build/web, and build environment variable API_BASE_URL set to the deployed
-  backend HTTPS URL.
-- Set TRON_DAPP_URL to the public Flutter web URL and
-  TRON_WALLET_CALLBACK_URL to the backend URL ending in
-  /api/token/wallet/callback.
-- Do not copy secrets into source control. Configure MONGODB_URI, JWT_SECRET,
-  TRON_RPC_URL, TRON_API_URL, and TRON_API_KEY only in Render's secret
-  environment settings.
+A wallet signature proves authorization by that wallet, not permission to call every contract method. A mint operation still requires the target contract to expose the configured method and authorize the caller. A transferFrom operation still requires sufficient on-chain allowance. A burn operation must match the target contract's burn interface and rules. Environment variables cannot override smart-contract execution rules or grant permissions that the contract does not implement.
 
-The existing Render services must point to this repository and the exact
-case-sensitive root directory above before these commits can be deployed
-there. A successful GitHub Actions run does not itself prove a Render deploy
-is live.
+Configure TRON_MINT_FUNCTION and TRON_BURN_FUNCTION only when their signatures match the selected contract ABI.
 
-## Simulation settings
+## Endpoints
 
-- TRON_SIMULATION_ENABLED=false by default
-- TRON_SIMULATION_BALANCE=1000
-- TRON_SIMULATION_TOKEN_SYMBOL=SIMUSD
-- TRON_SIMULATION_TOKEN_DECIMALS=6
+- GET /api/token/network
+- GET /api/token/balance
+- GET /api/token/metadata
+- GET /api/token/native-balance
+- GET /api/token/allowance
+- GET /api/token/history
+- GET /api/token/transactions
+- GET /api/token/transactions/:txID
+- POST /api/token/prepare/:action
+- POST /api/token/wallet/connect
+- POST /api/token/wallet/sign
+- POST /api/token/transactions/:txID/broadcast
 
-The simulation endpoint is read-only and displays a clearly marked configured demo amount. It is not an on-chain token, cannot be transferred, and is not presented as a wallet asset.
+Authenticated routes require a valid app session. The wallet callback is the callback endpoint configured for the wallet integration.
 
-## Token contract notice
+## Contract deployment configuration
 
-token_dev/contracts/FlashUSDT.sol is a custom test contract for MTP Test Dollar (TSTUSD). It is not Tether USD (USDT), is not affiliated with Tether, and is not a redeemable stablecoin. External token operations target the contract address supplied by the user or configured in the backend; mint and burn remain subject to each contract's actual ABI and permissions.
+Contract deployment tooling reads TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and TRON_DEPLOYER_PRIVATE_KEY from the deployment environment. Never commit a private key, provider credential, wallet key or recovery phrase. The deployment key should be stored only in a private secret manager and should be rotated if it was ever committed to repository history.
+
+## Render services
+
+The existing backend and Flutter frontend services can continue using this repository and the existing main branch. Set API_BASE_URL in the frontend build environment to the backend URL. Set TRON_DAPP_URL to the public frontend URL and TRON_WALLET_CALLBACK_URL to the backend callback URL.
