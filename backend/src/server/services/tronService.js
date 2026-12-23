@@ -157,7 +157,7 @@ export async function getAccountHistory(address, limit = 20) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const apiKey = process.env.TRON_API_KEY || process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"];
   const headers = { Accept: "application/json", ...(apiKey ? { "TRON-PRO-API-KEY": apiKey } : {}) };
-  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
+  if (!config.apiUrl) {\n    const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");\n    error.status = 503;\n    throw error;\n  }\n  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
   const addressPath = encodeURIComponent(address);
   const urls = [
     `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
@@ -214,7 +214,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   assertBalanceWriteEnabled(action);
   assertNetworkWritesEnabled(action);
   const enabledName = getTokenActionFeatureFlag(action);
-  if (!enabledName || !envEnabled(enabledName)) throw new Error(`${action} is disabled by Render environment settings`);
+  if (!enabledName || !envEnabled(enabledName, false)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
@@ -256,7 +256,7 @@ export function getWalletDappConfig() {
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun }) {
   assertBalanceWriteEnabled("trx-transfer");
   assertNetworkWritesEnabled("trx-transfer");
-  if (!envEnabled("TRON_TRX_TRANSFER_ENABLED")) throw new Error("TRX transfers are disabled by Render environment settings");
+  if (!envEnabled("TRON_TRX_TRANSFER_ENABLED", false)) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb();
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
