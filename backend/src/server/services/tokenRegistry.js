@@ -10,11 +10,14 @@ export function getConfiguredTokens(network) {
   const selectedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
   const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
   let profileAddress = "";
+  let profilePriceNetwork = "";
   const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
   if (profilesRaw) {
     try {
       const profiles = JSON.parse(profilesRaw);
-      profileAddress = String(profiles.find(item => item && String(item.network || "") === selectedNetwork)?.contractAddress || "").trim();
+      const profile = profiles.find(item => item && String(item.network || "") === selectedNetwork);
+      profileAddress = String(profile?.contractAddress || "").trim();
+      profilePriceNetwork = String(profile?.priceNetwork || "").trim();
     } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
   }
   const legacyAddress = String(process.env.TRON_CONTRACT_ADDRESS || profileAddress || "").trim();
@@ -41,7 +44,7 @@ export function getConfiguredTokens(network) {
       name: String(item.name || ""), symbol: String(item.symbol || ""),
       decimals: item.decimals == null ? null : Number(item.decimals),
       priceSource: String(item.priceSource || "coingecko"),
-      priceNetwork: String(item.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
+      priceNetwork: String(item.priceNetwork || profilePriceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
       priceEnabled: item.priceEnabled !== false,
       priceUsd: item.priceUsd == null ? null : String(item.priceUsd),
       legacy: item.legacy === true
