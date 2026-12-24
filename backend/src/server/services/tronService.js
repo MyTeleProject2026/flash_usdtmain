@@ -343,10 +343,10 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
   }
 }
 
-export function assertBalanceWriteEnabled(action) {
+export function assertBalanceWriteEnabled(action, networkOverride = null) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  if (!networkFeatureEnabled(flag, null, false)) {
+  if (!networkFeatureEnabled(flag, networkOverride, false)) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
     throw error;
@@ -358,7 +358,7 @@ export function getTokenActionFeatureFlag(action) {
 }
 
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
-  assertBalanceWriteEnabled(action);
+  assertBalanceWriteEnabled(action, network);
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
@@ -401,7 +401,7 @@ export function getWalletDappConfig(networkOverride = null) {
 }
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
-  assertBalanceWriteEnabled("trx-transfer");
+  assertBalanceWriteEnabled("trx-transfer", network);
   assertNetworkWritesEnabled("trx-transfer", network);
   if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, false)) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb(network);
