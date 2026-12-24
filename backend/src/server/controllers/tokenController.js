@@ -133,7 +133,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata could not be loaded from the configured network"});
   }
  }
- res.json({network:config.network,chainId:config.chainId,tokens:items,customTokenRegistrationEnabled:!envEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true)});
+ res.json({network:config.network,chainId:config.chainId,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true)});
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  let config;
@@ -310,7 +310,7 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   assertBalanceWriteEnabled(prepared.action,prepared.network);
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
-  if(!actionFlag||!envEnabled(actionFlag, false))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
+  if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, false))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
   const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
   // Claim once before broadcasting. A retry after a network timeout must first
