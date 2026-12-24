@@ -300,8 +300,14 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   if (!native) warnings.push({ source: "native", message: results[0].reason?.message || "Native history is unavailable" });
   if (!trc20) warnings.push({ source: "trc20", message: results[1].reason?.message || "TRC-20 history is unavailable" });
   if (!native && !trc20) {
+    const rateLimited = results
+      .map(result => result.status === "rejected" ? result.reason : null)
+      .find(reason => reason?.status === 429);
     const error = new Error(`Both TRON history endpoints failed. Check TRON_API_URL for the selected network. ${warnings.map(x => x.message).join("; ")}`);
-    error.status = 502;
+    // Preserve provider throttling so the API client can back off instead of
+    // turning an upstream 429 into a misleading gateway error.
+    error.status = rateLimited ? 429 : 502;
+    error.retryAfter = rateLimited?.retryAfter || null;
     throw error;
   }
   return {
