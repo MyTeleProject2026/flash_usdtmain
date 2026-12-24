@@ -66,3 +66,21 @@ test("does not report success when the configured node rejects broadcast", async
   input.web.trx.sendRawTransaction = async () => ({ result: false, code: "SIGERROR" });
   await assert.rejects(() => broadcastSignedTransaction({...input, now}), /rejected/);
 });
+
+test("marks a transport timeout as an ambiguous broadcast outcome", async () => {
+  const input = fixture();
+  input.web.trx.sendRawTransaction = async () => { throw new Error("socket timeout"); };
+  await assert.rejects(
+    () => broadcastSignedTransaction({...input, now}),
+    error => error.message === "socket timeout" && error.broadcastOutcomeUnknown === true
+  );
+});
+
+test("does not classify an explicit node rejection as an ambiguous broadcast", async () => {
+  const input = fixture();
+  input.web.trx.sendRawTransaction = async () => ({ result: false, code: "SIGERROR" });
+  await assert.rejects(
+    () => broadcastSignedTransaction({...input, now}),
+    error => error.providerCode === "SIGERROR" && error.broadcastOutcomeUnknown !== true
+  );
+});

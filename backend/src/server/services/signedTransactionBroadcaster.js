@@ -59,7 +59,15 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
 
 export async function broadcastSignedTransaction({ transaction, prepared, web, network, chainId, now = Date.now() }) {
   const validated = validateSignedTransaction({ transaction, prepared, web, network, chainId, now });
-  const result = await web.trx.sendRawTransaction(transaction);
+  let result;
+  try {
+    result = await web.trx.sendRawTransaction(transaction);
+  } catch (error) {
+    // A transport failure is ambiguous: the node may have accepted the tx
+    // before the response was interrupted. The caller must reconcile by txID.
+    error.broadcastOutcomeUnknown = true;
+    throw error;
+  }
   if (!result?.result) {
     const error = new Error("TRON node rejected the signed transaction");
     error.status = 502;
@@ -67,6 +75,11 @@ export async function broadcastSignedTransaction({ transaction, prepared, web, n
     throw error;
   }
   const returnedId = String(result.txid || result.transaction?.txID || validated.txID).toLowerCase();
-  if (returnedId !== validated.txID) fail(502, "TRON node returned a different transaction ID");
+  if (returnedId !== validated.txID) {
+    const error = new Error("TRON node returned a different transaction ID after accepting the broadcast");
+    error.status = 502;
+    error.broadcastOutcomeUnknown = true;
+    throw error;
+  }
   return { txID: validated.txID, network, status: "submitted", broadcast: true, nodeResult: "accepted" };
 }

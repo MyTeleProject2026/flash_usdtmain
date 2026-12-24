@@ -325,7 +325,15 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
     await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
     return res.status(202).json(result);
   }catch(error){
-    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"prepared"}});
+    // Never reset an attempted broadcast to "prepared": the node may have
+    // accepted the transaction even when the HTTP response was lost.
+    const nextStatus=error.broadcastOutcomeUnknown
+      ?"broadcast_unknown"
+      :error.providerCode?"rejected":"signed";
+    await PreparedTransaction.updateOne(
+      {_id:prepared._id,status:"broadcasting"},
+      {$set:{status:nextStatus,failureReason:error.message||"Broadcast failed"}}
+    );
     throw error;
   }
 });
@@ -345,11 +353,18 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     // the pending/unconfirmed pool before it becomes solidified. This is still
     // pending, never a successful confirmation.
     const observedTx=await web.trx.getTransaction(txID).catch(()=>null);
+    if(observedTx?.txID&&["broadcasting","broadcast_unknown"].includes(prepared.status)){
+      await PreparedTransaction.updateOne(
+        {_id:prepared._id,userId:req.user._id,status:{$in:["broadcasting","broadcast_unknown"]}},
+        {$set:{status:"submitted",failureReason:null}}
+      );
+    }
     if(prepared.status==="confirmed"||prepared.status==="failed"){
       return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",finality:prepared.status==="confirmed"?"solidified":"failed",broadcastSeen:true,blockNumber:prepared.blockNumber??null});
     }
     return res.json({
       txID,network:prepared.network,status:"pending",confirmed:false,
+      submissionStatus:observedTx?.txID?"submitted":prepared.status,
       finality:observedTx?.txID?"included_unconfirmed":"not_yet_observed",
       broadcastSeen:Boolean(observedTx?.txID),blockNumber:null
     });
