@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import DemoCredit from "../models/DemoCredit.js";
 import { envEnabled, getNetworkConfig } from "../services/tronService.js";
 
-function getDemoConfig(networkOverride) {
+export function getDemoConfig(networkOverride) {
   const config = getNetworkConfig(networkOverride);
   if (!config.isTestnet || !config.demoCreditsEnabled || !envEnabled("TRON_DEMO_CREDITS_ENABLED", false)) {
     const error = new Error("Demo credits are available only when the selected Render profile is explicitly enabled as a testnet sandbox.");
