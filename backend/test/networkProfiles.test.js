@@ -51,7 +51,7 @@ test("a disabled profile cannot be activated by the global switch alone",()=>{
 
 
 test("rejects malformed network profile JSON with an actionable configuration error", () => {
- withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"{not-json"},TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"chain"},()=>{
+ withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"{not-json",TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"chain"},()=>{
   assert.throws(()=>getNetworkConfig(),/TRON_NETWORKS_JSON must contain a valid JSON array/);
   assert.throws(()=>getAvailableNetworkProfiles(),/TRON_NETWORKS_JSON must contain valid JSON/);
  });
