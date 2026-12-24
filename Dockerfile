@@ -6,4 +6,4 @@ RUN npm install --omit=dev --no-audit --no-fund
 COPY backend/ ./
 RUN npm run build && npm test
 EXPOSE 3002
-CMD ["npm", "start"]
+CMD ["node", "src/server/server.js"]
