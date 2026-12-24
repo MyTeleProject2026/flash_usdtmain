@@ -8,6 +8,12 @@ export function envEnabled(name, fallback = true) {
   return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
 }
 
+function stripTrailingSlashes(value) {
+  let result = String(value || "");
+  while (result.endsWith("/")) result = result.slice(0, -1);
+  return result;
+}
+
 export function getNetworkConfig(networkOverride = null) {
   const selectedNetwork = String(networkOverride || process.env.TRON_NETWORK || "").trim();
   if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
@@ -71,8 +77,8 @@ export function getNetworkConfig(networkOverride = null) {
   if (apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) throw new Error("Network profile apiKeyEnv must be a valid Render environment-variable name");
   return {
     network: selectedNetwork, chainId,
-    fullHost: rpcUrl.toString().replace(/\/+$/, ""),
-    apiUrl: apiValue.replace(/\/+$/, ""),
+    fullHost: stripTrailingSlashes(rpcUrl.toString()),
+    apiUrl: stripTrailingSlashes(apiValue),
     contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
@@ -274,7 +280,8 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.status = 503;
     throw error;
   }
-  const base = config.apiUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
+  const baseWithNoSlash = stripTrailingSlashes(config.apiUrl);
+  const base = baseWithNoSlash.toLowerCase().endsWith("/v1") ? baseWithNoSlash.slice(0, -3) : baseWithNoSlash;
   const addressPath = encodeURIComponent(address);
   const urls = [
     `${base}/v1/accounts/${addressPath}/transactions?limit=${safeLimit}&only_confirmed=true`,
