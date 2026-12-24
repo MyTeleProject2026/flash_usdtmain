@@ -20,7 +20,7 @@ function getDemoConfig(networkOverride) {
 
 export function parseDemoUnits(amount, decimals) {
   const value = String(amount ?? "").trim();
-  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
+  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
   const [whole, fraction = ""] = value.split(".");
   if (fraction.length > decimals) throw new Error(`Amount supports at most ${decimals} decimal places.`);
   const raw = BigInt(whole) * (10n ** BigInt(decimals)) + BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
@@ -103,7 +103,7 @@ async function buildBalance(userId, network, assetConfig, records) {
 export const getDemoCredits = asyncHandler(async (req, res) => {
   const config = getDemoConfig(req.query.network);
   const records = await DemoCredit.find({ userId: req.user._id, network: config.network })
-    .sort({ createdAt: -1 }).limit(500).lean();
+    .sort({ createdAt: -1 }).lean();
   const balances = await Promise.all(config.demoCreditAssets.map(asset => buildBalance(req.user._id, config.network, asset, records)));
   res.json({
     network: config.network,
