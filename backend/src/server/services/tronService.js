@@ -83,8 +83,22 @@ export function getNetworkConfig(networkOverride = null) {
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
     providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
-    priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim()
+    priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    permissions: profile?.permissions && typeof profile.permissions === "object" && !Array.isArray(profile.permissions)
+      ? profile.permissions : {}
   };
+}
+
+// A profile may override each feature flag independently. If it does not,
+// the matching Render environment variable remains the global default.
+export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
+  const config = getNetworkConfig(networkOverride);
+  const override = config.permissions?.[name];
+  if (override !== undefined && override !== null) {
+    if (typeof override === "boolean") return override;
+    return !["false", "0", "off", "no"].includes(String(override).trim().toLowerCase());
+  }
+  return envEnabled(name, fallback);
 }
 
 export function getAvailableNetworkProfiles() {
@@ -322,7 +336,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   getNetworkConfig(networkOverride);
-  if (!envEnabled("TRON_WRITES_ENABLED", false)) {
+  if (!networkFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
     throw error;
@@ -332,7 +346,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 export function assertBalanceWriteEnabled(action) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  if (!envEnabled(flag, false)) {
+  if (!networkFeatureEnabled(flag, null, false)) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
     throw error;
@@ -347,7 +361,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   assertBalanceWriteEnabled(action);
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
-  if (!enabledName || !envEnabled(enabledName, false)) throw new Error(`${action} is disabled by Render environment settings`);
+  if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
   const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress, network);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
@@ -389,7 +403,7 @@ export function getWalletDappConfig(networkOverride = null) {
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
   assertBalanceWriteEnabled("trx-transfer");
   assertNetworkWritesEnabled("trx-transfer", network);
-  if (!envEnabled("TRON_TRX_TRANSFER_ENABLED", false)) throw new Error("TRX transfers are disabled by Render environment settings");
+  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, false)) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
