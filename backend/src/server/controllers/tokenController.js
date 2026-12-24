@@ -136,9 +136,49 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  res.json({network:config.network,chainId:config.chainId,tokens:items,customTokenRegistrationEnabled:!envEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true)});
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
- getNetworkConfig(req.query.network);
- const enabled=(name,fallback=true)=>networkFeatureEnabled(name,req.query.network,fallback);
- res.json({networkEnabled:enabled("TRON_NETWORK_ENABLED",false),balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),allowanceRead:enabled("TRON_ALLOWANCE_ENABLED"),tokenInfoRead:enabled("TRON_TOKEN_INFO_ENABLED"),historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED"),bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),energyRead:enabled("TRON_ENERGY_ENABLED"),contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),writes:enabled("TRON_WRITES_ENABLED",false),tokenWrite:enabled("TRON_BALANCE_WRITE_ENABLED",false),nativeWrite:enabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",false),transfer:enabled("TRON_TRANSFER_ENABLED",false),tokenWithdraw:enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),approve:enabled("TRON_APPROVE_ENABLED",false),transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),mint:enabled("TRON_MINT_ENABLED",false),burn:enabled("TRON_BURN_ENABLED",false)});
+ let config;
+ try {
+  config=getNetworkConfig(req.query.network);
+ } catch(error) {
+  // A malformed or incomplete operator profile is a configuration response,
+  // not an internal server failure. Never include provider credentials.
+  const status=error.status===403?403:400;
+  return res.status(status).json({
+   network:null,
+   configurationReady:false,
+   configurationError:error.message,
+   capabilities:null
+  });
+ }
+ const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
+ res.json({
+  network:config.network,
+  chainId:config.chainId,
+  configurationReady:true,
+  configurationError:null,
+  networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
+  balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
+  nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
+  allowanceRead:enabled("TRON_ALLOWANCE_ENABLED"),
+  tokenInfoRead:enabled("TRON_TOKEN_INFO_ENABLED"),
+  historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),
+  transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),
+  walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED"),
+  bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
+  energyRead:enabled("TRON_ENERGY_ENABLED"),
+  contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
+  customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
+  writes:enabled("TRON_WRITES_ENABLED",false),
+  tokenWrite:enabled("TRON_BALANCE_WRITE_ENABLED",false),
+  nativeWrite:enabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",false),
+  transfer:enabled("TRON_TRANSFER_ENABLED",false),
+  tokenWithdraw:enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),
+  trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),
+  approve:enabled("TRON_APPROVE_ENABLED",false),
+  transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),
+  mint:enabled("TRON_MINT_ENABLED",false),
+  burn:enabled("TRON_BURN_ENABLED",false)
+ });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
