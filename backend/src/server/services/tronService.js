@@ -84,6 +84,7 @@ export function getNetworkConfig(networkOverride = null) {
     providerApiKeyEnv: apiKeyEnv,
     providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
     priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    allowedContractAddresses: Array.isArray(profile?.allowedContractAddresses) ? profile.allowedContractAddresses.map(x => String(x).trim()).filter(Boolean) : [],
     permissions: profile?.permissions && typeof profile.permissions === "object" && !Array.isArray(profile.permissions)
       ? profile.permissions : {}
   };
@@ -195,7 +196,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     .filter(item => item && (!item.network || String(item.network) === config.network))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
-  const permitted = [config.contractAddress, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
+  const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
   if (envEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", true) && !permitted.includes(normalize(contractAddress))) {
     const error = new Error("Token contract is not permitted by the Render contract allowlist.");
     error.status = 403;
