@@ -347,7 +347,8 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  if (!networkFeatureEnabled(flag, networkOverride, false)) {
+  const enabled = networkOverride == null ? envEnabled(flag, false) : networkFeatureEnabled(flag, networkOverride, false);
+  if (!enabled) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
     throw error;
