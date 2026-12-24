@@ -219,6 +219,7 @@ test("history preserves HTTP 429 and Retry-After when both provider endpoints ar
   const envKeys = ["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_API_KEY","TRON_API_KEY_HEADER"];
   const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   const previousFetch = globalThis.fetch;
+  for (const key of envKeys) delete process.env[key];
   Object.assign(process.env, {
     TRON_NETWORK: "operator-network",
     TRON_NETWORK_ENABLED: "true",
@@ -227,7 +228,6 @@ test("history preserves HTTP 429 and Retry-After when both provider endpoints ar
     TRON_CHAIN_ID: "operator-chain",
     TRON_API_KEY: "provider-key"
   });
-  for (const key of envKeys) if (process.env[key] === undefined) delete process.env[key];
   globalThis.fetch = async () => new Response(JSON.stringify({ Error: "rate limit exceeded" }), {
     status: 429,
     headers: { "content-type": "application/json", "retry-after": "4" }
