@@ -94,7 +94,7 @@ class _DemoCreditScreenState extends State<DemoCreditScreen> {
     final amount = item['amount']?.toString() ?? '0';
     final price = item['marketPriceUsd']?.toString();
     final value = item['indicativeUsdValue']?.toString();
-    final priceLine = price == null ? (item['priceUnavailableReason']?.toString() ?? 'Market quote unavailable') : '$$price per unit';
+    final priceLine = price == null ? (item['priceUnavailableReason']?.toString() ?? 'Market quote unavailable') : '\$$price per unit';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
