@@ -32,16 +32,30 @@ export const formatUsdValue=(raw,decimals,price)=>{
 };
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
- const availableNetworks=getAvailableNetworkProfiles();
+ let availableNetworks;
+ try {
+  availableNetworks=getAvailableNetworkProfiles();
+ } catch(error) {
+  // Report malformed operator configuration as a client-readable configuration
+  // problem; do not collapse it into an opaque HTTP 500.
+  return res.status(400).json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,availableNetworks:[]});
+ }
  const requested=String(req.query.network||"").trim();
  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
  const selected=requested||(
    availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
      ?defaultNetwork:""
  );
- if(!selected)return res.json({network:null,chainId:null,contractAddress:null,availableNetworks});
- const c=getNetworkConfig(selected);
- res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,availableNetworks});
+ if(!selected)return res.json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:availableNetworks.length?"No enabled network is selected":"No network profiles are configured",availableNetworks});
+ try {
+  const c=getNetworkConfig(selected);
+  return res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,configurationReady:true,configurationError:null,availableNetworks});
+ } catch(error) {
+  // Network discovery must remain available even before RPC credentials and
+  // chain metadata have been entered in Render. Never return provider secrets.
+  const status=error.status===403?403:400;
+  return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,availableNetworks});
+ }
 });
 export const getBalance=asyncHandler(async(req,res)=>{
  if(!envEnabled("TRON_BALANCE_READ_ENABLED"))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
