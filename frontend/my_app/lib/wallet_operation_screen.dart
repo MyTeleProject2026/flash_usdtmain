@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
+import 'package:my_app/demo_credit_screen.dart';
 import 'package:my_app/vexa_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -400,6 +401,21 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       const VexaPageIntro(icon: Icons.grid_view_rounded, title: 'Choose an operation',
         subtitle: 'Each action opens its own screen with its own inputs, validation and signing flow.'),
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
+      Padding(padding: const EdgeInsets.only(top: 14, bottom: 12), child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DemoCreditScreen())),
+        child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
+          Container(width: 44, height: 44, decoration: BoxDecoration(color: Colors.orangeAccent.withOpacity(.14), borderRadius: BorderRadius.circular(13)),
+            child: const Icon(Icons.science_outlined, color: Colors.orangeAccent)),
+          const SizedBox(width: 13),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Testnet demo credits', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+            SizedBox(height: 3),
+            Text('Create simulated balances with live reference prices', style: TextStyle(color: VexaColors.muted, fontSize: 11)),
+          ])),
+          const Icon(Icons.chevron_right_rounded, color: VexaColors.muted),
+        ])),
+      )),
       if(_capabilities!=null&&_capabilities!['writes']!=true)
         const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
