@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
@@ -212,4 +212,36 @@ test("provider auth rejects invalid configured header names", () => {
   withEnvironment({ TRON_API_KEY: "operator-key", TRON_API_KEY_HEADER: "bad header" }, () => {
     assert.throws(() => getProviderHeaders(), /valid HTTP header name/);
   });
+});
+
+
+test("history preserves HTTP 429 and Retry-After when both provider endpoints are throttled", async () => {
+  const envKeys = ["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_API_KEY","TRON_API_KEY_HEADER"];
+  const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  Object.assign(process.env, {
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.example",
+    TRON_API_URL: "https://api.operator.example",
+    TRON_CHAIN_ID: "operator-chain",
+    TRON_API_KEY: "provider-key"
+  });
+  for (const key of envKeys) if (process.env[key] === undefined) delete process.env[key];
+  globalThis.fetch = async () => new Response(JSON.stringify({ Error: "rate limit exceeded" }), {
+    status: 429,
+    headers: { "content-type": "application/json", "retry-after": "4" }
+  });
+  try {
+    await assert.rejects(
+      getAccountHistory("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", 10),
+      error => error.status === 429 && error.retryAfter === "4"
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const key of envKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+  }
 });
