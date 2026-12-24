@@ -48,3 +48,19 @@ test("a disabled profile cannot be activated by the global switch alone",()=>{
   TRON_NETWORKS_JSON:JSON.stringify([{network:"operator-chain",chainId:"x",rpcUrl:"https://rpc.example",enabled:false}])
  },()=>assert.throws(()=>getNetworkConfig(),/profile is disabled/));
 });
+
+
+test("rejects malformed network profile JSON with an actionable configuration error", () => {
+ withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"{not-json"},TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"chain"},()=>{
+  assert.throws(()=>getNetworkConfig(),/TRON_NETWORKS_JSON must contain a valid JSON array/);
+  assert.throws(()=>getAvailableNetworkProfiles(),/TRON_NETWORKS_JSON must contain valid JSON/);
+ });
+});
+
+test("rejects duplicate and malformed network profile names", () => {
+ withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:JSON.stringify([
+  {network:"operator-network",chainId:"a",rpcUrl:"https://rpc-a.example"},
+  {network:"operator-network",chainId:"b",rpcUrl:"https://rpc-b.example"}
+ ])},()=>assert.throws(()=>getNetworkConfig(),/duplicate network names/));
+ withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:JSON.stringify([{network:"bad network"}])},()=>assert.throws(()=>getAvailableNetworkProfiles(),/valid network name/));
+});
