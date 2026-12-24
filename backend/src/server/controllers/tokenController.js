@@ -267,7 +267,7 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
   const config=getNetworkConfig(prepared.network);
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
-  assertBalanceWriteEnabled(prepared.action);
+  assertBalanceWriteEnabled(prepared.action,prepared.network);
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
   if(!actionFlag||!envEnabled(actionFlag, false))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
@@ -291,11 +291,11 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
 });
 
 export const verifyTransaction=asyncHandler(async(req,res)=>{
-  if(!networkFeatureEnabled("TRON_TRANSACTION_VERIFY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction verification is disabled by Render environment settings"});
   const txID=String(req.params.txID||"").toLowerCase();
   if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
   const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id});
   if(!prepared)return res.status(404).json({message:"Transaction record not found for this account"});
+  if(!networkFeatureEnabled("TRON_TRANSACTION_VERIFY_ENABLED", prepared.network))return res.status(403).json({message:"Transaction verification is disabled by Render environment settings"});
   const config=getNetworkConfig(prepared.network);
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Transaction network configuration differs from the network used when it was prepared",status:prepared.status});
   const web=getTronWeb(prepared.network);
