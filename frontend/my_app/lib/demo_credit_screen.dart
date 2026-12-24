@@ -67,7 +67,7 @@ class _DemoCreditScreenState extends State<DemoCreditScreen> {
       setState(() => _error = 'No demo assets are configured for this testnet profile.');
       return;
     }
-    if (!RegExp(r'^\d+(?:\.\d+)?).hasMatch(amount)) {
+    if (!RegExp(r'^\d+(?:\.\d+)?$').hasMatch(amount)) {
       setState(() => _error = 'Enter a valid amount greater than zero.');
       return;
     }
