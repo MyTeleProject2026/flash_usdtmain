@@ -245,7 +245,10 @@ async function readHistoryJson(response, source) {
 
   if (!response.ok) {
     const error = new Error(`TRON ${source} history API returned HTTP ${response.status} (${contentType})`);
-    error.status = 502;
+    // Preserve provider throttling so clients can back off instead of treating
+    // HTTP 429 as an indistinguishable gateway failure.
+    error.status = response.status === 429 ? 429 : 502;
+    error.retryAfter = response.headers.get("retry-after") || null;
     throw error;
   }
 
