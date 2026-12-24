@@ -184,7 +184,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   const web=getTronWeb(prepared.network),c=getWalletDappConfig(prepared.network);
   if(!validAddress(web,loginAddress))return res.status(400).json({message:"Valid connected wallet address required"});
   if(prepared.status!=="prepared"||prepared.expiresAt<=new Date())return res.status(409).json({message:"Prepared transaction is expired or no longer available for signing"});
-  assertBalanceWriteEnabled(prepared.action);
+  assertBalanceWriteEnabled(prepared.action,prepared.network);
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
   if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, false))return res.status(403).json({message:"This transaction action is disabled by current Render environment settings"});
@@ -198,7 +198,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(!web.isAddress(web.address.fromHex(v.to_address||""))||!/^[0-9]+$/.test(String(v.amount||""))||BigInt(v.amount)<=0n)return res.status(400).json({message:"Invalid native TRX transfer"});
   }else if(contract.type==="TriggerSmartContract"){
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
-    const target=web.address.fromHex(v.contract_address),configured=getNetworkConfig(prepared.network).contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...registry,...(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
+    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, true)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
   }
