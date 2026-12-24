@@ -67,24 +67,35 @@ export function getNetworkConfig(networkOverride = null) {
     }
   }
   const networkKind = classifyNetworkProfile(profile, selectedNetwork);
-  const swiftNodesRpcValue = String(process.env.SWIFTNODES_TRON_RPC_URL || "").trim();
-  // SwiftNodes' documented /rpc/tron endpoint is the TRON mainnet endpoint.
-  // Use it for mainnet profiles, but never route Nile/Shasta profiles to mainnet.
-  const rpcValue = networkKind === "mainnet" && swiftNodesRpcValue
-    ? swiftNodesRpcValue
-    : String(profile?.rpcUrl ?? (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) ?? "").trim();
+  const networkName = selectedNetwork.toLowerCase();
+  const swiftNodesRpcByProfile = networkName.includes("nile")
+    ? process.env.SWIFTNODES_TRON_NILE_RPC_URL
+    : networkName.includes("shasta")
+      ? process.env.SWIFTNODES_TRON_SHASTA_RPC_URL
+      : networkKind === "mainnet"
+        ? process.env.SWIFTNODES_TRON_RPC_URL
+        : "";
+  // Each SwiftNodes TRON network has a distinct endpoint. The API key is shared,
+  // but the RPC URL must match the selected chain profile.
+  const rpcValue = String(swiftNodesRpcByProfile || profile?.rpcUrl ||
+    (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) || "").trim();
   if (!rpcValue) {
     const message = networkKind === "testnet"
       ? "The selected testnet requires its own profile rpcUrl or TRON_TESTNET_RPC_URL; the SwiftNodes /rpc/tron endpoint is mainnet-only."
-      : "The selected network requires rpcUrl in TRON_NETWORKS_JSON or a matching Render RPC environment variable";
+      : "The selected network requires rpcUrl in TRON_NETWORKS_JSON or a matching Render RPC environment variable (TRON_RPC_URL or a network-specific SwiftNodes URL)";
     throw new Error(message);
   }
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error("The selected network RPC endpoint must be a valid HTTPS URL"); }
   if (rpcUrl.protocol !== "https:") throw new Error("The selected network RPC endpoint must use HTTPS");
   const usesSwiftNodes = rpcUrl.hostname.toLowerCase() === "rpc.swiftnodes.io";
-  if (usesSwiftNodes && networkKind !== "mainnet") {
-    throw new Error("The configured SwiftNodes TRON endpoint is documented for mainnet; configure a network-specific RPC URL for this testnet or custom network.");
+  if (usesSwiftNodes) {
+    const expectedSwiftNodesPath = networkName.includes("nile") ? "/rpc/tron-nile"
+      : networkName.includes("shasta") ? "/rpc/tron-shasta"
+      : networkKind === "mainnet" ? "/rpc/tron" : null;
+    if (!expectedSwiftNodesPath || rpcUrl.pathname.replace(/\/+$/, "") !== expectedSwiftNodesPath) {
+      throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
+    }
   }
   const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
