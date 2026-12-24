@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_TESTNET_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_API_KEY","TRON_API_KEY_HEADER","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_API_KEY"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_TESTNET_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_API_KEY","TRON_API_KEY_HEADER","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -79,6 +79,37 @@ test("uses the shared SwiftNodes endpoint and x-api-key header for a mainnet pro
   assert.equal(config.usesSwiftNodes,true);
   assert.deepEqual(getProviderHeaders("mainnet"),{"x-api-key":"sn_test_secret"});
  });
+});
+
+test("routes Nile and Shasta profiles to their dedicated SwiftNodes endpoints using the shared key",()=>{
+ for (const [network, rpcKey, path] of [
+  ["nile","SWIFTNODES_TRON_NILE_RPC_URL","/rpc/tron-nile"],
+  ["shasta","SWIFTNODES_TRON_SHASTA_RPC_URL","/rpc/tron-shasta"]
+ ]) {
+  withEnv({
+   TRON_NETWORK:network,
+   TRON_NETWORK_ENABLED:"true",
+   TRON_NETWORKS_JSON:JSON.stringify([{network,isTestnet:true,chainId:network+"-chain",rpcUrl:"https://old-testnet.example"}]),
+   SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+   [rpcKey]:"https://rpc.swiftnodes.io"+path,
+   SWIFTNODES_API_KEY:"sn_test_secret"
+  },()=>{
+   const config=getNetworkConfig();
+   assert.equal(config.fullHost,"https://rpc.swiftnodes.io"+path);
+   assert.equal(config.isTestnet,true);
+   assert.equal(config.usesSwiftNodes,true);
+   assert.deepEqual(getProviderHeaders(network),{"x-api-key":"sn_test_secret"});
+  });
+ }
+});
+
+test("rejects a SwiftNodes endpoint whose network path does not match the selected profile",()=>{
+ withEnv({
+  TRON_NETWORK:"nile",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"nile",isTestnet:true,chainId:"nile-chain",rpcUrl:"https://rpc.swiftnodes.io/rpc/tron"}]),
+  SWIFTNODES_API_KEY:"sn_test_secret"
+ },()=>assert.throws(()=>getNetworkConfig(),/path must match the selected profile/));
 });
 
 test("does not route a Nile profile to the SwiftNodes mainnet endpoint",()=>{
