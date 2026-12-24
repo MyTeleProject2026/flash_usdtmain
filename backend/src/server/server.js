@@ -9,6 +9,7 @@ import demoCreditRoutes from "./routes/demoCreditRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import DemoCredit from "./models/DemoCredit.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
@@ -69,6 +70,7 @@ async function start() {
     }
   }
   await PreparedTransaction.createIndexes();
+  await DemoCredit.createIndexes();
   httpServer = app.listen(port, () => console.log(`API listening on ${port}`));
 }
 start().catch(error => { console.error("Startup failed:", error.message); process.exit(1); });
