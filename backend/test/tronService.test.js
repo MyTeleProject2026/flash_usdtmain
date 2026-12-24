@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
@@ -244,4 +244,27 @@ test("history preserves HTTP 429 and Retry-After when both provider endpoints ar
       else process.env[key] = previousEnv[key];
     }
   }
+});
+
+
+test("network profile permissions override global allowlist and write settings", () => {
+  withEnvironment({
+    TRON_NETWORK: "profile-a",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_CONTRACT_ALLOWLIST_ENABLED: "true",
+    TRON_WRITES_ENABLED: "false",
+    TRON_NETWORKS_JSON: JSON.stringify([
+      { network: "profile-a", chainId: "chain-a", rpcUrl: "https://rpc-a.example", enabled: true,
+        permissions: { TRON_CONTRACT_ALLOWLIST_ENABLED: false, TRON_WRITES_ENABLED: true, TRON_TRANSFER_ENABLED: true } },
+      { network: "profile-b", chainId: "chain-b", rpcUrl: "https://rpc-b.example", enabled: true,
+        permissions: { TRON_CONTRACT_ALLOWLIST_ENABLED: true, TRON_WRITES_ENABLED: false, TRON_TRANSFER_ENABLED: false } }
+    ])
+  }, () => {
+    assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", "profile-a", true), false);
+    assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", "profile-b", true), true);
+    assert.equal(networkFeatureEnabled("TRON_WRITES_ENABLED", "profile-a", false), true);
+    assert.equal(networkFeatureEnabled("TRON_WRITES_ENABLED", "profile-b", false), false);
+    assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED", "profile-a", false), true);
+    assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED", "profile-b", false), false);
+  });
 });
