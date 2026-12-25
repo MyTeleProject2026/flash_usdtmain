@@ -1,3 +1,5 @@
+import { getNetworkProfile } from "./tronService.js";
+
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
 
