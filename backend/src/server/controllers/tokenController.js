@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, envEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -103,6 +103,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
+ if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network, false))return res.status(403).json({message:"Token metadata reads are disabled by Render environment settings"});
  const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);
  const decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
  const decimals=Number(decimalsRaw);
@@ -118,6 +119,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
  res.json({network:config.network,chainId:config.chainId,contractAddress,name,symbol,decimals});
 });
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
+ if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network, false))return res.status(403).json({message:"Token registry and metadata reads are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network);
  const tokens=getConfiguredTokens(config.network);
  const items=[];
@@ -179,7 +181,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    availableNetworks,capabilities:null
   });
  }
- const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
+ const enabled=(name,fallback=false)=>networkFeatureEnabled(name,config.network,fallback);
+ const envFlag=name=>envEnabled(name,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -216,7 +219,13 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   approve:enabled("TRON_APPROVE_ENABLED",false),
   transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),
   mint:enabled("TRON_MINT_ENABLED",false),
-  burn:enabled("TRON_BURN_ENABLED",false)
+  burn:enabled("TRON_BURN_ENABLED",false),
+  writeRestrictions:{
+   testnetOnly:envFlag("TRON_TESTNET_ONLY_WRITES"),
+   mainnetOnly:envFlag("TRON_MAINNET_ONLY_WRITES")
+  },
+  permissionSource:"render-environment",
+  networkProfilePermissionsIgnored:true
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network, false))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
@@ -464,6 +473,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
 });
 
 export const listPreparedTransactions=asyncHandler(async(req,res)=>{
+  if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network, false))return res.status(403).json({message:"Transaction history reads are disabled by Render environment settings"});
   const limit=Math.max(1,Math.min(Number(req.query.limit)||50,100));
   const records=await PreparedTransaction.find({userId:req.user._id})
     .sort({createdAt:-1}).limit(limit)
