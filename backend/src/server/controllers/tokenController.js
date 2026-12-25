@@ -244,7 +244,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     txID:String(transaction?.txID||""),userId:req.user._id
   });
   if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
-  const web=getTronWeb(prepared.network),c=getWalletDappConfig(prepared.network);
+  const web=getTronWeb(prepared.network),c=localSigning?null:getWalletDappConfig(prepared.network);
   if(!validAddress(web,loginAddress))return res.status(400).json({message:"Valid connected wallet address required"});
   if(prepared.status!=="prepared"||prepared.expiresAt<=new Date())return res.status(409).json({message:"Prepared transaction is expired or no longer available for signing"});
   assertBalanceWriteEnabled(prepared.action,prepared.network);
