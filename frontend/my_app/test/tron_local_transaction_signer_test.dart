@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:on_chain/tron.dart';
+import 'package:on_chain/tron/tron.dart';
 import 'package:my_app/services/tron_local_transaction_signer.dart';
 
 void main() {
-  const privateKey =
-      '43985273a3d94eb753fe6acfd7003e88254effce1eb53e2e97b8522558a98038';
+  final privateKeyBytes = List<int>.filled(32, 0)..[31] = 1;
+  final privateKey = privateKeyBytes
+      .map((value) => value.toRadixString(16).padLeft(2, '0'))
+      .join();
   const recipient = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
 
   Map<String, dynamic> unsignedTransaction(String ownerAddress) {
@@ -30,7 +32,7 @@ void main() {
   }
 
   test('signs canonical TRON transaction data with the local key', () {
-    final key = TronPrivateKey.fromHex(privateKey);
+    final key = TronPrivateKey.fromBytes(privateKeyBytes);
     final address = key.publicKey().toAddress().address;
     key.dispose();
     final unsigned = unsignedTransaction(address);
