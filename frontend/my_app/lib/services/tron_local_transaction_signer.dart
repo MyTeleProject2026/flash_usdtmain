@@ -85,7 +85,10 @@ class TronLocalTransactionSigner {
         );
       }
 
-      final signature = key.sign(_decodeHex(calculatedTxId)).toList();
+      // TronPrivateKey.sign hashes its input with SHA-256 internally.
+      // Sign the protobuf raw_data bytes here (not the already-hashed txID),
+      // so the digest is exactly SHA-256(raw_data), as required by TRON.
+      final signature = key.sign(rawDataBytes).toList();
       if (signature.length != 65) {
         throw const FormatException(
           'The local signer returned an invalid TRON signature length.',
