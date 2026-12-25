@@ -145,3 +145,16 @@ test("uses the SwiftNodes API key only for the SwiftNodes RPC endpoint", () => {
   assert.deepEqual(getProviderHeaders("mainnet","https://api.trongrid.io"),{"TRON-PRO-API-KEY":"history-secret"});
  });
 });
+
+test("honors a dedicated history API key header without reusing the SwiftNodes header", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_API_KEY:"swift-secret",
+  TRON_API_URL:"https://history.example",
+  TRON_HISTORY_API_KEY:"history-secret",
+  TRON_HISTORY_API_KEY_HEADER:"X-TRON-HISTORY-KEY"
+ },()=>{
+  assert.deepEqual(getProviderHeaders("mainnet","https://history.example"),{"X-TRON-HISTORY-KEY":"history-secret"});
+ });
+});
