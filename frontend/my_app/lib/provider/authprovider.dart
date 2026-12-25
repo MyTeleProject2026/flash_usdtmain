@@ -83,7 +83,8 @@ class authprovider with ChangeNotifier {
       }
     }
     if(response.statusCode<200||response.statusCode>=300){
-      throw Exception(decoded['message']?.toString()??'API request failed (HTTP ${response.statusCode}).');
+      final detail=decoded['message']?.toString()??decoded['configurationError']?.toString()??decoded['error']?.toString();
+      throw Exception(detail??'API request failed (HTTP ${response.statusCode}).');
     }
     return decoded;
   }
