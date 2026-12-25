@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -130,4 +130,18 @@ test("rejects Birdeye as a TRON RPC endpoint when no supported endpoint is confi
   TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
   TRON_CHAIN_ID:"tron-mainnet"
  },()=>assert.throws(()=>getNetworkConfig(),/Birdeye is not a compatible TRON JSON-RPC endpoint/));
+});
+
+test("uses the SwiftNodes API key only for the SwiftNodes RPC endpoint", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_API_KEY:"swift-secret",
+  TRON_API_URL:"https://api.trongrid.io",
+  TRON_HISTORY_API_KEY:"history-secret"
+ },()=>{
+  assert.deepEqual(getProviderHeaders("mainnet","https://rpc.swiftnodes.io/rpc/tron"),{"x-api-key":"swift-secret"});
+  assert.deepEqual(getProviderHeaders("mainnet","https://api.trongrid.io"),{"TRON-PRO-API-KEY":"history-secret"});
+ });
 });
