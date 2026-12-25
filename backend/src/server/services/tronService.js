@@ -404,13 +404,13 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     item && (!item.network || String(item.network) === config.network) &&
     item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
   ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
+    network: config.network,
     contractAddress,
     decimals: config.decimals,
     priceSource: config.priceSource || "none",
     priceNetwork: config.priceNetwork,
     priceUsd: config.priceUsd ?? null,
     priceEnabled: config.priceEnabled,
-    priceEnabled: true,
     legacy: true
   } : null);
   try {
@@ -623,7 +623,7 @@ export function createTronLinkDeepLink(request) {
   return `tronlinkoutside://pull.activity?param=${encodeURIComponent(JSON.stringify(request))}`;
 }
 export function getWalletDappConfig(networkOverride = null) {
-  const dappUrl = process.env.TRON_DAPP_URL, callbackUrl = process.env.TRON_WALLET_CALLBACK_URL;
+  const dappUrl = getNetworkEnvValue("TRON_DAPP_URL", networkOverride, ""), callbackUrl = getNetworkEnvValue("TRON_WALLET_CALLBACK_URL", networkOverride, "");
   if (!dappUrl || !/^https:\/\//i.test(dappUrl)) throw new Error("TRON_DAPP_URL must be a public HTTPS URL");
   if (!callbackUrl || !/^https:\/\//i.test(callbackUrl)) throw new Error("TRON_WALLET_CALLBACK_URL must be a public HTTPS URL");
   const config = getNetworkConfig(networkOverride);
