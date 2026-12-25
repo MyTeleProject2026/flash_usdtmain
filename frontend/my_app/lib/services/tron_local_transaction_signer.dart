@@ -1,4 +1,4 @@
-import 'package:on_chain/tron.dart';
+import 'package:on_chain/tron/tron.dart';
 
 /// Signs an already-built TRON transaction locally.
 ///
