@@ -400,7 +400,12 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       const VexaPageIntro(icon: Icons.grid_view_rounded, title: 'Choose an operation',
         subtitle: 'Each action opens its own screen with its own inputs, validation and signing flow.'),
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
-      if(_capabilities!=null&&_capabilities!['writes']!=true)
+      if(_capabilities!=null&&_capabilities!['configurationReady']==false)
+        VexaNotice(
+          message:(_capabilities!['configurationError']??_capabilities!['message']??'The selected TRON network is not configured. Check the operator settings in Render.').toString(),
+          icon:Icons.warning_amber_rounded,
+        ),
+      if(_capabilities!=null&&_capabilities!['configurationReady']!=false&&_capabilities!['writes']!=true)
         const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
       ..._operations.map((item) {
