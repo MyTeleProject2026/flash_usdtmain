@@ -199,7 +199,7 @@ export function getNetworkConfig(networkOverride = null) {
     try { apiUrl = new URL(apiValue); } catch { throw new Error("The selected network REST API endpoint must be a valid HTTPS URL"); }
     if (apiUrl.protocol !== "https:") throw new Error("The selected network REST API endpoint must use HTTPS");
   }
-  const apiKeyEnv = String(profile?.apiKeyEnv || process.env.TRON_API_KEY_ENV || "").trim();
+  const apiKeyEnv = String(profile?.apiKeyEnv || (legacyDefaultMatches ? process.env.TRON_API_KEY_ENV : "") || "").trim();
   if (apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) throw new Error("Network profile apiKeyEnv must be a valid Render environment-variable name");
   return {
     network: selectedNetwork, chainId,
@@ -208,7 +208,7 @@ export function getNetworkConfig(networkOverride = null) {
     contractAddress: String(profile?.contractAddress || (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || "").trim(),
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
-    providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
+    providerApiKeyHeader: String(profile?.apiKeyHeader || (legacyDefaultMatches ? process.env.TRON_API_KEY_HEADER : "") || "").trim(),
     historyApiKeyEnv: String(profile?.historyApiKeyEnv || "").trim(),
     historyApiKeyHeader: String(profile?.historyApiKeyHeader || (legacyDefaultMatches ? process.env.TRON_HISTORY_API_KEY_HEADER : "") || "").trim(),
     useLegacyHistoryApiKey: legacyDefaultMatches,
@@ -323,9 +323,9 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     (isHistoryEndpoint && config?.historyApiKeyEnv ? process.env[config.historyApiKeyEnv] : "") ||
     (isHistoryEndpoint && config?.useLegacyHistoryApiKey ? process.env.TRON_HISTORY_API_KEY : "") ||
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
-    process.env.TRON_API_KEY ||
-    process.env["TRON-PRO-API-KEY"] ||
-    process.env.TRONGRID_API_KEY ||
+    (config?.useLegacyHistoryApiKey ? process.env.TRON_API_KEY : "") ||
+    (config?.useLegacyHistoryApiKey ? process.env["TRON-PRO-API-KEY"] : "") ||
+    (config?.useLegacyHistoryApiKey ? process.env.TRONGRID_API_KEY : "") ||
     ""
   ).trim();
   if (!apiKey) return {};
@@ -333,7 +333,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     (isHistoryEndpoint ? config?.historyApiKeyHeader : "") ||
     (isHistoryEndpoint && config?.useLegacyHistoryApiKey ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
     config?.providerApiKeyHeader ||
-    process.env.TRON_API_KEY_HEADER ||
+    (config?.useLegacyHistoryApiKey ? process.env.TRON_API_KEY_HEADER : "") ||
     "TRON-PRO-API-KEY"
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
