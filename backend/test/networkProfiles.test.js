@@ -189,3 +189,49 @@ test("rejects SwiftNodes API credentials embedded in the RPC URL", () => {
   error=>/Do not put SwiftNodes credentials in the RPC URL/.test(error.message) && !error.message.includes("must-not-be-in-url")
  ));
 });
+
+
+test("accepts custom Render profile IDs with explicit networkType and profile RPC precedence",()=>{
+ withEnv({
+  TRON_NETWORK:"operator-chain-a",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([{
+   network:"operator-chain-a",
+   displayName:"Operator Chain A",
+   networkType:"testnet",
+   chainId:"chain-a-77",
+   rpcUrl:"https://profile-rpc.example",
+   apiUrl:"https://profile-api.example",
+   enabled:true
+  }]),
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
+  TRON_TESTNET_RPC_URL:"https://legacy-testnet-rpc.example"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.network,"operator-chain-a");
+  assert.equal(config.networkKind,"testnet");
+  assert.equal(config.fullHost,"https://profile-rpc.example");
+  assert.equal(config.apiUrl,"https://profile-api.example");
+  const [profile]=getAvailableNetworkProfiles();
+  assert.equal(profile.displayName,"Operator Chain A");
+  assert.equal(profile.networkType,"testnet");
+  assert.equal(profile.enabled,true);
+ });
+});
+
+test("custom profiles remain fail-closed for testnet-only writes unless explicitly typed as testnet",()=>{
+ withEnv({
+  TRON_NETWORK:"operator-chain-unknown",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:JSON.stringify([{
+   network:"operator-chain-unknown",
+   chainId:"custom-1",
+   rpcUrl:"https://custom-rpc.example",
+   enabled:true
+  }])
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.networkKind,"unknown");
+ });
+});
