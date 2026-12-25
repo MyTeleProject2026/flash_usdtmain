@@ -15,9 +15,14 @@ function stripTrailingSlashes(value) {
 }
 
 function classifyNetworkProfile(profile, selectedNetwork) {
+  const explicitType = String(profile?.networkType || profile?.type || "").trim().toLowerCase();
+  if (["testnet", "devnet"].includes(explicitType)) return "testnet";
+  if (["mainnet", "production"].includes(explicitType)) return "mainnet";
   const explicitTestnet = profile?.isTestnet;
   if (explicitTestnet === true || ["true", "1", "yes"].includes(String(explicitTestnet ?? "").trim().toLowerCase())) return "testnet";
-  if (explicitTestnet === false || ["false", "0", "no"].includes(String(explicitTestnet ?? "").trim().toLowerCase()) || profile?.isMainnet === true) return "mainnet";
+  const explicitMainnet = profile?.isMainnet;
+  if (explicitTestnet === false || ["false", "0", "no"].includes(String(explicitTestnet ?? "").trim().toLowerCase()) ||
+      explicitMainnet === true || ["true", "1", "yes"].includes(String(explicitMainnet ?? "").trim().toLowerCase())) return "mainnet";
   const name = String(profile?.network || selectedNetwork || "").trim().toLowerCase();
   if (["nile", "shasta", "testnet", "devnet"].includes(name) || /(^|[._-])(nile|shasta|testnet|devnet)([._-]|$)/.test(name)) return "testnet";
   if (["main", "mainnet", "tron", "production", "prod"].includes(name) || /(^|[._-])(mainnet|tron|production|prod)([._-]|$)/.test(name)) return "mainnet";
@@ -88,7 +93,7 @@ export function getNetworkConfig(networkOverride = null) {
       : networkKind === "mainnet"
         ? process.env.SWIFTNODES_TRON_RPC_URL
         : "";
-  const rpcValue = String(swiftNodesRpcByProfile || profile?.rpcUrl ||
+  const rpcValue = String(profile?.rpcUrl || swiftNodesRpcByProfile ||
     (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) || "").trim();
   if (!rpcValue) {
     const message = networkKind === "testnet"
@@ -173,6 +178,8 @@ export function getAvailableNetworkProfiles() {
       : kind === "mainnet" ? "TRON_MAINNET_ENABLED" : null;
     return [{
       network,
+      displayName: network,
+      networkType: kind,
       chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
       selected: true,
       enabled: envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
@@ -204,6 +211,8 @@ export function getAvailableNetworkProfiles() {
     const profileEnabled = item.enabled !== false && !["false", "0", "off", "no"].includes(String(item.enabled).trim().toLowerCase());
     return {
       network,
+      displayName: String(item.displayName || item.label || network).trim(),
+      networkType: kind,
       chainId: item.chainId == null ? null : String(item.chainId),
       selected: network === selected,
       enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
