@@ -5,7 +5,7 @@ import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, networkFeatureEnabled, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
-import { broadcastSignedTransaction } from "../services/signedTransactionBroadcaster.js";
+import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
@@ -239,7 +239,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
 });
 export const createWalletConnect=asyncHandler(async(req,res)=>{const network=String(req.body?.network||"").trim()||null;if(!networkFeatureEnabled("TRON_WALLET_CONNECT_ENABLED", network))return res.status(403).json({message:"Wallet connection is disabled by Render environment settings"});getTronWeb(network);const c=getWalletDappConfig(network),actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);callbackUrl.searchParams.set("token",callbackToken);const expiresAt=new Date(Date.now()+5*60*1000);await WalletRequest.create({actionId,userId:req.user._id,action:"login",network:c.network,chainId:c.chainId,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),expiresAt});const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"login",actionId};res.json({actionId,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt});});
 export const createWalletSign=asyncHandler(async(req,res)=>{
-  const {transaction,loginAddress,method}=req.body||{};
+  const {transaction,loginAddress,method,localSigning=false,signedTransaction}=req.body||{};
   const prepared=await PreparedTransaction.findOne({
     txID:String(transaction?.txID||""),userId:req.user._id
   });
@@ -264,6 +264,35 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, true)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
+  }
+  if(localSigning===true){
+    if(!signedTransaction||typeof signedTransaction!=="object"||Array.isArray(signedTransaction)){
+      return res.status(400).json({message:"A locally signed transaction payload is required"});
+    }
+    const checked=validateSignedTransaction({
+      transaction:signedTransaction,
+      prepared:prepared.toObject(),
+      web,
+      network:prepared.network,
+      chainId:prepared.chainId
+    });
+    if(checked.txID!==String(transaction.txID).toLowerCase()){
+      return res.status(400).json({message:"Local signature does not match the prepared transaction"});
+    }
+    const claimed=await PreparedTransaction.updateOne(
+      {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
+      {$set:{status:"signed",failureReason:null}}
+    );
+    if(claimed.modifiedCount!==1){
+      return res.status(409).json({message:"Prepared transaction is expired, already signed, or no longer available"});
+    }
+    return res.json({
+      txID:checked.txID,
+      network:prepared.network,
+      chainId:prepared.chainId,
+      status:"signed",
+      localSigning:true
+    });
   }
   // Atomically claim the prepared transaction so two concurrent signing
   // requests cannot create multiple wallet-approval requests for the same tx.
