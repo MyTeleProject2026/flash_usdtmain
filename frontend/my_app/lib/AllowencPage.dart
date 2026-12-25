@@ -87,6 +87,7 @@ class _AllowancePageState extends State<AllowancePage> {
       return;
     }
     await _loadPolicy();
+    if (!mounted) return;
     if (!_allowanceReadEnabled) {
       setState(() => _error = 'Allowance reads are disabled by the Render operator for this network.');
       return;
@@ -149,6 +150,7 @@ class _AllowancePageState extends State<AllowancePage> {
   Future<void> _approve() async {
     final auth = context.read<authprovider>();
     await _loadPolicy();
+    if (!mounted) return;
     if (!_approveEnabled) {
       setState(() => _actionMessage = 'Token approvals are disabled by the Render operator for this network.');
       return;
