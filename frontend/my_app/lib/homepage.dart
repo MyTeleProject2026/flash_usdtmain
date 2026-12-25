@@ -277,7 +277,7 @@ class _HomeScreenState extends State<HomeScreen>{
                 ? auth.selectedNetwork : null,
             dropdownColor: VexaColors.panel,
             style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Active network',
               helperText: _networks.where((item)=>item['enabled']==true).length==1
                   ? 'The only profile enabled by the platform operator.'
