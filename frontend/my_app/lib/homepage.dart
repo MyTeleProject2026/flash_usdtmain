@@ -140,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen>{
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
      _customTokenRegistrationEnabled=results[3]!['customTokenRegistrationEnabled']==true;
     }
-    _capabilities=capabilityResult??_capabilities;
+    _capabilities=capabilityResult;
     _customTokens=savedCustomTokens;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
      final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
