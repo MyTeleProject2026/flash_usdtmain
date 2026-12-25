@@ -268,7 +268,7 @@ test("Render boolean profile switches select Nile without editing existing profi
   assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron-nile");
   assert.equal(config.apiUrl,"https://nile-api.example");
   assert.equal(config.contractAddress,"TNileContract");
-  assert.equal(process.env.TRON_NETWORKS_JSON.includes("Existing Mainnet Profile"),false);
+  assert.equal(process.env.TRON_NETWORKS_JSON.includes("Existing Mainnet Profile"),true);
   assert.match(process.env.TRON_NETWORKS_JSON,/mainnet/);
  });
 });
