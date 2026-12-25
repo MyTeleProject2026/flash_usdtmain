@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getWalletCapabilities } from "../src/server/controllers/tokenController.js";
 
-const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_TESTNET_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_TESTNET_RPC_URL", "TRON_CHAIN_ID"];
+const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_TESTNET_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_TESTNET_RPC_URL", "TRON_CHAIN_ID", "TRON_ALLOWANCE_ENABLED"];
 async function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -22,6 +22,34 @@ function responseRecorder() {
     json(body) { this.body = body; return this; }
   };
 }
+
+
+test("allowance reads are disabled in capabilities unless explicitly enabled", async () => {
+  await withEnv({
+    TRON_NETWORK: "nile",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_TESTNET_ENABLED: "true",
+    TRON_RPC_URL: "https://nile-rpc.example",
+    TRON_CHAIN_ID: "nile-chain"
+  }, async () => {
+    const response = responseRecorder();
+    await getWalletCapabilities({ query: {} }, response);
+    assert.equal(response.body.configurationReady, true);
+    assert.equal(response.body.allowanceRead, false);
+  });
+  await withEnv({
+    TRON_NETWORK: "nile",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_TESTNET_ENABLED: "true",
+    TRON_RPC_URL: "https://nile-rpc.example",
+    TRON_CHAIN_ID: "nile-chain",
+    TRON_ALLOWANCE_ENABLED: "true"
+  }, async () => {
+    const response = responseRecorder();
+    await getWalletCapabilities({ query: {} }, response);
+    assert.equal(response.body.allowanceRead, true);
+  });
+});
 
 test("capabilities discovery returns an actionable configuration response for non-array TRON_NETWORKS_JSON", async () => {
   await withEnv({

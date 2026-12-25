@@ -116,10 +116,16 @@ export function getNetworkConfig(networkOverride = null) {
   }
   const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
-  const decimals = Number(profile?.decimals ?? (String(process.env.TRON_TOKEN_DECIMALS || "").trim() || 6));
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
-  const feeLimit = Number(profile?.feeLimit ?? process.env.TRON_FEE_LIMIT ?? 100000000);
-  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
+  const decimalsRaw = profile?.decimals ?? process.env.TRON_TOKEN_DECIMALS;
+  const decimals = decimalsRaw == null || String(decimalsRaw).trim() === "" ? null : Number(decimalsRaw);
+  if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 30)) {
+    throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
+  }
+  const feeLimitRaw = profile?.feeLimit ?? process.env.TRON_FEE_LIMIT;
+  const feeLimit = feeLimitRaw == null || String(feeLimitRaw).trim() === "" ? null : Number(feeLimitRaw);
+  if (feeLimit !== null && (!Number.isSafeInteger(feeLimit) || feeLimit <= 0)) {
+    throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
+  }
   const apiValue = String(profile?.apiUrl ?? process.env.TRON_API_URL ?? "").trim();
   if (apiValue) {
     let apiUrl;
@@ -301,7 +307,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
   ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
     contractAddress,
     decimals: config.decimals,
-    priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
+    priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "none",
     priceNetwork: config.priceNetwork,
     priceUsd: process.env.TRON_TOKEN_PRICE_USD || null,
     priceEnabled: true,
@@ -479,7 +485,14 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
   if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
-  const { tronWeb, config, contractAddress: target } = await getTokenContract(contractAddress, network);
+  const config = getNetworkConfig(network);
+  if (config.feeLimit == null) {
+    const error = new Error("TRON_FEE_LIMIT must be configured in Render or the selected network profile before preparing TRC-20 write transactions");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
+  const { tronWeb, contractAddress: target } = await getTokenContract(contractAddress, network);
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
   if (!/^\d+$/.test(String(amountRaw || "")) || (action !== "approve" && BigInt(amountRaw) <= 0n)) throw new Error("amountRaw must be a non-negative integer for approval, and positive for other actions");

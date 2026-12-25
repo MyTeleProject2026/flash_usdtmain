@@ -27,7 +27,7 @@ test("loads only token contracts configured for the selected network", () => {
     assert.equal(tokens.length, 1);
     assert.equal(tokens[0].contractAddress, "TTokenOne");
     assert.equal(tokens[0].decimals, 6);
-    assert.equal(tokens[0].priceSource, "coingecko");
+    assert.equal(tokens[0].priceSource, "none");
   });
 });
 
@@ -84,6 +84,15 @@ test("operator price source never invents a price when no price is configured", 
   await withEnv({ TRON_TOKEN_PRICE_SOURCE: "operator-configured" }, async () => {
     const result = await getTokenMarketPrice({ contractAddress: "TCustomToken", tokenConfig: { priceSource: "operator-configured" } });
     assert.equal(result.priceUsd, null);
+  });
+});
+
+
+test("an unset global price source does not silently call a market-price provider", async () => {
+  await withEnv({}, async () => {
+    const result = await getTokenMarketPrice({ contractAddress: "TCustomToken" });
+    assert.equal(result.priceUsd, null);
+    assert.equal(result.source, null);
   });
 });
 

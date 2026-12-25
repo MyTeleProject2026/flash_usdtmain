@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, buildUnsignedTokenTransaction, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_RPC_URL","TRON_API_URL",
-  "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID",
+  "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_CHAIN_ID","TRON_TRANSFER_ENABLED",
   "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
   "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_NETWORKS_JSON","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_API_KEY_ENV","TRON-PRO-API-KEY","TRONGRID_API_KEY","PROFILE_B_PROVIDER_KEY"
 ];
@@ -38,6 +38,7 @@ test("network configuration uses only operator-provided endpoints and identifier
     assert.equal(config.apiUrl, "https://api.operator.invalid/rest");
     assert.equal(config.contractAddress, "TConfiguredContract");
     assert.equal(config.decimals, 8);
+    assert.equal(config.feeLimit, null);
     assert.equal(config.chainId, "operator-chain");
   });
 });
@@ -76,6 +77,63 @@ test("disabled and unconfigured profiles cannot be selected by a client", () => 
     assert.throws(() => getNetworkConfig("not-configured"), /does not match any profile/);
     assert.deepEqual(getAvailableNetworkProfiles().map(item => [item.network,item.enabled]), [["profile-a",true],["profile-b",false]]);
   });
+});
+
+
+test("network configuration does not invent token decimals or a transaction fee limit", () => {
+  withEnvironment({
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain"
+  }, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.decimals, null);
+    assert.equal(config.feeLimit, null);
+  });
+});
+
+test("network configuration accepts only an explicitly configured positive fee limit", () => {
+  withEnvironment({
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain",
+    TRON_FEE_LIMIT: "150000000"
+  }, () => assert.equal(getNetworkConfig().feeLimit, 150000000));
+  withEnvironment({
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain",
+    TRON_FEE_LIMIT: "not-a-number"
+  }, () => assert.throws(() => getNetworkConfig(), /TRON_FEE_LIMIT must be a positive safe integer/));
+});
+
+test("TRC-20 write preparation fails closed when no fee limit is configured", async () => {
+  let preparation;
+  withEnvironment({
+    TRON_NETWORK: "operator-network",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.operator.invalid",
+    TRON_CHAIN_ID: "operator-chain",
+    TRON_WRITES_ENABLED: "true",
+    TRON_BALANCE_WRITE_ENABLED: "true",
+    TRON_TRANSFER_ENABLED: "true"
+  }, () => {
+    preparation = buildUnsignedTokenTransaction({
+      action: "transfer",
+      signerAddress: "TConfiguredSigner",
+      ownerAddress: "TConfiguredSigner",
+      recipientAddress: "TConfiguredRecipient",
+      amountRaw: "1",
+      network: "operator-network"
+    });
+  });
+  await assert.rejects(
+    preparation,
+    error => error.status === 503 && /TRON_FEE_LIMIT/.test(error.message)
+  );
 });
 
 test("network access is disabled unless explicitly enabled", () => {

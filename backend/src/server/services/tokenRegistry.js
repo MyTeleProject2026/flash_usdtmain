@@ -48,7 +48,7 @@ export function getConfiguredTokens(network) {
     selected.unshift({
       network: selectedNetwork, contractAddress: legacyAddress,
       decimals: profileDecimals != null ? Number(profileDecimals) : (process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined),
-      priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "operator-configured",
+      priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "none",
       priceUsd: process.env.TRON_TOKEN_PRICE_USD || null, legacy: true
     });
   }
@@ -66,7 +66,7 @@ export function getConfiguredTokens(network) {
       id: String(item.id || contractAddress), network: selectedNetwork, contractAddress,
       name: String(item.name || ""), symbol: String(item.symbol || ""),
       decimals: item.decimals == null ? null : Number(item.decimals),
-      priceSource: String(item.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "coingecko"),
+      priceSource: String(item.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "none"),
       priceNetwork: String(item.priceNetwork || profilePriceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
       priceEnabled: item.priceEnabled !== false && !["false", "0", "off", "no"].includes(String(item.priceEnabled).trim().toLowerCase()),
       priceUsd: item.priceUsd == null ? null : String(item.priceUsd),
@@ -76,7 +76,7 @@ export function getConfiguredTokens(network) {
 }
 
 export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
-  const source = String(tokenConfig?.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "coingecko").trim().toLowerCase();
+  const source = String(tokenConfig?.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "none").trim().toLowerCase();
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
   }
