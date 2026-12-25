@@ -41,15 +41,22 @@ export const getNetwork=asyncHandler(async(req,res)=>{
   return res.status(200).json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,message:error.message,availableNetworks:[]});
  }
  const requested=String(req.query.network||"").trim();
+ const activeProfile=availableNetworks.find(item=>item.enabled&&item.selected) ||
+   availableNetworks.find(item=>item.enabled) || null;
  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
- const selected=requested||(
-   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
-     ?defaultNetwork:""
- );
+ const selected=requested||(activeProfile?.network||(
+   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)?defaultNetwork:""
+ ));
  if(!selected){const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";return res.json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:message,message,availableNetworks});}
  try {
   const c=getNetworkConfig(selected);
-  return res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,configurationReady:true,configurationError:null,availableNetworks});
+  return res.json({
+   network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,
+   configurationReady:true,configurationError:null,availableNetworks,
+   rpcConfigured:true,historyApiConfigured:Boolean(c.apiUrl),
+   contractConfigured:Boolean(c.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
+   networkType:c.networkKind,provider:new URL(c.fullHost).hostname
+  });
  } catch(error) {
   // Network discovery must remain available even before RPC credentials and
   // chain metadata have been entered in Render. Never return provider secrets.
@@ -145,11 +152,12 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  try {
   availableNetworks=getAvailableNetworkProfiles();
   const requested=String(req.query.network||"").trim();
+  const activeProfile=availableNetworks.find(item=>item.enabled&&item.selected) ||
+   availableNetworks.find(item=>item.enabled) || null;
   const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
-  const selected=requested||(
-   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
-    ?defaultNetwork:""
-  );
+  const selected=requested||(activeProfile?.network||(
+   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)?defaultNetwork:""
+  ));
   if(!selected) {
    const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";
    return res.status(200).json({
@@ -177,6 +185,16 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   chainId:config.chainId,
   configurationReady:true,
   configurationError:null,
+  networkType:config.networkKind,
+  provider:new URL(config.fullHost).hostname,
+  rpcConfigured:true,
+  historyApiConfigured:Boolean(config.apiUrl),
+  contractConfigured:Boolean(config.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
+  feeLimitConfigured:config.feeLimit!=null,
+  tokenPriceSource:config.priceSource,
+  tokenPriceConfigured:config.priceSource==="operator-configured"
+    ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
+    :config.priceSource==="coingecko"&&Boolean(config.priceNetwork),
   networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
   nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),

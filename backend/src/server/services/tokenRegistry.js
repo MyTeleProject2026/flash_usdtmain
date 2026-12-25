@@ -1,3 +1,5 @@
+import { getNetworkProfile } from "./tronService.js";
+
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
 
@@ -30,26 +32,26 @@ export function getConfiguredTokens(network) {
   }
   const selectedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
   const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
-  let profileAddress = "";
-  let profilePriceNetwork = "";
-  let profileDecimals = null;
-  const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
-  if (profilesRaw) {
-    try {
-      const profiles = JSON.parse(profilesRaw);
-      const profile = profiles.find(item => item && String(item.network || "") === selectedNetwork);
-      profileAddress = String(profile?.contractAddress || "").trim();
-      profilePriceNetwork = String(profile?.priceNetwork || "").trim();
-      profileDecimals = profile?.decimals ?? null;
-    } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
-  }
-  const legacyAddress = String(profileAddress || process.env.TRON_CONTRACT_ADDRESS || "").trim();
+  const profile = getNetworkProfile(selectedNetwork);
+  const legacyDefaultMatches = selectedNetwork.toLowerCase() === String(process.env.TRON_NETWORK || "").trim().toLowerCase();
+  const profileAddress = String(profile?.contractAddress || "").trim();
+  const profilePriceNetwork = String(profile?.priceNetwork ||
+    (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_NETWORK : "") || "").trim();
+  const profileDecimals = profile?.decimals ?? (legacyDefaultMatches ? process.env.TRON_TOKEN_DECIMALS : null);
+  const profilePriceSource = String(profile?.priceSource ||
+    (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_SOURCE : "none") || "none");
+  const profilePriceUsd = profile?.priceUsd ?? (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_USD : null);
+  const profilePriceEnabled = profile?.priceEnabled !== false &&
+    !["false", "0", "off", "no"].includes(String(profile?.priceEnabled ?? "").trim().toLowerCase());
+  const legacyAddress = String(profileAddress || (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || "").trim();
   if (legacyAddress && !selected.some(item => String(item.contractAddress || "").trim() === legacyAddress)) {
     selected.unshift({
       network: selectedNetwork, contractAddress: legacyAddress,
-      decimals: profileDecimals != null ? Number(profileDecimals) : (process.env.TRON_TOKEN_DECIMALS ? Number(process.env.TRON_TOKEN_DECIMALS) : undefined),
-      priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "none",
-      priceUsd: process.env.TRON_TOKEN_PRICE_USD || null, legacy: true
+      decimals: profileDecimals != null ? Number(profileDecimals) : undefined,
+      priceSource: profilePriceSource,
+      priceUsd: profilePriceUsd,
+      priceEnabled: profilePriceEnabled,
+      priceNetwork: profilePriceNetwork, legacy: true
     });
   }
   const seen = new Set();
@@ -66,10 +68,10 @@ export function getConfiguredTokens(network) {
       id: String(item.id || contractAddress), network: selectedNetwork, contractAddress,
       name: String(item.name || ""), symbol: String(item.symbol || ""),
       decimals: item.decimals == null ? null : Number(item.decimals),
-      priceSource: String(item.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "none"),
-      priceNetwork: String(item.priceNetwork || profilePriceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || ""),
-      priceEnabled: item.priceEnabled !== false && !["false", "0", "off", "no"].includes(String(item.priceEnabled).trim().toLowerCase()),
-      priceUsd: item.priceUsd == null ? null : String(item.priceUsd),
+      priceSource: String(item.priceSource || profilePriceSource),
+      priceNetwork: String(item.priceNetwork || profilePriceNetwork),
+      priceEnabled: profilePriceEnabled && item.priceEnabled !== false && !["false", "0", "off", "no"].includes(String(item.priceEnabled).trim().toLowerCase()),
+      priceUsd: item.priceUsd == null ? (profilePriceUsd == null ? null : String(profilePriceUsd)) : String(item.priceUsd),
       legacy: item.legacy === true
     };
   });

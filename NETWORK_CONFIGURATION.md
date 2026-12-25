@@ -97,6 +97,33 @@ Example shape (replace all placeholder values with operator-verified values):
 
 The example names and addresses are placeholders, not usable network endpoints or contracts. Do not copy them as actual settings.
 
+## Render variables consumed by the application
+
+The backend resolves the active profile at request time from Render's environment. The Flutter app calls authenticated backend endpoints for the selected network and capabilities; it does not read Render variables directly and it must never receive provider secrets.
+
+For each standard profile, these variables are recognized:
+
+| Setting | Mainnet | Nile | Shasta |
+|---|---|---|---|
+| Enable profile | `TRON_NETWORK_MAINNET_ENABLED` | `TRON_NETWORK_NILE_ENABLED` | `TRON_NETWORK_SHASTA_ENABLED` |
+| Chain ID | `TRON_CHAIN_ID_MAINNET` | `TRON_CHAIN_ID_NILE` | `TRON_CHAIN_ID_SHASTA` |
+| RPC URL | `SWIFTNODES_TRON_RPC_URL` or `TRON_RPC_URL` for the legacy default | `SWIFTNODES_TRON_NILE_RPC_URL` or `TRON_TESTNET_RPC_URL` for the legacy default | `SWIFTNODES_TRON_SHASTA_RPC_URL` |
+| REST/history URL | `TRON_API_URL_MAINNET` or legacy `TRON_API_URL` | `TRON_API_URL_NILE` | `TRON_API_URL_SHASTA` |
+| Token contract | `TRON_CONTRACT_ADDRESS_MAINNET` | `TRON_CONTRACT_ADDRESS_NILE` | `TRON_CONTRACT_ADDRESS_SHASTA` |
+| Token decimals | `TRON_TOKEN_DECIMALS_MAINNET` | `TRON_TOKEN_DECIMALS_NILE` | `TRON_TOKEN_DECIMALS_SHASTA` |
+| Fee limit | `TRON_FEE_LIMIT_MAINNET` | `TRON_FEE_LIMIT_NILE` | `TRON_FEE_LIMIT_SHASTA` |
+| History API key | `TRON_HISTORY_API_KEY_MAINNET` | `TRON_HISTORY_API_KEY_NILE` | `TRON_HISTORY_API_KEY_SHASTA` |
+| History API key header | `TRON_HISTORY_API_KEY_HEADER_MAINNET` | `TRON_HISTORY_API_KEY_HEADER_NILE` | `TRON_HISTORY_API_KEY_HEADER_SHASTA` |
+| Price source | `TRON_TOKEN_PRICE_SOURCE_MAINNET` | `TRON_TOKEN_PRICE_SOURCE_NILE` | `TRON_TOKEN_PRICE_SOURCE_SHASTA` |
+| Operator price | `TRON_TOKEN_PRICE_USD_MAINNET` | `TRON_TOKEN_PRICE_USD_NILE` | `TRON_TOKEN_PRICE_USD_SHASTA` |
+| Price-provider network slug | `TRON_TOKEN_PRICE_NETWORK_MAINNET` | `TRON_TOKEN_PRICE_NETWORK_NILE` | `TRON_TOKEN_PRICE_NETWORK_SHASTA` |
+
+The generic legacy variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`, `TRON_TOKEN_DECIMALS`, `TRON_FEE_LIMIT`, `TRON_HISTORY_API_KEY`, and generic price variables) are only used as fallback for the network named by `TRON_NETWORK`. They are not silently reused as a different selected profile's contract, history endpoint, decimals, or price.
+
+The shared `SWIFTNODES_API_KEY` is sent only to the SwiftNodes RPC host in the `x-api-key` header. History API credentials are sent only to the selected history endpoint. Generic `TRON_API_KEY`, `TRON-PRO-API-KEY`, and `TRONGRID_API_KEY` remain supported as provider compatibility fallbacks. Never put a key in an endpoint URL or in `TRON_NETWORKS_JSON`.
+
+The backend network and capabilities responses expose only safe metadata and readiness indicators (for example, selected network, chain ID, provider hostname, and whether an RPC/history endpoint or token contract is configured). They do not return API keys, private keys, or full credential-bearing URLs.
+
 ## Per-network permissions
 
 The `permissions` object accepts the same feature-flag names as the global Render variables. A profile-level boolean overrides the corresponding global variable for that profile only. If a profile omits a permission, the global Render variable is used.
@@ -117,7 +144,7 @@ For a write to be permitted, the global write switch, token/native write switch,
 
 - RPC and REST API URLs must be HTTPS. The RPC URL is used for chain reads and transaction construction; the REST API URL is used for account history.
 - Use `apiKeyEnv` to name a separate Render secret containing that profile's provider API key. Never place secret values in `TRON_NETWORKS_JSON`.
-- Keep `TRON_CONTRACT_ALLOWLIST_ENABLED=true) unless you intentionally want to allow arbitrary token contracts. Profile allowlists and token registry entries are network-scoped.
+- Keep `TRON_CONTRACT_ALLOWLIST_ENABLED=true` unless you intentionally want to allow arbitrary token contracts. Profile allowlists and token registry entries are network-scoped.
 - The API's selected network is explicit in responses and prepared transactions. Always submit the same network when checking balances, preparing, signing, broadcasting, and verifying.
 - These profiles cover TRON-compatible networks only. Other blockchain families need separate adapters and transaction/signature verification implementations.
 - Test-network assets can be used for actual transactions on their configured chain, but their balances are not redeemable USDT and must not be presented as spendable dollar value.

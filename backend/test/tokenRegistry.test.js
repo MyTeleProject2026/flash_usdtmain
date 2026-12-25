@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getConfiguredTokens, getTokenMarketPrice } from "../src/server/services/tokenRegistry.js";
 
-const keys = ["TRON_NETWORK", "TRON_NETWORKS_JSON", "TRON_CONTRACT_ADDRESS", "TRON_TOKEN_DECIMALS", "TRON_TOKENS_JSON", "TRON_TOKEN_PRICE_SOURCE", "TRON_TOKEN_PRICE_USD", "TRON_TOKEN_PRICE_NETWORK", "TRON_TOKEN_PRICE_API_URL"];
+const keys = ["TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_CHAIN_ID_NILE","TRON_API_URL_NILE","TRON_CONTRACT_ADDRESS_NILE","TRON_TOKEN_DECIMALS_NILE","TRON_TOKEN_PRICE_SOURCE_NILE","TRON_TOKEN_PRICE_USD_NILE","TRON_TOKEN_PRICE_NETWORK_NILE","SWIFTNODES_TRON_NILE_RPC_URL","TRON_NETWORK", "TRON_NETWORKS_JSON", "TRON_CONTRACT_ADDRESS", "TRON_TOKEN_DECIMALS", "TRON_TOKENS_JSON", "TRON_TOKEN_PRICE_SOURCE", "TRON_TOKEN_PRICE_USD", "TRON_TOKEN_PRICE_NETWORK", "TRON_TOKEN_PRICE_API_URL"];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -100,4 +100,27 @@ test("disabled price source returns no price without a provider request", async 
   const result = await getTokenMarketPrice({ contractAddress: "TCustomToken", tokenConfig: { priceSource: "none" } });
   assert.equal(result.priceUsd, null);
   assert.equal(result.source, null);
+});
+
+
+test("uses the Render-selected profile contract and token defaults without editing profile JSON",()=>{
+ withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORK_MAINNET_ENABLED:"false",TRON_NETWORK_NILE_ENABLED:"true",TRON_NETWORK_SHASTA_ENABLED:"false",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"mainnet",networkType:"mainnet",enabled:true,contractAddress:"TMainnet"}]),
+  TRON_CONTRACT_ADDRESS:"TMainnetLegacy",TRON_CONTRACT_ADDRESS_NILE:"TNileConfigured",
+  TRON_TOKEN_DECIMALS:"6",TRON_TOKEN_DECIMALS_NILE:"18",
+  TRON_TOKEN_PRICE_SOURCE:"operator-configured",TRON_TOKEN_PRICE_USD:"1",
+  TRON_TOKEN_PRICE_SOURCE_NILE:"operator-configured",TRON_TOKEN_PRICE_USD_NILE:"0.04",
+  TRON_TOKEN_PRICE_NETWORK_NILE:"nile-price"
+ },()=>{
+  const tokens=getConfiguredTokens("nile");
+  assert.equal(tokens.length,1);
+  assert.equal(tokens[0].contractAddress,"TNileConfigured");
+  assert.equal(tokens[0].decimals,18);
+  assert.equal(tokens[0].priceSource,"operator-configured");
+  assert.equal(tokens[0].priceUsd,"0.04");
+  assert.equal(tokens[0].priceNetwork,"nile-price");
+ });
 });

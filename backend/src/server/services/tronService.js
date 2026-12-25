@@ -30,9 +30,9 @@ function classifyNetworkProfile(profile, selectedNetwork) {
 }
 
 const ENV_NETWORK_PROFILES = [
-  { network: "mainnet", displayName: "TRON Mainnet", networkType: "mainnet", enabledEnv: "TRON_NETWORK_MAINNET_ENABLED", chainIdEnv: "TRON_CHAIN_ID_MAINNET", rpcEnv: "SWIFTNODES_TRON_RPC_URL", fallbackRpcEnv: "TRON_RPC_URL", apiEnv: "TRON_API_URL_MAINNET", contractEnv: "TRON_CONTRACT_ADDRESS_MAINNET" },
-  { network: "nile", displayName: "TRON Nile", networkType: "testnet", enabledEnv: "TRON_NETWORK_NILE_ENABLED", chainIdEnv: "TRON_CHAIN_ID_NILE", rpcEnv: "SWIFTNODES_TRON_NILE_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_NILE", contractEnv: "TRON_CONTRACT_ADDRESS_NILE" },
-  { network: "shasta", displayName: "TRON Shasta", networkType: "testnet", enabledEnv: "TRON_NETWORK_SHASTA_ENABLED", chainIdEnv: "TRON_CHAIN_ID_SHASTA", rpcEnv: "SWIFTNODES_TRON_SHASTA_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_SHASTA", contractEnv: "TRON_CONTRACT_ADDRESS_SHASTA" }
+  { network: "mainnet", displayName: "TRON Mainnet", networkType: "mainnet", enabledEnv: "TRON_NETWORK_MAINNET_ENABLED", chainIdEnv: "TRON_CHAIN_ID_MAINNET", rpcEnv: "SWIFTNODES_TRON_RPC_URL", fallbackRpcEnv: "TRON_RPC_URL", apiEnv: "TRON_API_URL_MAINNET", contractEnv: "TRON_CONTRACT_ADDRESS_MAINNET", decimalsEnv: "TRON_TOKEN_DECIMALS_MAINNET", feeLimitEnv: "TRON_FEE_LIMIT_MAINNET", historyKeyEnv: "TRON_HISTORY_API_KEY_MAINNET", historyHeaderEnv: "TRON_HISTORY_API_KEY_HEADER_MAINNET", priceSourceEnv: "TRON_TOKEN_PRICE_SOURCE_MAINNET", priceUsdEnv: "TRON_TOKEN_PRICE_USD_MAINNET", priceNetworkEnv: "TRON_TOKEN_PRICE_NETWORK_MAINNET" },
+  { network: "nile", displayName: "TRON Nile", networkType: "testnet", enabledEnv: "TRON_NETWORK_NILE_ENABLED", chainIdEnv: "TRON_CHAIN_ID_NILE", rpcEnv: "SWIFTNODES_TRON_NILE_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_NILE", contractEnv: "TRON_CONTRACT_ADDRESS_NILE", decimalsEnv: "TRON_TOKEN_DECIMALS_NILE", feeLimitEnv: "TRON_FEE_LIMIT_NILE", historyKeyEnv: "TRON_HISTORY_API_KEY_NILE", historyHeaderEnv: "TRON_HISTORY_API_KEY_HEADER_NILE", priceSourceEnv: "TRON_TOKEN_PRICE_SOURCE_NILE", priceUsdEnv: "TRON_TOKEN_PRICE_USD_NILE", priceNetworkEnv: "TRON_TOKEN_PRICE_NETWORK_NILE" },
+  { network: "shasta", displayName: "TRON Shasta", networkType: "testnet", enabledEnv: "TRON_NETWORK_SHASTA_ENABLED", chainIdEnv: "TRON_CHAIN_ID_SHASTA", rpcEnv: "SWIFTNODES_TRON_SHASTA_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_SHASTA", contractEnv: "TRON_CONTRACT_ADDRESS_SHASTA", decimalsEnv: "TRON_TOKEN_DECIMALS_SHASTA", feeLimitEnv: "TRON_FEE_LIMIT_SHASTA", historyKeyEnv: "TRON_HISTORY_API_KEY_SHASTA", historyHeaderEnv: "TRON_HISTORY_API_KEY_HEADER_SHASTA", priceSourceEnv: "TRON_TOKEN_PRICE_SOURCE_SHASTA", priceUsdEnv: "TRON_TOKEN_PRICE_USD_SHASTA", priceNetworkEnv: "TRON_TOKEN_PRICE_NETWORK_SHASTA" }
 ];
 
 function getConfiguredNetworkProfiles() {
@@ -62,10 +62,24 @@ function getConfiguredNetworkProfiles() {
       chainId: existing.chainId || process.env[definition.chainIdEnv] ||
         (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : null) ||
         (definition.network === "nile" ? "nile" : definition.network === "shasta" ? "shasta" : "tron-mainnet"),
-      rpcUrl: existing.rpcUrl || process.env[definition.rpcEnv] || process.env[definition.fallbackRpcEnv] || "",
-      apiUrl: existing.apiUrl || process.env[definition.apiEnv] || (definition.network === "mainnet" ? process.env.TRON_API_URL : "") || "",
+      rpcUrl: existing.rpcUrl || process.env[definition.rpcEnv] ||
+        (legacyDefaultMatches ? process.env[definition.fallbackRpcEnv] : "") || "",
+      apiUrl: existing.apiUrl || process.env[definition.apiEnv] ||
+        (legacyDefaultMatches ? process.env.TRON_API_URL : "") || "",
       contractAddress: existing.contractAddress || process.env[definition.contractEnv] ||
-        (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || ""
+        (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || "",
+      decimals: existing.decimals ?? process.env[definition.decimalsEnv] ??
+        (legacyDefaultMatches ? process.env.TRON_TOKEN_DECIMALS : undefined),
+      feeLimit: existing.feeLimit ?? process.env[definition.feeLimitEnv] ??
+        (legacyDefaultMatches ? process.env.TRON_FEE_LIMIT : undefined),
+      historyApiKeyEnv: existing.historyApiKeyEnv || definition.historyKeyEnv,
+      historyApiKeyHeader: existing.historyApiKeyHeader || process.env[definition.historyHeaderEnv] || "",
+      priceSource: existing.priceSource || process.env[definition.priceSourceEnv] ||
+        (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_SOURCE : "none"),
+      priceUsd: existing.priceUsd ?? process.env[definition.priceUsdEnv] ??
+        (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_USD : null),
+      priceNetwork: existing.priceNetwork || process.env[definition.priceNetworkEnv] ||
+        (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_NETWORK : "")
     };
     if (index >= 0) merged[index] = profile;
     else merged.push(profile);
@@ -139,8 +153,9 @@ export function getNetworkConfig(networkOverride = null) {
       : networkKind === "mainnet"
         ? process.env.SWIFTNODES_TRON_RPC_URL
         : "";
+  const legacyDefaultMatches = selectedNetwork.toLowerCase() === String(process.env.TRON_NETWORK || "").trim().toLowerCase();
   const rpcValue = String(profile?.rpcUrl || swiftNodesRpcByProfile ||
-    (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) || "").trim();
+    (legacyDefaultMatches ? (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) : "") || "").trim();
   if (!rpcValue) {
     const message = networkKind === "testnet"
       ? "The selected testnet requires its own profile rpcUrl or TRON_TESTNET_RPC_URL; do not use the mainnet RPC endpoint."
@@ -165,38 +180,45 @@ export function getNetworkConfig(networkOverride = null) {
       throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
     }
   }
-  const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
+  const standardChainId = networkName === "nile" ? "nile" : networkName === "shasta" ? "shasta" : networkName === "mainnet" ? "tron-mainnet" : "";
+  const chainId = String(profile?.chainId || (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : "") || standardChainId).trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
-  const decimalsRaw = profile?.decimals ?? process.env.TRON_TOKEN_DECIMALS;
+  const decimalsRaw = profile?.decimals ?? (legacyDefaultMatches ? process.env.TRON_TOKEN_DECIMALS : null);
   const decimals = decimalsRaw == null || String(decimalsRaw).trim() === "" ? null : Number(decimalsRaw);
   if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 30)) {
     throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   }
-  const feeLimitRaw = profile?.feeLimit ?? process.env.TRON_FEE_LIMIT;
+  const feeLimitRaw = profile?.feeLimit ?? (legacyDefaultMatches ? process.env.TRON_FEE_LIMIT : null);
   const feeLimit = feeLimitRaw == null || String(feeLimitRaw).trim() === "" ? null : Number(feeLimitRaw);
   if (feeLimit !== null && (!Number.isSafeInteger(feeLimit) || feeLimit <= 0)) {
     throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
   }
-  const apiValue = String(profile?.apiUrl ?? process.env.TRON_API_URL ?? "").trim();
+  const apiValue = String(profile?.apiUrl || (legacyDefaultMatches ? process.env.TRON_API_URL : "") || "").trim();
   if (apiValue) {
     let apiUrl;
     try { apiUrl = new URL(apiValue); } catch { throw new Error("The selected network REST API endpoint must be a valid HTTPS URL"); }
     if (apiUrl.protocol !== "https:") throw new Error("The selected network REST API endpoint must use HTTPS");
   }
-  const apiKeyEnv = String(profile?.apiKeyEnv || process.env.TRON_API_KEY_ENV || "").trim();
+  const apiKeyEnv = String(profile?.apiKeyEnv || (legacyDefaultMatches ? process.env.TRON_API_KEY_ENV : "") || "").trim();
   if (apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) throw new Error("Network profile apiKeyEnv must be a valid Render environment-variable name");
   return {
     network: selectedNetwork, chainId,
     fullHost: stripTrailingSlashes(rpcUrl.toString()),
     apiUrl: stripTrailingSlashes(apiValue),
-    contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
+    contractAddress: String(profile?.contractAddress || (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || "").trim(),
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
-    providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
+    providerApiKeyHeader: String(profile?.apiKeyHeader || (legacyDefaultMatches ? process.env.TRON_API_KEY_HEADER : "") || "").trim(),
+    historyApiKeyEnv: String(profile?.historyApiKeyEnv || "").trim(),
+    historyApiKeyHeader: String(profile?.historyApiKeyHeader || (legacyDefaultMatches ? process.env.TRON_HISTORY_API_KEY_HEADER : "") || "").trim(),
+    useLegacyHistoryApiKey: legacyDefaultMatches,
     isTestnet: networkKind === "testnet",
     networkKind,
     usesSwiftNodes,
-    priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    priceSource: String(profile?.priceSource || (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_SOURCE : "none") || "none").trim(),
+    priceUsd: profile?.priceUsd ?? (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_USD : null),
+    priceEnabled: profile?.priceEnabled !== false && !["false","0","off","no"].includes(String(profile?.priceEnabled ?? "").trim().toLowerCase()),
+    priceNetwork: String(profile?.priceNetwork || (legacyDefaultMatches ? process.env.TRON_TOKEN_PRICE_NETWORK : "") || "").trim(),
     allowedContractAddresses: Array.isArray(profile?.allowedContractAddresses) ? profile.allowedContractAddresses.map(x => String(x).trim()).filter(Boolean) : [],
     permissions: profile?.permissions && typeof profile.permissions === "object" && !Array.isArray(profile.permissions)
       ? profile.permissions : {}
@@ -213,6 +235,13 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = t
     return !["false", "0", "off", "no"].includes(String(override).trim().toLowerCase());
   }
   return envEnabled(name, fallback);
+}
+
+export function getNetworkProfile(network) {
+  const name = String(network || "").trim().toLowerCase();
+  return getConfiguredNetworkProfiles().find(item =>
+    String(item?.network || "").trim().toLowerCase() === name
+  ) || null;
 }
 
 export function getAvailableNetworkProfiles() {
@@ -274,6 +303,7 @@ export const STANDARD_TRC20_ABI = [
 export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
+  const useLegacyCredentials = !endpointOverride || !config ? true : config.useLegacyHistoryApiKey;
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
@@ -291,18 +321,20 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const configuredEnvName = config?.providerApiKeyEnv === "SWIFTNODES_API_KEY" ? "" : (config?.providerApiKeyEnv || "");
   const isHistoryEndpoint = Boolean(endpointOverride && config?.apiUrl && endpoint === config.apiUrl);
   const apiKey = String(
-    (isHistoryEndpoint ? process.env.TRON_HISTORY_API_KEY : "") ||
+    (isHistoryEndpoint && config?.historyApiKeyEnv ? process.env[config.historyApiKeyEnv] : "") ||
+    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY : "") ||
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
-    process.env.TRON_API_KEY ||
-    process.env["TRON-PRO-API-KEY"] ||
-    process.env.TRONGRID_API_KEY ||
+    (useLegacyCredentials ? process.env.TRON_API_KEY : "") ||
+    (useLegacyCredentials ? process.env["TRON-PRO-API-KEY"] : "") ||
+    (useLegacyCredentials ? process.env.TRONGRID_API_KEY : "") ||
     ""
   ).trim();
   if (!apiKey) return {};
   const headerName = String(
-    (isHistoryEndpoint ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
+    (isHistoryEndpoint ? config?.historyApiKeyHeader : "") ||
+    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
     config?.providerApiKeyHeader ||
-    process.env.TRON_API_KEY_HEADER ||
+    (useLegacyCredentials ? process.env.TRON_API_KEY_HEADER : "") ||
     "TRON-PRO-API-KEY"
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
@@ -354,9 +386,10 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
   ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
     contractAddress,
     decimals: config.decimals,
-    priceSource: process.env.TRON_TOKEN_PRICE_SOURCE || "none",
+    priceSource: config.priceSource || "none",
     priceNetwork: config.priceNetwork,
-    priceUsd: process.env.TRON_TOKEN_PRICE_USD || null,
+    priceUsd: config.priceUsd ?? null,
+    priceEnabled: config.priceEnabled,
     priceEnabled: true,
     legacy: true
   } : null);
