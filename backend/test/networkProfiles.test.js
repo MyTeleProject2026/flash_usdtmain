@@ -171,3 +171,14 @@ test("returns an exposed configuration error when the SwiftNodes API key is miss
   );
  });
 });
+
+test("rejects SwiftNodes API credentials embedded in the RPC URL", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  TRON_CHAIN_ID:"tron-mainnet",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron?key=must-not-be-in-url"
+ },()=>assert.throws(
+  ()=>getNetworkConfig(),
+  error=>/Do not put SwiftNodes credentials in the RPC URL/.test(error.message) && !error.message.includes("must-not-be-in-url")
+ ));
+});
