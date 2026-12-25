@@ -240,17 +240,17 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 12),
         Row(children: [
           VexaStatusBadge(
-            label: auth.walletAddress == null ? 'Wallet not connected' : 'Wallet connected',
-            icon: auth.walletAddress == null ? Icons.link_off_rounded : Icons.link_rounded,
+            label: auth.walletAddress == null ? 'Local wallet not loaded' : 'Local wallet ready',
+            icon: auth.walletAddress == null ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
             color: auth.walletAddress == null ? Colors.orangeAccent : VexaColors.green,
           ),
           if (auth.walletAddress == null)
             TextButton.icon(
-              onPressed: _connectingWallet || _capabilities?['walletConnect'] == false ? null : _connectWallet,
+              onPressed: _connectingWallet ? null : _connectWallet,
               icon: _connectingWallet
                   ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.link_rounded, size: 16),
-              label: Text(_connectingWallet ? 'Connecting' : 'Connect'),
+              label: Text(_connectingWallet ? 'Checking key' : 'Use local wallet'),
             ),
           const Spacer(),
           if (_loading) const Row(mainAxisSize: MainAxisSize.min, children: [
