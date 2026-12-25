@@ -71,7 +71,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
    includeTokenInfo?contract.symbol().call().catch(()=>sv):Promise.resolve(sv),
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
   ]);
- }catch(error){error.status=error.status||502;throw error;}
+ }catch(cause){
+  const error=new Error("TRC-20 balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint, provider credentials, and token contract deployment.");
+  error.status=502;error.expose=true;error.cause=cause;throw error;
+ }
  const decimals=Number(dv);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
  if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
@@ -201,7 +204,12 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  const web=getTronWeb(req.query.network),address=String(req.query.address||"");
  if(!validAddress(web,address))return res.status(400).json({message:"Valid TRON address required"});
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
- const sun=await web.trx.getBalance(address);
+ let sun;
+ try { sun=await web.trx.getBalance(address); }
+ catch(cause) {
+  const error=new Error("Native TRX balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint and provider credentials in Render.");
+  error.status=502;error.expose=true;error.cause=cause;throw error;
+ }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
   try{resources=await web.trx.getAccountResources(address);}
