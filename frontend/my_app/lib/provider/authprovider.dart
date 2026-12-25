@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:my_app/services/tron_wallet_import.dart';
+import 'package:my_app/services/tron_local_transaction_signer.dart';
 import 'package:my_app/services/wallet_backup_crypto.dart';
 
 class authprovider with ChangeNotifier {
@@ -184,38 +184,22 @@ class authprovider with ChangeNotifier {
       notifyListeners();
     }
   }
-  Future<String> _launchWalletRequest(String endpoint,Map<String,dynamic>? body,String action,{void Function(Map<String,dynamic>)? onCallback}) async {
-    if(_token==null)throw Exception('Please sign in first');
-    final request=await _request('POST',endpoint,body:body);
-    final launched=await launchUrl(Uri.parse(request['deepLink'].toString()),mode:LaunchMode.externalApplication);
-    if(!launched)throw Exception('Could not open TronLink. Install TronLink and try again.');
-    final actionId=request['actionId'].toString();
-    for(var i=0;i<140;i++){
-      await Future<void>.delayed(const Duration(seconds:2));
-      final status=await _request('GET','/api/token/wallet/requests/$actionId');
-      if(status['status']=='expired')throw Exception('Wallet request expired. Please try again.');
-      if(status['status']=='callback_received'){
-        final callback=Map<String,dynamic>.from(status['callback'] as Map? ?? {});
-        onCallback?.call(callback);
-        if(callback['code']!=0)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet request was rejected.');
-        if(action=='sign'&&callback['successful']!=true)throw Exception(callback['message']?.toString().isNotEmpty==true?callback['message'].toString():'Wallet did not confirm successful transaction submission.');
-        if(action=='connect'){
-          final address=callback['address']?.toString();
-          if(address==null||address.isEmpty)throw Exception('Wallet did not return an address.');
-          _walletAddress=address;
-          final prefs=await SharedPreferences.getInstance();
-          await prefs.setString('tronWalletAddress',address);
-          notifyListeners();
-          return address;
-        }
-        final hash=callback['transactionHash']?.toString();
-        if(hash==null||hash.isEmpty)throw Exception('Wallet callback did not include a transaction hash.');
-        return hash;
-      }
+  Future<String> connectWallet() async {
+    final key = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (key == null || key.trim().isEmpty) {
+      throw Exception('Import or restore your TRON wallet before connecting.');
     }
-    throw Exception('No response received from TronLink. Return to the app and retry the request.');
+    final derived = TronWalletImport.deriveAddress(key);
+    if (_walletAddress != null &&
+        derived.toUpperCase() != _walletAddress!.toUpperCase()) {
+      throw Exception('The locally stored private key does not match this account wallet.');
+    }
+    _walletAddress = derived;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('tronWalletAddress', derived);
+    notifyListeners();
+    return derived;
   }
-  Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',<String,dynamic>{},'connect');
 
   Future<Map<String, dynamic>> getNetworkConfiguration() {
     final selected=_selectedNetwork;
@@ -343,42 +327,101 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String,dynamic>> executeTokenAction(String action,Map<String,dynamic> params) async {
-    final address=_walletAddress;
-    if(address==null)throw Exception('Connect your TRON wallet first.');
-    final prepared=await _request('POST','/api/token/prepare/$action',body:{...params,'signerAddress':address});
-    final tx=Map<String,dynamic>.from(prepared['transaction'] as Map);
-    Map<String,dynamic>? signedTransaction;
-    final hash=await _launchWalletRequest('/api/token/wallet/sign',{'transaction':tx,'loginAddress':address,'method':prepared['method']},'sign',onCallback:(callback){
-      final value=callback['signedTransaction'];
-      if(value is Map)signedTransaction=Map<String,dynamic>.from(value);
-    });
-    if(signedTransaction==null)throw Exception('The wallet approved the request but did not return the signed transaction payload. Nothing was broadcast.');
-    await _request('POST','/api/token/transactions/$hash/broadcast',body:{'transaction':signedTransaction});
-    var lastStatus='pending';
-    var lastFinality='not_yet_observed';
+    if (_token == null) throw Exception('Please sign in first.');
+    final address = _walletAddress;
+    if (address == null) throw Exception('Import or restore your TRON wallet first.');
+    final privateKey = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (privateKey == null || privateKey.trim().isEmpty) {
+      throw Exception('No locally stored wallet key is available. Restore your encrypted wallet backup first.');
+    }
+
+    final prepared = await _request(
+      'POST',
+      '/api/token/prepare/$action',
+      body: {...params, 'signerAddress': address},
+    );
+    final transaction = Map<String,dynamic>.from(prepared['transaction'] as Map);
+    final network = prepared['network']?.toString();
+    final chainId = prepared['chainId']?.toString();
+    if (network == null || network.isEmpty || chainId == null || chainId.isEmpty) {
+      throw Exception('The backend did not return a complete network identity for this transaction.');
+    }
+    if (_selectedNetwork != null && _selectedNetwork != network) {
+      throw Exception('The prepared transaction does not match the selected TRON network.');
+    }
+
+    // Sign locally with the imported key. The private key is never included in
+    // the request body or sent to the VexaWallet backend.
+    final signedTransaction = TronLocalTransactionSigner.signTransaction(
+      transaction: transaction,
+      privateKeyHex: privateKey,
+      expectedAddress: address,
+      expectedNetwork: network,
+      transactionNetwork: network,
+      expectedChainId: chainId,
+      transactionChainId: chainId,
+    );
+    final hash = signedTransaction['txID']?.toString().toLowerCase();
+    if (hash == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+      throw Exception('The local signer did not return a valid transaction ID.');
+    }
+
+    // The backend revalidates the unsigned preparation and the signed payload,
+    // then atomically marks it signed before the existing broadcast workflow.
+    await _request(
+      'POST',
+      '/api/token/wallet/sign',
+      body: {
+        'transaction': transaction,
+        'signedTransaction': signedTransaction,
+        'loginAddress': address,
+        'method': prepared['method'],
+        'localSigning': true,
+      },
+    );
+    await _request(
+      'POST',
+      '/api/token/transactions/$hash/broadcast',
+      body: {'transaction': signedTransaction},
+    );
+
+    var lastStatus = 'pending';
+    var lastFinality = 'not_yet_observed';
     String? verificationError;
-    for(var i=0;i<30;i++){
-      await Future<void>.delayed(const Duration(seconds:2));
-      try{
-        final verified=await _request('GET','/api/token/transactions/$hash');
-        lastStatus=verified['status']?.toString()??'pending';
-        lastFinality=verified['finality']?.toString()??lastFinality;
-        verificationError=null;
-        if(lastStatus=='confirmed')return {...verified,'transactionHash':hash};
-        if(lastStatus=='failed')throw Exception('The TRON network reported a failed transaction.');
-      }catch(e){
-        if(e.toString().contains('failed transaction'))rethrow;
-        verificationError=e.toString().replaceFirst('Exception: ','');
-        // Authentication, authorization and missing-record errors will not
-        // become healthy by polling repeatedly. Preserve them for the UI.
-        if(RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError))break;
+    for (var i = 0; i < 30; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      try {
+        final verified = await _request('GET', '/api/token/transactions/$hash');
+        lastStatus = verified['status']?.toString() ?? 'pending';
+        lastFinality = verified['finality']?.toString() ?? lastFinality;
+        verificationError = null;
+        if (lastStatus == 'confirmed') {
+          return {...verified, 'transactionHash': hash};
+        }
+        if (lastStatus == 'failed') {
+          throw Exception('The TRON network reported a failed transaction.');
+        }
+      } catch (error) {
+        if (error.toString().contains('failed transaction')) rethrow;
+        verificationError = error.toString().replaceFirst('Exception: ', '');
+        if (RegExp(r'HTTP (400|401|403|404)\\b').hasMatch(verificationError)) {
+          break;
+        }
       }
     }
-    final message=verificationError==null
-      ? 'Wallet reported submission. Network finality: $lastFinality. The transaction is not confirmed yet; verify it again shortly.'
-      : 'Wallet reported submission, but the app could not verify the transaction status: $verificationError';
-    return {'transactionHash':hash,'status':lastStatus,'finality':lastFinality,'confirmed':false,'verificationError':verificationError,'message':message};
+    final message = verificationError == null
+        ? 'Transaction submitted. Network finality: $lastFinality. It is not confirmed yet; verify it again shortly.'
+        : 'Transaction was submitted, but its status could not be verified: $verificationError';
+    return {
+      'transactionHash': hash,
+      'status': lastStatus,
+      'finality': lastFinality,
+      'confirmed': false,
+      'verificationError': verificationError,
+      'message': message,
+    };
   }
+
   Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
     if (_token == null) throw Exception('Please sign in first.');
     final safeLimit = limit.clamp(1, 100);
