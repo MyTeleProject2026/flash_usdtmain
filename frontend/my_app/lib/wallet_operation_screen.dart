@@ -364,7 +364,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
   }
 
   bool _enabled(String action) {
-    if(_capabilities==null)return true;
+    if(_capabilities==null||_capabilities!['configurationReady']!=true)return false;
     final flag=switch(action){
       'send'||'transfer'=>'transfer',
       'withdraw'=>'tokenWithdraw',
