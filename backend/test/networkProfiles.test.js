@@ -64,3 +64,34 @@ test("rejects duplicate and malformed network profile names", () => {
  ])},()=>assert.throws(()=>getNetworkConfig(),/duplicate network names/));
  withEnv({TRON_NETWORK:"operator-network",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:JSON.stringify([{network:"bad network"}])},()=>assert.throws(()=>getAvailableNetworkProfiles(),/valid network name/));
 });
+
+test("falls back to the explicit single-network Render settings when TRON_NETWORKS_JSON is an empty array", () => {
+ withEnv({
+  TRON_NETWORK:"nile",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",
+  TRON_RPC_URL:"https://nile-rpc.example",
+  TRON_CHAIN_ID:"nile-chain",
+  TRON_CONTRACT_ADDRESS:"TConfiguredTestToken"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.network,"nile");
+  assert.equal(config.chainId,"nile-chain");
+  assert.equal(config.fullHost,"https://nile-rpc.example");
+  assert.equal(config.contractAddress,"TConfiguredTestToken");
+  const profiles=getAvailableNetworkProfiles();
+  assert.equal(profiles.length,1);
+  assert.equal(profiles[0].network,"nile");
+  assert.equal(profiles[0].enabled,true);
+ });
+});
+
+test("does not let an empty profile list activate a different network than TRON_NETWORK", () => {
+ withEnv({
+  TRON_NETWORK:"nile",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",
+  TRON_RPC_URL:"https://nile-rpc.example",
+  TRON_CHAIN_ID:"nile-chain"
+ },()=>assert.throws(()=>getNetworkConfig("shasta"),/requested network is not configured/));
+});
