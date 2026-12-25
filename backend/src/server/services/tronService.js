@@ -84,6 +84,9 @@ export function getNetworkConfig(networkOverride = null) {
   const configuredProfiles = getConfiguredNetworkProfiles();
   const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
   const automaticSelection = togglesConfigured ? getEnvironmentSelectedNetwork(configuredProfiles) : "";
+  if (togglesConfigured && !automaticSelection) {
+    throw new Error("Exactly one TRON network profile must be enabled with its TRON_NETWORK_*_ENABLED Render switch");
+  }
   const selectedNetwork = String(networkOverride || (togglesConfigured ? automaticSelection : process.env.TRON_NETWORK) || "").trim();
   if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
     throw new Error(togglesConfigured
