@@ -14,6 +14,16 @@ function stripTrailingSlashes(value) {
   return result;
 }
 
+function classifyNetworkProfile(profile, selectedNetwork) {
+  const explicitTestnet = profile?.isTestnet;
+  if (explicitTestnet === true || ["true", "1", "yes"].includes(String(explicitTestnet ?? "").trim().toLowerCase())) return "testnet";
+  if (explicitTestnet === false || ["false", "0", "no"].includes(String(explicitTestnet ?? "").trim().toLowerCase()) || profile?.isMainnet === true) return "mainnet";
+  const name = String(profile?.network || selectedNetwork || "").trim().toLowerCase();
+  if (["nile", "shasta", "testnet", "devnet"].includes(name) || /(^|[._-])(nile|shasta|testnet|devnet)([._-]|$)/.test(name)) return "testnet";
+  if (["main", "mainnet", "tron", "production", "prod"].includes(name) || /(^|[._-])(mainnet|tron|production|prod)([._-]|$)/.test(name)) return "mainnet";
+  return "unknown";
+}
+
 export function getNetworkConfig(networkOverride = null) {
   const selectedNetwork = String(networkOverride || process.env.TRON_NETWORK || "").trim();
   if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
@@ -62,11 +72,38 @@ export function getNetworkConfig(networkOverride = null) {
     error.status = 403;
     throw error;
   }
-  const rpcValue = String(profile?.rpcUrl ?? process.env.TRON_RPC_URL ?? "").trim();
-  if (!rpcValue) throw new Error("The selected network requires rpcUrl in TRON_NETWORKS_JSON or TRON_RPC_URL in Render");
+  const networkKind = classifyNetworkProfile(profile, selectedNetwork);
+  const networkName = selectedNetwork.toLowerCase();
+  const swiftNodesRpcByProfile = networkName.includes("nile")
+    ? process.env.SWIFTNODES_TRON_NILE_RPC_URL
+    : networkName.includes("shasta")
+      ? process.env.SWIFTNODES_TRON_SHASTA_RPC_URL
+      : networkKind === "mainnet"
+        ? process.env.SWIFTNODES_TRON_RPC_URL
+        : "";
+  const rpcValue = String(swiftNodesRpcByProfile || profile?.rpcUrl ||
+    (networkKind === "testnet" ? process.env.TRON_TESTNET_RPC_URL : process.env.TRON_RPC_URL) || "").trim();
+  if (!rpcValue) {
+    const message = networkKind === "testnet"
+      ? "The selected testnet requires its own profile rpcUrl or TRON_TESTNET_RPC_URL; do not use the mainnet RPC endpoint."
+      : "The selected network requires rpcUrl in TRON_NETWORKS_JSON or a matching Render RPC environment variable.";
+    throw new Error(message);
+  }
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error("The selected network RPC endpoint must be a valid HTTPS URL"); }
   if (rpcUrl.protocol !== "https:") throw new Error("The selected network RPC endpoint must use HTTPS");
+  if (rpcUrl.hostname.toLowerCase() === "public-api.birdeye.io" || rpcUrl.hostname.toLowerCase().endsWith(".birdeye.io")) {
+    throw new Error("Birdeye is not a compatible TRON JSON-RPC endpoint. Configure SWIFTNODES_TRON_RPC_URL (mainnet), SWIFTNODES_TRON_NILE_RPC_URL (Nile), or a dedicated TRON RPC URL.");
+  }
+  const usesSwiftNodes = rpcUrl.hostname.toLowerCase() === "rpc.swiftnodes.io";
+  if (usesSwiftNodes) {
+    const expectedPath = networkName.includes("nile") ? "/rpc/tron-nile"
+      : networkName.includes("shasta") ? "/rpc/tron-shasta"
+      : networkKind === "mainnet" ? "/rpc/tron" : null;
+    if (!expectedPath || rpcUrl.pathname.replace(/\\/+$/, "") !== expectedPath) {
+      throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
+    }
+  }
   const chainId = String(profile?.chainId ?? process.env.TRON_CHAIN_ID ?? "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
   const decimals = Number(profile?.decimals ?? (String(process.env.TRON_TOKEN_DECIMALS || "").trim() || 6));
@@ -89,6 +126,8 @@ export function getNetworkConfig(networkOverride = null) {
     decimals, feeLimit,
     providerApiKeyEnv: apiKeyEnv,
     providerApiKeyHeader: String(profile?.apiKeyHeader || process.env.TRON_API_KEY_HEADER || "").trim(),
+    isTestnet: networkKind === "testnet",
+    usesSwiftNodes,
     priceNetwork: String(profile?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
     allowedContractAddresses: Array.isArray(profile?.allowedContractAddresses) ? profile.allowedContractAddresses.map(x => String(x).trim()).filter(Boolean) : [],
     permissions: profile?.permissions && typeof profile.permissions === "object" && !Array.isArray(profile.permissions)
@@ -154,10 +193,19 @@ export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
 ];
 
-export function getProviderHeaders(networkOverride = null) {
+export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
-  const configuredEnvName = config?.providerApiKeyEnv || "";
+  const endpoint = String(endpointOverride || config?.fullHost || "").trim();
+  let endpointHost = "";
+  try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
+  if (endpointHost === "rpc.swiftnodes.io") {
+    const key = String(process.env.SWIFTNODES_API_KEY || "").trim();
+    if (!key) throw new Error("SWIFTNODES_API_KEY is required for the configured SwiftNodes TRON RPC endpoint");
+    return { "x-api-key": key };
+  }
+  // Never forward the SwiftNodes credential to a separate history/indexer host.
+  const configuredEnvName = config?.providerApiKeyEnv === "SWIFTNODES_API_KEY" ? "" : (config?.providerApiKeyEnv || "");
   const apiKey = String(
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
     process.env.TRON_API_KEY ||
@@ -173,7 +221,7 @@ export function getProviderHeaders(networkOverride = null) {
 
 export function getTronWeb(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders(config.network) });
+  return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders(config.network, config.fullHost) });
 }
 export async function getTokenContract(addressOverride, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
@@ -300,7 +348,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network) };
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl) };
   if (!config.apiUrl) {
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
     error.status = 503;
