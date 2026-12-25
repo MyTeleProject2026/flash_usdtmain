@@ -2,6 +2,37 @@
 
 The backend is TRON/TRC-20-specific. It supports multiple independently configured TRON-compatible network profiles. It does not silently choose a network or supply RPC/API endpoints: Render environment variables are the source of truth.
 
+## Switch standard TRON profiles with Render booleans
+
+You can keep the existing non-empty `TRON_NETWORKS_JSON` value. When any of the following profile switches is configured, the backend merges the standard profiles with the existing JSON profiles and lets the dedicated booleans control the matching profile's enabled state:
+
+- `TRON_NETWORK_MAINNET_ENABLED`
+- `TRON_NETWORK_NILE_ENABLED`
+- `TRON_NETWORK_SHASTA_ENABLED`
+
+Set **exactly one** of these to `true` and the other two to `false`. The backend automatically selects that profile; you do not need to edit `TRON_NETWORK` or rewrite the JSON array. Zero or multiple selected profiles fail closed. The existing global gate `TRON_NETWORK_ENABLED=true` and the class gate (`TRON_MAINNET_ENABLED=true` and/or `TRON_TESTNET_ENABLED=true`) must also permit the selected profile.
+
+Example Nile selection:
+
+```env
+TRON_NETWORK_ENABLED=true
+TRON_MAINNET_ENABLED=true
+TRON_TESTNET_ENABLED=true
+TRON_NETWORK_MAINNET_ENABLED=false
+TRON_NETWORK_NILE_ENABLED=true
+TRON_NETWORK_SHASTA_ENABLED=false
+```
+
+To switch later to mainnet, change only the three profile switches so mainnet is the sole `true` value. Keep all transaction write switches false unless you separately intend to authorize on-chain writes. These profile switches select the network; they do not grant transaction permissions.
+
+Profile endpoint and contract values are resolved from existing JSON first, then dedicated Render variables:
+- Mainnet RPC: `SWIFTNODES_TRON_RPC_URL` or `TRON_RPC_URL`
+- Nile RPC: `SWIFTNODES_TRON_NILE_RPC_URL` or `TRON_TESTNET_RPC_URL`
+- Shasta RPC: `SWIFTNODES_TRON_SHASTA_RPC_URL`
+- Optional per-profile metadata: `TRON_CHAIN_ID_<PROFILE>`, `TRON_API_URL_<PROFILE>`, and `TRON_CONTRACT_ADDRESS_<PROFILE>` (replace `<PROFILE>` with `MAINNET`, `NILE`, or `SHASTA`).
+
+For safety, a profile without its own contract address does not inherit a different network's generic contract address unless it is the currently configured legacy `TRON_NETWORK`. Configure and verify the correct testnet token contract before expecting token balances on Nile or Shasta.
+
 ## Required Render variables
 
 - `TRON_NETWORKS_JSON`: JSON array of network profiles.

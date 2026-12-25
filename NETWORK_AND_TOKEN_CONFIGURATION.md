@@ -2,6 +2,14 @@
 
 The backend does not select a particular chain or provider in source code. Render environment variables are the operator-controlled source of truth.
 
+## Switch standard TRON profiles using booleans
+
+You may leave your current `TRON_NETWORKS_JSON` value in place. Configure `TRON_NETWORK_MAINNET_ENABLED`, `TRON_NETWORK_NILE_ENABLED`, and `TRON_NETWORK_SHASTA_ENABLED`; exactly one must be `true`. The backend automatically chooses that profile and merges it with any existing JSON profile data. You do not need to change `TRON_NETWORK` or edit the JSON when switching among these standard profiles. Keep `TRON_NETWORK_ENABLED=true` and the relevant class gate(s) enabled. Set both class gates true if you want future mainnet/testnet switching to require changing only the three profile booleans.
+
+For example, Nile active: mainnet=false, Nile=true, Shasta=false. To switch to mainnet, set mainnet=true and Nile/Shasta=false. If none or more than one profile switch is true, the backend rejects selection rather than guessing. These switches do not enable transactions; keep `TRON_WRITES_ENABLED` and every operation-specific write flag false unless separately authorized.
+
+Per-profile RPCs use the existing `SWIFTNODES_TRON_RPC_URL`, `SWIFTNODES_TRON_NILE_RPC_URL`, and `SWIFTNODES_TRON_SHASTA_RPC_URL` variables (with the documented dedicated fallback for Nile). Optional `TRON_CHAIN_ID_MAINNET/NILE/SHASTA`, `TRON_API_URL_MAINNET/NILE/SHASTA`, and `TRON_CONTRACT_ADDRESS_MAINNET/NILE/SHASTA` keep chain metadata and contracts isolated. Do not reuse a mainnet token contract on testnet.
+
 ## Select an active network profile
 
 Set `TRON_NETWORK_ENABLED=true`, enable the matching `TRON_MAINNET_ENABLED` or `TRON_TESTNET_ENABLED` gate for recognized profiles, and define one or more profiles in `TRON_NETWORKS_JSON`. `TRON_NETWORK` is an optional default profile; users can switch between profiles that are enabled:
