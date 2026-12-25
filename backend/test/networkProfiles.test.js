@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -33,6 +33,12 @@ test("selects an operator-defined network profile without assuming a particular 
  });
 });
 
+
+test("mainnet and testnet profiles require their dedicated Render enable switches",()=>{
+ withEnv({TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"false",TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"mainnet"},()=>assert.throws(()=>getNetworkConfig(),/TRON_MAINNET_ENABLED/));
+ withEnv({TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",TRON_TESTNET_ENABLED:"false",TRON_TESTNET_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"nile"},()=>assert.throws(()=>getNetworkConfig(),/TRON_TESTNET_ENABLED/));
+ withEnv({TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"mainnet"},()=>assert.equal(getAvailableNetworkProfiles()[0].enabled,true));
+});
 test("rejects a selected network missing from the operator profile list",()=>{
  withEnv({
   TRON_NETWORK:"missing-chain",
@@ -69,6 +75,7 @@ test("falls back to the explicit single-network Render settings when TRON_NETWOR
  withEnv({
   TRON_NETWORK:"nile",
   TRON_NETWORK_ENABLED:"true",
+  TRON_TESTNET_ENABLED:"true",
   TRON_NETWORKS_JSON:"[]",
   TRON_TESTNET_RPC_URL:"https://nile-rpc.example",
   TRON_CHAIN_ID:"nile-chain",
@@ -112,7 +119,7 @@ test("prefers the dedicated SwiftNodes mainnet RPC endpoint for a mainnet profil
 
 test("selects the matching SwiftNodes Nile endpoint instead of the mainnet endpoint", () => {
  withEnv({
-  TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",TRON_TESTNET_ENABLED:"true",
   TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
   SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
   SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
