@@ -206,7 +206,9 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   }
   // Never forward the SwiftNodes credential to a separate history/indexer host.
   const configuredEnvName = config?.providerApiKeyEnv === "SWIFTNODES_API_KEY" ? "" : (config?.providerApiKeyEnv || "");
+  const isHistoryEndpoint = Boolean(endpointOverride && config?.apiUrl && endpoint === config.apiUrl);
   const apiKey = String(
+    (isHistoryEndpoint ? process.env.TRON_HISTORY_API_KEY : "") ||
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
     process.env.TRON_API_KEY ||
     process.env["TRON-PRO-API-KEY"] ||
@@ -214,7 +216,12 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     ""
   ).trim();
   if (!apiKey) return {};
-  const headerName = String(config?.providerApiKeyHeader || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY").trim();
+  const headerName = String(
+    (isHistoryEndpoint ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
+    config?.providerApiKeyHeader ||
+    process.env.TRON_API_KEY_HEADER ||
+    "TRON-PRO-API-KEY"
+  ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
   return { [headerName]: apiKey };
 }
@@ -319,6 +326,10 @@ async function readHistoryJson(response, source) {
     // Preserve provider throttling so clients can back off instead of treating
     // HTTP 429 as an indistinguishable gateway failure.
     error.status = response.status === 429 ? 429 : 502;
+    error.expose = true;
+    if (response.status === 401 || response.status === 403) {
+      error.message = `TRON ${source} history API rejected authentication (HTTP ${response.status}). Check TRON_API_URL, TRON_HISTORY_API_KEY, and TRON_HISTORY_API_KEY_HEADER in Render.`;
+    }
     error.retryAfter = response.headers.get("retry-after") || null;
     throw error;
   }
@@ -378,6 +389,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     // Preserve provider throttling so the API client can back off instead of
     // turning an upstream 429 into a misleading gateway error.
     error.status = rateLimited ? 429 : 502;
+    error.expose = true;
     error.retryAfter = rateLimited?.retryAfter || null;
     throw error;
   }
