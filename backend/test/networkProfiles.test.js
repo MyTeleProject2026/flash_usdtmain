@@ -158,3 +158,16 @@ test("honors a dedicated history API key header without reusing the SwiftNodes h
   assert.deepEqual(getProviderHeaders("mainnet","https://history.example"),{"X-TRON-HISTORY-KEY":"history-secret"});
  });
 });
+
+test("returns an exposed configuration error when the SwiftNodes API key is missing", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  TRON_CHAIN_ID:"tron-mainnet",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron"
+ },()=>{
+  assert.throws(
+   ()=>getProviderHeaders("mainnet","https://rpc.swiftnodes.io/rpc/tron"),
+   error=>error.status===503 && error.expose===true && /SWIFTNODES_API_KEY is missing in Render/.test(error.message)
+  );
+ });
+});

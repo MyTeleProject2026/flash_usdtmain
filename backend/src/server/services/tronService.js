@@ -201,7 +201,12 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
   if (endpointHost === "rpc.swiftnodes.io") {
     const key = String(process.env.SWIFTNODES_API_KEY || "").trim();
-    if (!key) throw new Error("SWIFTNODES_API_KEY is required for the configured SwiftNodes TRON RPC endpoint");
+    if (!key) {
+      const error = new Error("SWIFTNODES_API_KEY is missing in Render. Add the provider key before using the configured SwiftNodes TRON RPC endpoint.");
+      error.status = 503;
+      error.expose = true;
+      throw error;
+    }
     return { "x-api-key": key };
   }
   // Never forward the SwiftNodes credential to a separate history/indexer host.
