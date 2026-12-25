@@ -118,14 +118,15 @@ class _HomeScreenState extends State<HomeScreen>{
      return null;
     }
    }
-   // Keep dashboard sections independent: a history-provider outage must not
-   // hide a successfully fetched native or TRC20 balance (and vice versa).
+   // Fetch the Render capability policy first. Do not even issue read requests
+   // for features the operator has disabled or while policy discovery is unknown.
+   final capabilityResult=await loadSection('Wallet permissions','/api/token/capabilities');
+   final policyReady=capabilityResult?['configurationReady']==true;
    final results=await Future.wait([
-    loadSection('TRX and resources',nativePath),
-    loadSection('Recent activity',historyPath),
-    loadSection('TRC20 balance',tokenPath),
-    loadSection('Configured tokens','/api/token/tokens'),
-    loadSection('Wallet permissions','/api/token/capabilities'),
+    policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['balanceRead']==true?loadSection('TRC20 balance',tokenPath):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
    if(!mounted)return;
@@ -139,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen>{
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
      _customTokenRegistrationEnabled=results[3]!['customTokenRegistrationEnabled']==true;
     }
-    _capabilities=results[4]??_capabilities;
+    _capabilities=capabilityResult??_capabilities;
     _customTokens=savedCustomTokens;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
      final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
