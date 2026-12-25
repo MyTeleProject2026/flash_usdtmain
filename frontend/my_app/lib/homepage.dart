@@ -71,6 +71,8 @@ class _HomeScreenState extends State<HomeScreen>{
    final networkInfo=await auth.getNetworkConfiguration();
    final configuredNetworks=(networkInfo['availableNetworks'] as List? ?? const [])
      .whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
+   if(!mounted)return;
+   setState(()=>_networks=configuredNetworks);
    final enabledNetworks=configuredNetworks.where((item)=>item['enabled']==true&&item['network']?.toString().isNotEmpty==true).toList();
    final savedNetwork=auth.selectedNetwork;
    final selectedIsEnabled=enabledNetworks.any((item)=>item['network']?.toString()==savedNetwork);
@@ -260,7 +262,16 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
-        if (_networks.where((item)=>item['enabled']==true).length > 1) ...[
+        if (_networks.isNotEmpty && !_networks.any((item)=>item['enabled']==true))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: VexaNotice(
+              message: 'Render has configured network profiles, but none are enabled. Profiles: ${_networks.map((item)=>item['displayName']?.toString()??item['network']?.toString()??'Unnamed').join(', ')}. Enable TRON_NETWORK_ENABLED and the matching network-class gate in Render.',
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          ),
+        if (_networks.any((item)=>item['enabled']==true)) ...[
           DropdownButtonFormField<String>(
             value: _networks.any((item)=>item['enabled']==true&&item['network']?.toString()==auth.selectedNetwork)
                 ? auth.selectedNetwork : null,
@@ -268,13 +279,17 @@ class _HomeScreenState extends State<HomeScreen>{
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
               labelText: 'Active network',
-              helperText: 'Only networks enabled by the platform operator can be selected.',
+              helperText: _networks.where((item)=>item['enabled']==true).length==1
+                  ? 'The only profile enabled by the platform operator.'
+                  : 'Choose any network profile enabled by the platform operator.',
               prefixIcon: Icon(Icons.hub_outlined),
             ),
             items: _networks.where((item)=>item['enabled']==true).map((item){
               final network=item['network']?.toString()??'';
               final chain=item['chainId']?.toString();
-              return DropdownMenuItem<String>(value:network,child:Text(chain==null||chain.isEmpty?network:'$network · $chain',overflow:TextOverflow.ellipsis));
+              final label=item['displayName']?.toString();
+              final display=(label==null||label.isEmpty)?network:label;
+              return DropdownMenuItem<String>(value:network,child:Text(chain==null||chain.isEmpty?display:'$display · $chain',overflow:TextOverflow.ellipsis));
             }).toList(),
             onChanged:_loading?null:(value)async{
               if(value==null)return;
