@@ -38,7 +38,7 @@ export const getNetwork=asyncHandler(async(req,res)=>{
  } catch(error) {
   // Report malformed operator configuration as a client-readable configuration
   // problem; do not collapse it into an opaque HTTP 500.
-  return res.status(400).json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,availableNetworks:[]});
+  return res.status(200).json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,message:error.message,availableNetworks:[]});
  }
  const requested=String(req.query.network||"").trim();
  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
@@ -46,15 +46,15 @@ export const getNetwork=asyncHandler(async(req,res)=>{
    availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
      ?defaultNetwork:""
  );
- if(!selected)return res.json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:availableNetworks.length?"No enabled network is selected":"No network profiles are configured",availableNetworks});
+ if(!selected){const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";return res.json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:message,message,availableNetworks});}
  try {
   const c=getNetworkConfig(selected);
   return res.json({network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,configurationReady:true,configurationError:null,availableNetworks});
  } catch(error) {
   // Network discovery must remain available even before RPC credentials and
   // chain metadata have been entered in Render. Never return provider secrets.
-  const status=error.status===403?403:400;
-  return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,availableNetworks});
+  const status=error.status===403?403:200;
+  return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,message:error.message,availableNetworks});
  }
 });
 export const getBalance=asyncHandler(async(req,res)=>{

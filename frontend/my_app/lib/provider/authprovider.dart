@@ -83,7 +83,8 @@ class authprovider with ChangeNotifier {
       }
     }
     if(response.statusCode<200||response.statusCode>=300){
-      throw Exception(decoded['message']?.toString()??'API request failed (HTTP ${response.statusCode}).');
+      final detail=decoded['message']?.toString()??decoded['configurationError']?.toString()??decoded['error']?.toString();
+      throw Exception(detail??'API request failed (HTTP ${response.statusCode}).');
     }
     return decoded;
   }
@@ -216,8 +217,11 @@ class authprovider with ChangeNotifier {
   }
   Future<String> connectWallet()=>_launchWalletRequest('/api/token/wallet/connect',<String,dynamic>{},'connect');
 
-  Future<Map<String, dynamic>> getNetworkConfiguration() =>
-      _request('GET', '/api/token/network');
+  Future<Map<String, dynamic>> getNetworkConfiguration() {
+    final selected=_selectedNetwork;
+    final uri=Uri(path:'/api/token/network',queryParameters:selected==null?null:{'network':selected});
+    return _request('GET',uri.toString());
+  }
 
   Future<Map<String, dynamic>> getWalletCapabilities() =>
       _request('GET', '/api/token/capabilities');

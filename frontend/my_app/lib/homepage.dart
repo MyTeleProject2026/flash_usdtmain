@@ -80,7 +80,8 @@ class _HomeScreenState extends State<HomeScreen>{
        ?defaultNetwork
        :(enabledNetworks.isNotEmpty?enabledNetworks.first['network']?.toString():null));
    if(nextNetwork==null||nextNetwork.isEmpty){
-    throw Exception('No enabled network profile is available. Configure TRON_NETWORK_ENABLED and at least one enabled TRON_NETWORKS_JSON profile in Render.');
+    final detail=networkInfo['configurationError']?.toString();
+    throw Exception(detail?.isNotEmpty==true?detail:'No enabled network profile is available. Check TRON_NETWORK_ENABLED and TRON_NETWORKS_JSON in Render.');
    }
    if(savedNetwork!=nextNetwork){
     await auth.selectNetwork(nextNetwork);
@@ -96,6 +97,10 @@ class _HomeScreenState extends State<HomeScreen>{
     return;
    }
    if(!mounted)return;
+   if(networkInfo['configurationReady']!=true){
+    final detail=networkInfo['configurationError']?.toString();
+    throw Exception(detail?.isNotEmpty==true?detail:'The selected TRON network profile is not ready. Check its RPC URL and chain ID in Render.');
+   }
    setState(()=>_networks=configuredNetworks);
    final q={'address':address};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
