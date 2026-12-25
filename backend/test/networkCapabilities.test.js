@@ -29,7 +29,7 @@ test("allowance reads are disabled in capabilities unless explicitly enabled", a
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
     TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "https://nile-rpc.example",
+    TRON_TESTNET_RPC_URL: "https://nile-rpc.example",
     TRON_CHAIN_ID: "nile-chain"
   }, async () => {
     const response = responseRecorder();
@@ -41,7 +41,7 @@ test("allowance reads are disabled in capabilities unless explicitly enabled", a
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
     TRON_TESTNET_ENABLED: "true",
-    TRON_RPC_URL: "https://nile-rpc.example",
+    TRON_TESTNET_RPC_URL: "https://nile-rpc.example",
     TRON_CHAIN_ID: "nile-chain",
     TRON_ALLOWANCE_ENABLED: "true"
   }, async () => {
