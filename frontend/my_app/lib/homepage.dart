@@ -240,9 +240,9 @@ class _HomeScreenState extends State<HomeScreen>{
         const SizedBox(height: 12),
         Row(children: [
           VexaStatusBadge(
-            label: auth.walletAddress == null ? 'Local wallet not loaded' : 'Local wallet ready',
-            icon: auth.walletAddress == null ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
-            color: auth.walletAddress == null ? Colors.orangeAccent : VexaColors.green,
+            label: auth.walletAddress == null ? 'Local wallet not loaded' : 'Wallet address saved',
+            icon: auth.walletAddress == null ? Icons.lock_outline_rounded : Icons.account_balance_wallet_outlined,
+            color: auth.walletAddress == null ? Colors.orangeAccent : VexaColors.cyan,
           ),
           if (auth.walletAddress == null)
             TextButton.icon(
