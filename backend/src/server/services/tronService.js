@@ -12,6 +12,15 @@ export function envEnabled(name, fallback = false) {
   return false;
 }
 
+function envEnabledForNetwork(name, network, fallback = false) {
+  const suffix = String(network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  const scopedName = suffix ? `${name}_${suffix}` : "";
+  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
+    return envEnabled(scopedName, false);
+  }
+  return envEnabled(name, fallback);
+}
+
 function stripTrailingSlashes(value) {
   let result = String(value || "");
   while (result.endsWith("/")) result = result.slice(0, -1);
@@ -111,7 +120,7 @@ export function getNetworkConfig(networkOverride = null) {
       ? "Exactly one TRON network profile must be enabled with its TRON_NETWORK_*_ENABLED Render switch"
       : "TRON_NETWORK must identify the network selected in Render");
   }
-  if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
+  if (!envEnabled("TRON_NETWORK_ENABLED", false) || !envEnabledForNetwork("TRON_NETWORK_ENABLED", selectedNetwork, true)) {
     const error = new Error("The selected TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
     error.status = 403;
     throw error;
@@ -144,7 +153,7 @@ export function getNetworkConfig(networkOverride = null) {
   const networkKind = classifyNetworkProfile(profile, selectedNetwork);
   const networkGate = networkKind === "testnet" ? "TRON_TESTNET_ENABLED"
     : networkKind === "mainnet" ? "TRON_MAINNET_ENABLED" : null;
-  if (networkGate && !envEnabled(networkGate, false)) {
+  if (networkGate && !envEnabledForNetwork(networkGate, selectedNetwork, false)) {
     const error = new Error(`The selected ${networkKind} network is disabled by Render settings (${networkGate})`);
     error.status = 403;
     throw error;
@@ -235,12 +244,7 @@ export function getNetworkConfig(networkOverride = null) {
 // generic variable for that network; otherwise the generic Render switch applies.
 export function networkFeatureEnabled(name, networkOverride = null, fallback = false) {
   const config = getNetworkConfig(networkOverride);
-  const suffix = String(config.network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
-  const scopedName = suffix ? `${name}_${suffix}` : "";
-  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
-    return envEnabled(scopedName, false);
-  }
-  return envEnabled(name, fallback);
+  return envEnabledForNetwork(name, config.network, fallback);
 }
 
 export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
@@ -273,7 +277,7 @@ export function getAvailableNetworkProfiles() {
       network, displayName: network, networkType: kind,
       chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
       selected: true,
-      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
+      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || envEnabledForNetwork(networkGate, network, false))
     }];
   }
   const names = new Set();
@@ -298,7 +302,7 @@ export function getAvailableNetworkProfiles() {
       networkType: kind,
       chainId: item.chainId == null ? null : String(item.chainId),
       selected: network === selected,
-      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
+      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || envEnabledForNetwork(networkGate, network, false))
     };
   });
 }
@@ -537,8 +541,8 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  const testnetOnly = envEnabled("TRON_TESTNET_ONLY_WRITES", false);
-  const mainnetOnly = envEnabled("TRON_MAINNET_ONLY_WRITES", false);
+  const testnetOnly = networkFeatureEnabled("TRON_TESTNET_ONLY_WRITES", networkOverride, false);
+  const mainnetOnly = networkFeatureEnabled("TRON_MAINNET_ONLY_WRITES", networkOverride, false);
   if (testnetOnly && mainnetOnly) {
     const error = new Error("Conflicting Render write restrictions: only one of TRON_TESTNET_ONLY_WRITES and TRON_MAINNET_ONLY_WRITES may be enabled");
     error.status = 403;
