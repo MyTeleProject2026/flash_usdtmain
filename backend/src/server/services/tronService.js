@@ -100,7 +100,7 @@ export function getNetworkConfig(networkOverride = null) {
     const expectedPath = networkName.includes("nile") ? "/rpc/tron-nile"
       : networkName.includes("shasta") ? "/rpc/tron-shasta"
       : networkKind === "mainnet" ? "/rpc/tron" : null;
-    if (!expectedPath || rpcUrl.pathname.replace(/\\/+$/, "") !== expectedPath) {
+    if (!expectedPath || rpcUrl.pathname.replace(/\/+$/, "") !== expectedPath) {
       throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
     }
   }
