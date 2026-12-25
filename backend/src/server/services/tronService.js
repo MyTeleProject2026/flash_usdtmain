@@ -153,7 +153,7 @@ export function getNetworkConfig(networkOverride = null) {
   const networkKind = classifyNetworkProfile(profile, selectedNetwork);
   const networkGate = networkKind === "testnet" ? "TRON_TESTNET_ENABLED"
     : networkKind === "mainnet" ? "TRON_MAINNET_ENABLED" : null;
-  if (networkGate && !envEnabledForNetwork(networkGate, selectedNetwork, false)) {
+  if (networkGate && (!envEnabled(networkGate, false) || !envEnabledForNetwork(networkGate, selectedNetwork, true))) {
     const error = new Error(`The selected ${networkKind} network is disabled by Render settings (${networkGate})`);
     error.status = 403;
     throw error;
@@ -247,6 +247,16 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = f
   return envEnabledForNetwork(name, config.network, fallback);
 }
 
+export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
+  const config = getNetworkConfig(networkOverride);
+  return envEnabled(name, fallback) && envEnabledForNetwork(name, config.network, true);
+}
+
+export function networkRestrictionEnabled(name, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  return envEnabled(name, false) || envEnabledForNetwork(name, config.network, false);
+}
+
 export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
   const config = getNetworkConfig(networkOverride);
   const suffix = String(config.network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
@@ -277,7 +287,7 @@ export function getAvailableNetworkProfiles() {
       network, displayName: network, networkType: kind,
       chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
       selected: true,
-      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || envEnabledForNetwork(networkGate, network, false))
+      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || (envEnabled(networkGate, false) && envEnabledForNetwork(networkGate, network, true)))
     }];
   }
   const names = new Set();
@@ -302,7 +312,7 @@ export function getAvailableNetworkProfiles() {
       networkType: kind,
       chainId: item.chainId == null ? null : String(item.chainId),
       selected: network === selected,
-      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || envEnabledForNetwork(networkGate, network, false))
+      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || (envEnabled(networkGate, false) && envEnabledForNetwork(networkGate, network, true)))
     };
   });
 }
@@ -541,8 +551,8 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  const testnetOnly = networkFeatureEnabled("TRON_TESTNET_ONLY_WRITES", networkOverride, false);
-  const mainnetOnly = networkFeatureEnabled("TRON_MAINNET_ONLY_WRITES", networkOverride, false);
+  const testnetOnly = networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES", networkOverride);
+  const mainnetOnly = networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES", networkOverride);
   if (testnetOnly && mainnetOnly) {
     const error = new Error("Conflicting Render write restrictions: only one of TRON_TESTNET_ONLY_WRITES and TRON_MAINNET_ONLY_WRITES may be enabled");
     error.status = 403;
@@ -558,7 +568,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
     error.status = 403;
     throw error;
   }
-  if (!networkFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
+  if (!networkMasterFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
     throw error;
@@ -568,7 +578,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  const enabled = networkOverride == null ? envEnabled(flag, false) : networkFeatureEnabled(flag, networkOverride, false);
+  const enabled = networkOverride == null ? envEnabled(flag, false) : networkMasterFeatureEnabled(flag, networkOverride, false);
   if (!enabled) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
