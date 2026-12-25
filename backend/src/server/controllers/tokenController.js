@@ -197,7 +197,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
     :config.priceSource==="coingecko"&&Boolean(config.priceNetwork),
-  networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
+  networkEnabled:networkMasterFeatureEnabled("TRON_NETWORK_ENABLED",config.network,false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
   nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
   allowanceRead:enabled("TRON_ALLOWANCE_ENABLED",false),
