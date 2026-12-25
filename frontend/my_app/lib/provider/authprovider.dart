@@ -51,13 +51,13 @@ class authprovider with ChangeNotifier {
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
     var uri=Uri.parse('$_baseUrl$path');
-    final networkScoped=uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network';
+    final networkScoped=(uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network')||uri.path.startsWith('/api/demo-credits');
     if(networkScoped&&_selectedNetwork!=null&&!uri.queryParameters.containsKey('network')){
       uri=uri.replace(queryParameters:{...uri.queryParameters,'network':_selectedNetwork!});
     }
     Map<String,dynamic>? requestBody=body==null?null:Map<String,dynamic>.from(body);
     if(requestBody!=null&&_selectedNetwork!=null&&
-       (uri.path.startsWith('/api/token/prepare/')||uri.path=='/api/token/wallet/connect')){
+       (uri.path.startsWith('/api/token/prepare/')||uri.path=='/api/token/wallet/connect'||uri.path.startsWith('/api/demo-credits'))){
       requestBody.putIfAbsent('network',()=>_selectedNetwork);
     }
     final encoded=requestBody==null?null:jsonEncode(requestBody);
@@ -209,6 +209,19 @@ class authprovider with ChangeNotifier {
 
   Future<Map<String, dynamic>> getWalletCapabilities() =>
       _request('GET', '/api/token/capabilities');
+
+  Future<Map<String, dynamic>> getDemoCredits() =>
+      _request('GET', '/api/demo-credits');
+
+  Future<Map<String, dynamic>> createDemoCredit({
+    required String asset,
+    required String amount,
+    String? label,
+  }) => _request('POST', '/api/demo-credits', body: {
+    'asset': asset,
+    'amount': amount,
+    if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
+  });
 
   Future<List<Map<String, dynamic>>> getConfiguredTokens() async {
     final response = await _request('GET', '/api/token/tokens');

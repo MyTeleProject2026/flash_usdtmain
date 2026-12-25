@@ -5,9 +5,11 @@ import mongoose from "mongoose";
 import connectDb from "./config/dbconnection.js";
 import authRoutes from "./routes/authRoutes.js";
 import tokenRoutes from "./routes/tokenRoutes.js";
+import demoCreditRoutes from "./routes/demoCreditRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import DemoCredit from "./models/DemoCredit.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
@@ -28,6 +30,7 @@ app.get("/health", healthHandler);
 app.get("/api/health", healthHandler);
 app.use("/api/auth", authRoutes);
 app.use("/api/token", tokenRoutes);
+app.use("/api/demo-credits", demoCreditRoutes);
 app.use("/api/admin/render-environment", renderEnvironmentRoutes);
 app.use(notFound);
 app.use(errorHandler);
@@ -67,6 +70,7 @@ async function start() {
     }
   }
   await PreparedTransaction.createIndexes();
+  await DemoCredit.createIndexes();
   httpServer = app.listen(port, () => console.log(`API listening on ${port}`));
 }
 start().catch(error => { console.error("Startup failed:", error.message); process.exit(1); });

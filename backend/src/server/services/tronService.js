@@ -120,6 +120,17 @@ export function getNetworkConfig(networkOverride = null) {
   if (apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) throw new Error("Network profile apiKeyEnv must be a valid Render environment-variable name");
   return {
     network: selectedNetwork, chainId,
+    // Sandbox credits are opt-in and can only be enabled by an explicitly
+    // marked testnet profile; they never enter on-chain balance calculations.
+    isTestnet: profile?.isTestnet === true,
+    demoCreditsEnabled: profile?.demoCreditsEnabled === true,
+    demoCreditAssets: Array.isArray(profile?.demoCreditAssets) ? profile.demoCreditAssets.map(asset => ({
+      symbol: String(asset?.symbol || "").trim(),
+      name: String(asset?.name || asset?.symbol || "").trim(),
+      decimals: Number(asset?.decimals),
+      maxGrant: String(asset?.maxGrant || "").trim(),
+      priceId: String(asset?.priceId || "").trim()
+    })) : [],
     fullHost: stripTrailingSlashes(rpcUrl.toString()),
     apiUrl: stripTrailingSlashes(apiValue),
     contractAddress: String(profile?.contractAddress ?? process.env.TRON_CONTRACT_ADDRESS ?? "").trim(),
