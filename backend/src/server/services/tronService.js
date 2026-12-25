@@ -86,7 +86,7 @@ export function getNetworkConfig(networkOverride = null) {
   if (!rpcValue) {
     const message = networkKind === "testnet"
       ? "The selected testnet requires its own profile rpcUrl or TRON_TESTNET_RPC_URL; do not use the mainnet RPC endpoint."
-      : "The selected network requires rpcUrl in TRON_NETWORKS_JSON or a matching Render RPC environment variable.";
+      : "The selected network requires rpcUrl in TRON_NETWORKS_JSON or a matching Render RPC environment variable (TRON_RPC_URL for mainnet/other networks; TRON_TESTNET_RPC_URL for testnets).";
     throw new Error(message);
   }
   let rpcUrl;
