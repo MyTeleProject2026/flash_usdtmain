@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getWalletCapabilities } from "../src/server/controllers/tokenController.js";
 
-const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_CHAIN_ID"];
+const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_TESTNET_RPC_URL", "TRON_CHAIN_ID"];
 async function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -44,7 +44,7 @@ test("capabilities discovery uses the configured single-network profile when pro
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
     TRON_NETWORKS_JSON: "[]",
-    TRON_RPC_URL: "https://nile-rpc.example",
+    TRON_TESTNET_RPC_URL: "https://nile-rpc.example",
     TRON_CHAIN_ID: "nile-chain"
   }, async () => {
     const response = responseRecorder();
