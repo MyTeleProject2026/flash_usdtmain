@@ -120,6 +120,15 @@ class authprovider with ChangeNotifier {
           _walletAddress=serverAddress;
         }
       } catch(_) { await logout(); return; }
+
+      // Synchronize the device's persisted selection with Render before the
+      // dashboard starts issuing network-scoped balance/history requests.
+      // A network-configuration failure must not invalidate a valid login.
+      try {
+        await getNetworkConfiguration();
+      } catch (_) {
+        // The dashboard's explicit refresh will show the configuration error.
+      }
     }
     notifyListeners();
   }
@@ -201,10 +210,19 @@ class authprovider with ChangeNotifier {
     return derived;
   }
 
-  Future<Map<String, dynamic>> getNetworkConfiguration() {
-    final selected=_selectedNetwork;
-    final uri=Uri(path:'/api/token/network',queryParameters:selected==null?null:{'network':selected});
-    return _request('GET',uri.toString());
+  Future<Map<String, dynamic>> getNetworkConfiguration() async {
+    // Render owns the active network profile. Do not ask the backend to validate
+    // a possibly stale profile persisted on this device (for example, mainnet
+    // after the operator has switched the service to Nile).
+    final response = await _request('GET', '/api/token/network');
+    final activeNetwork = response['network']?.toString().trim();
+    final normalized = activeNetwork == null || activeNetwork.isEmpty
+        ? null
+        : activeNetwork;
+    if (normalized != _selectedNetwork) {
+      await selectNetwork(normalized);
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> getWalletCapabilities() =>
