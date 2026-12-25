@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_CHAIN_ID_MAINNET","TRON_CHAIN_ID_NILE","TRON_CHAIN_ID_SHASTA","TRON_API_URL_MAINNET","TRON_API_URL_NILE","TRON_API_URL_SHASTA","TRON_CONTRACT_ADDRESS_MAINNET","TRON_CONTRACT_ADDRESS_NILE","TRON_CONTRACT_ADDRESS_SHASTA","TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_WRITES_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
+const keys=["TRON_TOKEN_DECIMALS_MAINNET","TRON_TOKEN_DECIMALS_NILE","TRON_TOKEN_DECIMALS_SHASTA","TRON_FEE_LIMIT_MAINNET","TRON_FEE_LIMIT_NILE","TRON_FEE_LIMIT_SHASTA","TRON_HISTORY_API_KEY_MAINNET","TRON_HISTORY_API_KEY_NILE","TRON_HISTORY_API_KEY_SHASTA","TRON_HISTORY_API_KEY_HEADER_MAINNET","TRON_HISTORY_API_KEY_HEADER_NILE","TRON_HISTORY_API_KEY_HEADER_SHASTA","TRON_TOKEN_PRICE_SOURCE_MAINNET","TRON_TOKEN_PRICE_SOURCE_NILE","TRON_TOKEN_PRICE_SOURCE_SHASTA","TRON_TOKEN_PRICE_USD_MAINNET","TRON_TOKEN_PRICE_USD_NILE","TRON_TOKEN_PRICE_USD_SHASTA","TRON_TOKEN_PRICE_NETWORK_MAINNET","TRON_TOKEN_PRICE_NETWORK_NILE","TRON_TOKEN_PRICE_NETWORK_SHASTA","TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_CHAIN_ID_MAINNET","TRON_CHAIN_ID_NILE","TRON_CHAIN_ID_SHASTA","TRON_API_URL_MAINNET","TRON_API_URL_NILE","TRON_API_URL_SHASTA","TRON_CONTRACT_ADDRESS_MAINNET","TRON_CONTRACT_ADDRESS_NILE","TRON_CONTRACT_ADDRESS_SHASTA","TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_WRITES_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -296,5 +296,41 @@ test("testnet profile never inherits a mainnet REST API URL",()=>{
   const config=getNetworkConfig();
   assert.equal(config.network,"nile");
   assert.equal(config.apiUrl,"");
+ });
+});
+
+
+test("selects the Render boolean profile even when legacy TRON_NETWORK points elsewhere",()=>{
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORK_MAINNET_ENABLED:"false",TRON_NETWORK_NILE_ENABLED:"true",TRON_NETWORK_SHASTA_ENABLED:"false",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"mainnet",enabled:true,networkType:"mainnet",chainId:"json-mainnet",rpcUrl:"https://json-mainnet-rpc.example",apiUrl:"https://api.trongrid.io",contractAddress:"TMainnetJson"}]),
+  TRON_CHAIN_ID:"mainnet-chain",TRON_CHAIN_ID_NILE:"nile-chain",
+  TRON_CONTRACT_ADDRESS:"TMainnetLegacy",TRON_CONTRACT_ADDRESS_NILE:"TNileToken",
+  TRON_TOKEN_DECIMALS:"6",TRON_TOKEN_DECIMALS_NILE:"18",
+  TRON_FEE_LIMIT:"100000000",TRON_FEE_LIMIT_NILE:"20000000",
+  TRON_API_URL:"https://api.trongrid.io",TRON_API_URL_NILE:"https://nile-api.example",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",SWIFTNODES_API_KEY:"swift-secret",
+  TRON_HISTORY_API_KEY:"mainnet-history-secret",TRON_HISTORY_API_KEY_NILE:"nile-history-secret",
+  TRON_HISTORY_API_KEY_HEADER_NILE:"X-NILE-HISTORY-KEY",
+  TRON_TOKEN_PRICE_SOURCE:"operator-configured",TRON_TOKEN_PRICE_USD:"1",
+  TRON_TOKEN_PRICE_SOURCE_NILE:"operator-configured",TRON_TOKEN_PRICE_USD_NILE:"0.05",
+  TRON_TOKEN_PRICE_NETWORK_NILE:"nile-market"
+ },()=>{
+  const profiles=getAvailableNetworkProfiles();
+  assert.equal(profiles.find(item=>item.network==="nile").selected,true);
+  assert.equal(profiles.find(item=>item.network==="nile").enabled,true);
+  const config=getNetworkConfig();
+  assert.equal(config.network,"nile");
+  assert.equal(config.chainId,"nile-chain");
+  assert.equal(config.contractAddress,"TNileToken");
+  assert.equal(config.decimals,18);
+  assert.equal(config.feeLimit,20000000);
+  assert.equal(config.apiUrl,"https://nile-api.example");
+  assert.equal(config.priceSource,"operator-configured");
+  assert.equal(config.priceUsd,"0.05");
+  assert.equal(config.priceNetwork,"nile-market");
+  assert.deepEqual(getProviderHeaders("nile","https://nile-api.example"),{"X-NILE-HISTORY-KEY":"nile-history-secret"});
  });
 });
