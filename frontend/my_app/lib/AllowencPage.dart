@@ -306,7 +306,7 @@ class _AllowancePageState extends State<AllowancePage> {
             ),
             FilledButton(
               onPressed: _loading || !_approveEnabled ? null : _approve,
-              child: const Text('Approve with TronLink'),
+              child: const Text('Approve with VexaWallet'),
             ),
             if (_loading)
               const Padding(
