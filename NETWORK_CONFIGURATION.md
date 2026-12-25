@@ -44,7 +44,7 @@ For safety, a profile without its own contract address does not inherit a differ
 - Provider credentials belong in Render secret variables, never in JSON literals.
 
 Each profile supports:
-`network`, optional `displayName` (or `label`), optional `networkType` (`mainnet`, `testnet`, `production`, or `devnet`), `chainId`, `rpcUrl`, `apiUrl`, `enabled`, `apiKeyEnv`, `apiKeyHeader`, `contractAddress`, `allowedContractAddresses`, `decimals`, `feeLimit`, `priceNetwork`, and `permissions`. The profile-specific `rpcUrl` takes precedence over legacy global/provider RPC variables. The Flutter app discovers the profile list at runtime and displays operator labels; it does not require network names to be compiled into the app.
+`network`, optional `displayName` (or `label`), optional `networkType` (`mainnet`, `testnet`, `production`, or `devnet`), `chainId`, `rpcUrl`, `apiUrl`, `enabled`, `apiKeyEnv`, `apiKeyHeader`, `contractAddress`, `allowedContractAddresses`, `decimals`, `feeLimit`, and price metadata. The profile-specific `rpcUrl` takes precedence over legacy global/provider RPC variables. A legacy `permissions` object may remain in existing JSON, but it is ignored for authorization: only Render environment variables can grant or deny application capabilities. The Flutter app discovers the profile list at runtime and displays operator labels; it does not require network names to be compiled into the app.
 
 Example shape (replace all placeholder values with operator-verified values):
 
@@ -124,17 +124,31 @@ The shared `SWIFTNODES_API_KEY` is sent only to the SwiftNodes RPC host in the `
 
 The backend network and capabilities responses expose only safe metadata and readiness indicators (for example, selected network, chain ID, provider hostname, and whether an RPC/history endpoint or token contract is configured). They do not return API keys, private keys, or full credential-bearing URLs.
 
-## Per-network permissions
+## Render-authoritative permissions and restrictions
 
-The `permissions` object accepts the same feature-flag names as the global Render variables. A profile-level boolean overrides the corresponding global variable for that profile only. If a profile omits a permission, the global Render variable is used.
+**Render environment variables are the sole permission authority.** The Flutter app receives a safe capability snapshot for display, but cannot grant itself access. Existing `permissions` values inside `TRON_NETWORKS_JSON` are ignored by the backend for authorization. A stale client selection, modified request, or visible UI button cannot bypass these server-side checks.
 
-Supported flags include:
-- Read: `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED`, `TRON_TRANSACTION_HISTORY_ENABLED`, `TRON_TRANSACTION_VERIFY_ENABLED`, `TRON_WALLET_CONNECT_ENABLED`, `TRON_BANDWIDTH_ENABLED`, `TRON_ENERGY_ENABLED`.
-- Global writes: `TRON_WRITES_ENABLED`, `TRON_BALANCE_WRITE_ENABLED`, `TRON_NATIVE_BALANCE_WRITE_ENABLED`.
+A network-scoped Render variable takes precedence over its generic counterpart. Use the suffix `_MAINNET`, `_NILE`, `_SHASTA`, or the uppercase custom profile name with punctuation replaced by underscores. Examples:
+- `TRON_BALANCE_READ_ENABLED_NILE=true`
+- `TRON_TRANSFER_ENABLED_NILE=false`
+- `TRON_TRANSACTION_HISTORY_ENABLED_MAINNET=false`
+
+For ordinary feature permissions (including read capabilities and operation-specific switches), the scoped variable overrides the generic Render variable. If both are absent, the capability is disabled. Invalid boolean text is also treated as disabled. The global network master (`TRON_NETWORK_ENABLED`), global write master (`TRON_WRITES_ENABLED`), token/native write-class gates (`TRON_BALANCE_WRITE_ENABLED` and `TRON_NATIVE_BALANCE_WRITE_ENABLED`), and mainnet/testnet class gates are non-bypassable: their generic switch must be `true`, and a scoped `false` can further disable that profile. A scoped `true` cannot bypass a generic master set to `false`. Write restrictions are fail-closed in the opposite direction: either a generic or scoped `TRON_TESTNET_ONLY_WRITES` / `TRON_MAINNET_ONLY_WRITES` set to `true` applies the restriction.
+
+The same suffix convention applies to network-specific contract allowlists and function/provider settings where supported, including `TRON_ALLOWED_CONTRACT_ADDRESSES_NILE`, `TRON_MINT_FUNCTION_NILE`, `TRON_BURN_FUNCTION_NILE`, `TRON_TOKEN_PRICE_API_URL_NILE`, `TRON_TOKEN_PRICE_API_KEY_NILE`, `TRON_TOKEN_PRICE_API_KEY_HEADER_NILE`, `TRON_DAPP_URL_NILE`, and `TRON_WALLET_CALLBACK_URL_NILE`. Use the corresponding `_MAINNET`, `_SHASTA`, or custom-profile suffix as appropriate. Secrets remain in Render and are never returned to the client.
+
+Supported Render switches:
+- Reads: `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED` (token metadata and registry), `TRON_TRANSACTION_HISTORY_ENABLED` (chain and saved transaction history), `TRON_TRANSACTION_VERIFY_ENABLED`, `TRON_WALLET_CONNECT_ENABLED`, `TRON_BANDWIDTH_ENABLED`, `TRON_ENERGY_ENABLED`.
+- Global write master: `TRON_WRITES_ENABLED`.
+- Token/native write class gates: `TRON_BALANCE_WRITE_ENABLED`, `TRON_NATIVE_BALANCE_WRITE_ENABLED`.
 - Operations: `TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, `TRON_BURN_ENABLED`.
 - Contract policy: `TRON_CONTRACT_ALLOWLIST_ENABLED`.
 
-For a write to be permitted, the global write switch, token/native write switch, and operation-specific switch must all permit it. `TRON_TESTNET_ONLY_WRITES=true` restricts writes to profiles identified as testnets; `TRON_MAINNET_ONLY_WRITES=true` restricts writes to profiles identified as mainnets. Do not enable both at once. Profile overrides do not bypass wallet signature checks, account authorization, contract methods, contract ownership, or chain execution rules.
+A token write is permitted only when all of these are true: the global `TRON_WRITES_ENABLED`, `TRON_BALANCE_WRITE_ENABLED`, and the exact operation switch. A native TRX transfer requires `TRON_WRITES_ENABLED`, `TRON_NATIVE_BALANCE_WRITE_ENABLED`, and `TRON_TRX_TRANSFER_ENABLED`. The same checks are repeated at preparation, signing, and broadcast, so changing Render permissions after preparation prevents a later step from proceeding. The wallet owner must still sign each transaction locally; Render permission is not a substitute for user authorization.
+
+`TRON_TESTNET_ONLY_WRITES=true` restricts writes to profiles identified as testnets; `TRON_MAINNET_ONLY_WRITES=true` restricts writes to profiles identified as mainnets. Do not enable both. Network profile enable switches, network-class gates, global network gate, feature permissions, and write restrictions are separate controls. Enabling a network does not enable reads or writes. Enabling a read does not enable writes.
+
+Contract allowlisting is a separate restriction. Keep `TRON_CONTRACT_ALLOWLIST_ENABLED=true` and configure the selected profile's contract address, `allowedContractAddresses`, or a network-matched token registry entry. Provider readiness (RPC, history API, contract, fee limit) is reported separately from permission status. No API key, private key, or credential-bearing URL is sent to Flutter.
 
 ## Token registry
 

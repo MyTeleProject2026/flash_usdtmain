@@ -1,11 +1,24 @@
 import TronWeb from "tronweb";
 
-// Render environment variables are the operator source of truth.
-// A feature/network is enabled unless explicitly set to false.
-export function envEnabled(name, fallback = true) {
+// Render environment variables are the only permission authority.
+// Missing or malformed switches fail closed; callers may opt into a safe
+// fallback only for protective controls such as an enabled contract allowlist.
+export function envEnabled(name, fallback = false) {
   const value = process.env[name];
-  if (value == null || value.trim() === "") return fallback;
-  return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
+  if (value == null || String(value).trim() === "") return fallback;
+  const normalized = String(value).trim().toLowerCase();
+  if (["true", "1", "on", "yes"].includes(normalized)) return true;
+  if (["false", "0", "off", "no"].includes(normalized)) return false;
+  return false;
+}
+
+function envEnabledForNetwork(name, network, fallback = false) {
+  const suffix = String(network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  const scopedName = suffix ? `${name}_${suffix}` : "";
+  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
+    return envEnabled(scopedName, false);
+  }
+  return envEnabled(name, fallback);
 }
 
 function stripTrailingSlashes(value) {
@@ -107,7 +120,7 @@ export function getNetworkConfig(networkOverride = null) {
       ? "Exactly one TRON network profile must be enabled with its TRON_NETWORK_*_ENABLED Render switch"
       : "TRON_NETWORK must identify the network selected in Render");
   }
-  if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
+  if (!envEnabled("TRON_NETWORK_ENABLED", false) || !envEnabledForNetwork("TRON_NETWORK_ENABLED", selectedNetwork, true)) {
     const error = new Error("The selected TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
     error.status = 403;
     throw error;
@@ -140,7 +153,7 @@ export function getNetworkConfig(networkOverride = null) {
   const networkKind = classifyNetworkProfile(profile, selectedNetwork);
   const networkGate = networkKind === "testnet" ? "TRON_TESTNET_ENABLED"
     : networkKind === "mainnet" ? "TRON_MAINNET_ENABLED" : null;
-  if (networkGate && !envEnabled(networkGate, false)) {
+  if (networkGate && (!envEnabled(networkGate, false) || !envEnabledForNetwork(networkGate, selectedNetwork, true))) {
     const error = new Error(`The selected ${networkKind} network is disabled by Render settings (${networkGate})`);
     error.status = 403;
     throw error;
@@ -225,16 +238,33 @@ export function getNetworkConfig(networkOverride = null) {
   };
 }
 
-// A profile may override each feature flag independently. If it does not,
-// the matching Render environment variable remains the global default.
-export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
+// Render flags are authoritative. JSON profile permissions are descriptive
+// only and cannot grant a capability that Render has not enabled. A network-
+// scoped variable (for example TRON_TRANSFER_ENABLED_NILE) overrides the
+// generic variable for that network; otherwise the generic Render switch applies.
+export function networkFeatureEnabled(name, networkOverride = null, fallback = false) {
   const config = getNetworkConfig(networkOverride);
-  const override = config.permissions?.[name];
-  if (override !== undefined && override !== null) {
-    if (typeof override === "boolean") return override;
-    return !["false", "0", "off", "no"].includes(String(override).trim().toLowerCase());
+  return envEnabledForNetwork(name, config.network, fallback);
+}
+
+export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
+  const config = getNetworkConfig(networkOverride);
+  return envEnabled(name, fallback) && envEnabledForNetwork(name, config.network, true);
+}
+
+export function networkRestrictionEnabled(name, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  return envEnabled(name, false) || envEnabledForNetwork(name, config.network, false);
+}
+
+export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
+  const config = getNetworkConfig(networkOverride);
+  const suffix = String(config.network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  const scopedName = suffix ? `${name}_${suffix}` : "";
+  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
+    return process.env[scopedName];
   }
-  return envEnabled(name, fallback);
+  return process.env[name] == null ? fallback : process.env[name];
 }
 
 export function getNetworkProfile(network) {
@@ -257,7 +287,7 @@ export function getAvailableNetworkProfiles() {
       network, displayName: network, networkType: kind,
       chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
       selected: true,
-      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
+      enabled: envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || (envEnabled(networkGate, false) && envEnabledForNetwork(networkGate, network, true)))
     }];
   }
   const names = new Set();
@@ -282,7 +312,7 @@ export function getAvailableNetworkProfiles() {
       networkType: kind,
       chainId: item.chainId == null ? null : String(item.chainId),
       selected: network === selected,
-      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
+      enabled: profileEnabled && envEnabled("TRON_NETWORK_ENABLED", false) && envEnabledForNetwork("TRON_NETWORK_ENABLED", network, true) && (!networkGate || (envEnabled(networkGate, false) && envEnabledForNetwork(networkGate, network, true)))
     };
   });
 }
@@ -373,7 +403,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
   const registryAddresses = configuredTokens
     .filter(item => item && (!item.network || String(item.network) === config.network))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
-  const allowed = String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
+  const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
   if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true) && !permitted.includes(normalize(contractAddress))) {
     const error = new Error("Token contract is not permitted by the Render contract allowlist.");
@@ -384,13 +414,13 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     item && (!item.network || String(item.network) === config.network) &&
     item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
   ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
+    network: config.network,
     contractAddress,
     decimals: config.decimals,
     priceSource: config.priceSource || "none",
     priceNetwork: config.priceNetwork,
     priceUsd: config.priceUsd ?? null,
     priceEnabled: config.priceEnabled,
-    priceEnabled: true,
     legacy: true
   } : null);
   try {
@@ -521,8 +551,8 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  const testnetOnly = envEnabled("TRON_TESTNET_ONLY_WRITES", false);
-  const mainnetOnly = envEnabled("TRON_MAINNET_ONLY_WRITES", false);
+  const testnetOnly = networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES", networkOverride);
+  const mainnetOnly = networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES", networkOverride);
   if (testnetOnly && mainnetOnly) {
     const error = new Error("Conflicting Render write restrictions: only one of TRON_TESTNET_ONLY_WRITES and TRON_MAINNET_ONLY_WRITES may be enabled");
     error.status = 403;
@@ -538,7 +568,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
     error.status = 403;
     throw error;
   }
-  if (!networkFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
+  if (!networkMasterFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
     throw error;
@@ -548,7 +578,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  const enabled = networkOverride == null ? envEnabled(flag, false) : networkFeatureEnabled(flag, networkOverride, false);
+  const enabled = networkOverride == null ? envEnabled(flag, false) : networkMasterFeatureEnabled(flag, networkOverride, false);
   if (!enabled) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
@@ -589,10 +619,10 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
     selector = "transferFrom(address,address,uint256)"; parameters = [{ type: "address", value: ownerAddress }, { type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "mint") {
     if (!address(recipientAddress)) throw new Error("A valid mint recipient address is required");
-    selector = process.env.TRON_MINT_FUNCTION || "mint(address,uint256)"; parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
+    selector = String(getNetworkEnvValue("TRON_MINT_FUNCTION", network, "mint(address,uint256)")); parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "burn") {
     if (!address(ownerAddress) || signerAddress !== ownerAddress) throw new Error("The signer must match the token holder for burn");
-    selector = process.env.TRON_BURN_FUNCTION || "burn(uint256)"; parameters = [{ type: "uint256", value: amount }];
+    selector = String(getNetworkEnvValue("TRON_BURN_FUNCTION", network, "burn(uint256)")); parameters = [{ type: "uint256", value: amount }];
   } else throw new Error("Unsupported token transaction action");
   const built = await tronWeb.transactionBuilder.triggerSmartContract(target, selector,
     { feeLimit: config.feeLimit, callValue: 0, shouldPollResponse: false }, parameters, signerAddress);
@@ -603,7 +633,7 @@ export function createTronLinkDeepLink(request) {
   return `tronlinkoutside://pull.activity?param=${encodeURIComponent(JSON.stringify(request))}`;
 }
 export function getWalletDappConfig(networkOverride = null) {
-  const dappUrl = process.env.TRON_DAPP_URL, callbackUrl = process.env.TRON_WALLET_CALLBACK_URL;
+  const dappUrl = getNetworkEnvValue("TRON_DAPP_URL", networkOverride, ""), callbackUrl = getNetworkEnvValue("TRON_WALLET_CALLBACK_URL", networkOverride, "");
   if (!dappUrl || !/^https:\/\//i.test(dappUrl)) throw new Error("TRON_DAPP_URL must be a public HTTPS URL");
   if (!callbackUrl || !/^https:\/\//i.test(callbackUrl)) throw new Error("TRON_WALLET_CALLBACK_URL must be a public HTTPS URL");
   const config = getNetworkConfig(networkOverride);

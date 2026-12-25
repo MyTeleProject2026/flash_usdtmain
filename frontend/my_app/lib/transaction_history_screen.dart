@@ -13,6 +13,7 @@ class TransactionHistoryScreen extends StatefulWidget {
 
 class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   bool _loading = false;
+  bool _verificationEnabled = false;
   String? _error;
   List<Map<String, dynamic>> _transactions = const [];
   final Set<String> _refreshingTxIds = <String>{};
@@ -30,9 +31,25 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       _error = null;
     });
     try {
-      final items = await context.read<authprovider>().loadTransactionHistory();
+      final auth = context.read<authprovider>();
+      final policy = await auth.getWalletCapabilities();
       if (!mounted) return;
-      setState(() => _transactions = items);
+      if (policy['configurationReady'] != true || policy['historyRead'] != true) {
+        setState(() {
+          _transactions = const [];
+          _verificationEnabled = false;
+          _error = policy['configurationReady'] != true
+              ? (policy['configurationError'] ?? 'The selected Render network is not ready.').toString()
+              : 'Transaction history is disabled by the Render operator.';
+        });
+        return;
+      }
+      final items = await auth.loadTransactionHistory();
+      if (!mounted) return;
+      setState(() {
+        _transactions = items;
+        _verificationEnabled = policy['transactionVerify'] == true;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
@@ -43,7 +60,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   Future<void> _refreshTransaction(Map<String, dynamic> item) async {
     final hash = item['transactionHash']?.toString() ?? '';
-    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
     setState(() => _refreshingTxIds.add(hash));
     try {
       final verified = await context
@@ -228,7 +245,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 spacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: refreshing ? null : () => _refreshTransaction(item),
+                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
                     icon: refreshing
                         ? const SizedBox(
                             width: 14,
@@ -236,7 +253,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
                   ),
                   TextButton.icon(
                     onPressed: () async {

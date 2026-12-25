@@ -1,4 +1,4 @@
-import { getNetworkProfile } from "./tronService.js";
+import { getNetworkProfile, getNetworkEnvValue } from "./tronService.js";
 
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
@@ -78,7 +78,11 @@ export function getConfiguredTokens(network) {
 }
 
 export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
-  const source = String(tokenConfig?.priceSource || process.env.TRON_TOKEN_PRICE_SOURCE || "none").trim().toLowerCase();
+  const network = String(tokenConfig?.network || process.env.TRON_NETWORK || "").trim();
+  const networkValue = (name, fallback = "") => network
+    ? getNetworkEnvValue(name, network, fallback)
+    : (process.env[name] == null ? fallback : process.env[name]);
+  const source = String(tokenConfig?.priceSource || networkValue("TRON_TOKEN_PRICE_SOURCE", "none") || "none").trim().toLowerCase();
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
   }
@@ -90,8 +94,8 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: price, source, updatedAt: new Date().toISOString() };
   }
   if (source !== "coingecko") return { priceUsd: null, source, updatedAt: null };
-  const template = String(process.env.TRON_TOKEN_PRICE_API_URL || "").trim();
-  const priceNetwork = String(tokenConfig?.priceNetwork || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim();
+  const template = String(networkValue("TRON_TOKEN_PRICE_API_URL", "") || "").trim();
+  const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") || "").trim();
   if (!template || !priceNetwork) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "Configure TRON_TOKEN_PRICE_API_URL and TRON_TOKEN_PRICE_NETWORK in Render" };
   }
@@ -107,9 +111,9 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   try { url = new URL(endpoint); } catch { throw new Error("TRON_TOKEN_PRICE_API_URL must be a valid HTTPS URL template"); }
   if (url.protocol !== "https:") throw new Error("TRON_TOKEN_PRICE_API_URL must use HTTPS");
   const headers = { Accept: "application/json" };
-  const apiKey = String(process.env.TRON_TOKEN_PRICE_API_KEY || "").trim();
+  const apiKey = String(networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
   if (apiKey) {
-    const header = String(process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "x-cg-pro-api-key").trim();
+    const header = String(networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "x-cg-pro-api-key") || "x-cg-pro-api-key").trim();
     if (!/^[A-Za-z0-9-]+$/.test(header)) throw new Error("TRON_TOKEN_PRICE_API_KEY_HEADER must be a valid HTTP header name");
     headers[header] = apiKey;
   }
