@@ -303,6 +303,7 @@ export const STANDARD_TRC20_ABI = [
 export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
+  const useLegacyCredentials = config ? config.useLegacyHistoryApiKey : true;
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
@@ -321,19 +322,19 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const isHistoryEndpoint = Boolean(endpointOverride && config?.apiUrl && endpoint === config.apiUrl);
   const apiKey = String(
     (isHistoryEndpoint && config?.historyApiKeyEnv ? process.env[config.historyApiKeyEnv] : "") ||
-    (isHistoryEndpoint && config?.useLegacyHistoryApiKey ? process.env.TRON_HISTORY_API_KEY : "") ||
+    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY : "") ||
     (configuredEnvName ? process.env[configuredEnvName] : "") ||
-    (config?.useLegacyHistoryApiKey ? process.env.TRON_API_KEY : "") ||
-    (config?.useLegacyHistoryApiKey ? process.env["TRON-PRO-API-KEY"] : "") ||
-    (config?.useLegacyHistoryApiKey ? process.env.TRONGRID_API_KEY : "") ||
+    (useLegacyCredentials ? process.env.TRON_API_KEY : "") ||
+    (useLegacyCredentials ? process.env["TRON-PRO-API-KEY"] : "") ||
+    (useLegacyCredentials ? process.env.TRONGRID_API_KEY : "") ||
     ""
   ).trim();
   if (!apiKey) return {};
   const headerName = String(
     (isHistoryEndpoint ? config?.historyApiKeyHeader : "") ||
-    (isHistoryEndpoint && config?.useLegacyHistoryApiKey ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
+    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
     config?.providerApiKeyHeader ||
-    (config?.useLegacyHistoryApiKey ? process.env.TRON_API_KEY_HEADER : "") ||
+    (useLegacyCredentials ? process.env.TRON_API_KEY_HEADER : "") ||
     "TRON-PRO-API-KEY"
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
