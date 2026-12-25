@@ -121,14 +121,6 @@ class authprovider with ChangeNotifier {
         }
       } catch(_) { await logout(); return; }
 
-      // Synchronize the device's persisted selection with Render before the
-      // dashboard starts issuing network-scoped balance/history requests.
-      // A network-configuration failure must not invalidate a valid login.
-      try {
-        await getNetworkConfiguration();
-      } catch (_) {
-        // The dashboard's explicit refresh will show the configuration error.
-      }
     }
     notifyListeners();
   }
@@ -211,16 +203,35 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> getNetworkConfiguration() async {
-    // Render owns the active network profile. Do not ask the backend to validate
-    // a possibly stale profile persisted on this device (for example, mainnet
-    // after the operator has switched the service to Nile).
+    // Preserve a selected non-default profile when it is still enabled.
+    // If the device's saved profile has been disabled in Render, retry without
+    // an override so the backend can return its active default profile.
+    final current = _selectedNetwork;
+    if (current != null && current.isNotEmpty) {
+      try {
+        final selectedResponse = await _request(
+          'GET',
+          Uri(path: '/api/token/network', queryParameters: {'network': current}).toString(),
+        );
+        final selectedNetwork = selectedResponse['network']?.toString().trim();
+        if (selectedNetwork != null && selectedNetwork.isNotEmpty &&
+            selectedNetwork != _selectedNetwork) {
+          await selectNetwork(selectedNetwork);
+        }
+        return selectedResponse;
+      } catch (_) {
+        // The saved profile may have been disabled after the last app session.
+        // Fall through and discover Render's active default profile.
+      }
+    }
+
     final response = await _request('GET', '/api/token/network');
     final activeNetwork = response['network']?.toString().trim();
-    final normalized = activeNetwork == null || activeNetwork.isEmpty
-        ? null
-        : activeNetwork;
-    if (normalized != _selectedNetwork) {
-      await selectNetwork(normalized);
+    // A null network means Render has no active profile (or invalid profile
+    // configuration). Keep local preferences intact so they can recover later.
+    if (activeNetwork != null && activeNetwork.isNotEmpty &&
+        activeNetwork != _selectedNetwork) {
+      await selectNetwork(activeNetwork);
     }
     return response;
   }
