@@ -27,11 +27,37 @@ class _AllowancePageState extends State<AllowancePage> {
 
   Map<String, dynamic>? _data;
   bool _loading = false;
+  bool _allowanceReadEnabled = false;
+  bool _approveEnabled = false;
   String? _error;
   String? _actionMessage;
 
   bool _validAddress(String value) =>
       _tronAddressPattern.hasMatch(value.trim());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadPolicy());
+  }
+
+  Future<void> _loadPolicy() async {
+    try {
+      final policy = await context.read<authprovider>().getWalletCapabilities();
+      if (!mounted) return;
+      setState(() {
+        final ready = policy['configurationReady'] == true;
+        _allowanceReadEnabled = ready && policy['allowanceRead'] == true;
+        _approveEnabled = ready && policy['writes'] == true &&
+            policy['tokenWrite'] == true && policy['approve'] == true;
+      });
+    } catch (_) {
+      if (mounted) setState(() {
+        _allowanceReadEnabled = false;
+        _approveEnabled = false;
+      });
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -58,6 +84,11 @@ class _AllowancePageState extends State<AllowancePage> {
     final token = auth.token;
     if (token == null) {
       setState(() => _error = 'Please sign in again.');
+      return;
+    }
+    await _loadPolicy();
+    if (!_allowanceReadEnabled) {
+      setState(() => _error = 'Allowance reads are disabled by the Render operator for this network.');
       return;
     }
     if (!_validAddress(_owner.text) || !_validAddress(_spender.text)) {
@@ -117,6 +148,11 @@ class _AllowancePageState extends State<AllowancePage> {
 
   Future<void> _approve() async {
     final auth = context.read<authprovider>();
+    await _loadPolicy();
+    if (!_approveEnabled) {
+      setState(() => _actionMessage = 'Token approvals are disabled by the Render operator for this network.');
+      return;
+    }
     final wallet = auth.walletAddress;
     if (wallet == null) {
       setState(() => _actionMessage =
@@ -255,7 +291,7 @@ class _AllowancePageState extends State<AllowancePage> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: _loading ? null : _check,
+              onPressed: _loading || !_allowanceReadEnabled ? null : _check,
               child: const Text('Check on-chain allowance'),
             ),
             const Divider(color: Colors.white24, height: 28),
@@ -269,7 +305,7 @@ class _AllowancePageState extends State<AllowancePage> {
               ),
             ),
             FilledButton(
-              onPressed: _loading ? null : _approve,
+              onPressed: _loading || !_approveEnabled ? null : _approve,
               child: const Text('Approve with TronLink'),
             ),
             if (_loading)
