@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, envEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -182,7 +182,6 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   });
  }
  const enabled=(name,fallback=false)=>networkFeatureEnabled(name,config.network,fallback);
- const envFlag=name=>envEnabled(name,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -221,8 +220,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:enabled("TRON_MINT_ENABLED",false),
   burn:enabled("TRON_BURN_ENABLED",false),
   writeRestrictions:{
-   testnetOnly:envFlag("TRON_TESTNET_ONLY_WRITES"),
-   mainnetOnly:envFlag("TRON_MAINNET_ONLY_WRITES")
+   testnetOnly:enabled("TRON_TESTNET_ONLY_WRITES"),
+   mainnetOnly:enabled("TRON_MAINNET_ONLY_WRITES")
   },
   permissionSource:"render-environment",
   networkProfilePermissionsIgnored:true
