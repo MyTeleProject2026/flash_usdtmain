@@ -63,7 +63,7 @@ function getConfiguredNetworkProfiles() {
         (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : null) ||
         (definition.network === "nile" ? "nile" : definition.network === "shasta" ? "shasta" : "tron-mainnet"),
       rpcUrl: existing.rpcUrl || process.env[definition.rpcEnv] || process.env[definition.fallbackRpcEnv] || "",
-      apiUrl: existing.apiUrl || process.env[definition.apiEnv] || process.env.TRON_API_URL || "",
+      apiUrl: existing.apiUrl || process.env[definition.apiEnv] || (definition.network === "mainnet" ? process.env.TRON_API_URL : "") || "",
       contractAddress: existing.contractAddress || process.env[definition.contractEnv] ||
         (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || ""
     };
