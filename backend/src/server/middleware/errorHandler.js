@@ -1,2 +1,2 @@
 export function notFound(req,res){res.status(404).json({message:`Route not found: ${req.method} ${req.path}`});}
-export function errorHandler(error,_req,res,_next){console.error(error);const status=error.status||500;if(status===429&&error.retryAfter)res.set("Retry-After",String(error.retryAfter));res.status(status).json({message:status<500?error.message:"Internal server error"});}
+export function errorHandler(error,_req,res,_next){console.error(error);const status=error.status||500;if(status===429&&error.retryAfter)res.set("Retry-After",String(error.retryAfter));res.status(status).json({message:status<500||error.expose===true?error.message:"Internal server error"});}

@@ -71,7 +71,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
    includeTokenInfo?contract.symbol().call().catch(()=>sv):Promise.resolve(sv),
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
   ]);
- }catch(error){error.status=error.status||502;throw error;}
+ }catch(cause){
+  const error=new Error("TRC-20 balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint, provider credentials, and token contract deployment.");
+  error.status=502;error.expose=true;error.cause=cause;throw error;
+ }
  const decimals=Number(dv);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
  if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
@@ -136,18 +139,33 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  res.json({network:config.network,chainId:config.chainId,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true)});
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
+ const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
+ let availableNetworks=[];
  let config;
  try {
-  config=getNetworkConfig(req.query.network);
+  availableNetworks=getAvailableNetworkProfiles();
+  const requested=String(req.query.network||"").trim();
+  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
+  const selected=requested||(
+   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)
+    ?defaultNetwork:""
+  );
+  if(!selected) {
+   const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";
+   return res.status(200).json({
+    network:null,chainId:null,configurationReady:false,
+    configurationError:message,message,availableNetworks,capabilities:null
+   });
+  }
+  config=getNetworkConfig(selected);
  } catch(error) {
-  // A malformed or incomplete operator profile is a configuration response,
-  // not an internal server failure. Never include provider credentials.
-  const status=error.status===403?403:400;
+  // Capabilities discovery must remain readable even when the operator's
+  // profile JSON is malformed or incomplete. Never expose provider secrets.
+  const status=error.status===403?403:200;
   return res.status(status).json({
-   network:null,
-   configurationReady:false,
-   configurationError:error.message,
-   capabilities:null
+   network:null,chainId:null,configurationReady:false,
+   configurationError:error.message,message:error.message,
+   availableNetworks,capabilities:null
   });
  }
  const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
@@ -186,7 +204,12 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  const web=getTronWeb(req.query.network),address=String(req.query.address||"");
  if(!validAddress(web,address))return res.status(400).json({message:"Valid TRON address required"});
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
- const sun=await web.trx.getBalance(address);
+ let sun;
+ try { sun=await web.trx.getBalance(address); }
+ catch(cause) {
+  const error=new Error("Native TRX balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint and provider credentials in Render.");
+  error.status=502;error.expose=true;error.cause=cause;throw error;
+ }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
   try{resources=await web.trx.getAccountResources(address);}

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -70,7 +70,7 @@ test("falls back to the explicit single-network Render settings when TRON_NETWOR
   TRON_NETWORK:"nile",
   TRON_NETWORK_ENABLED:"true",
   TRON_NETWORKS_JSON:"[]",
-  TRON_RPC_URL:"https://nile-rpc.example",
+  TRON_TESTNET_RPC_URL:"https://nile-rpc.example",
   TRON_CHAIN_ID:"nile-chain",
   TRON_CONTRACT_ADDRESS:"TConfiguredTestToken"
  },()=>{
@@ -94,4 +94,67 @@ test("does not let an empty profile list activate a different network than TRON_
   TRON_RPC_URL:"https://nile-rpc.example",
   TRON_CHAIN_ID:"nile-chain"
  },()=>assert.throws(()=>getNetworkConfig("shasta"),/requested network is not configured/));
+});
+
+test("prefers the dedicated SwiftNodes mainnet RPC endpoint for a mainnet profile", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron");
+  assert.equal(config.usesSwiftNodes,true);
+  assert.equal(config.isTestnet,false);
+ });
+});
+
+test("selects the matching SwiftNodes Nile endpoint instead of the mainnet endpoint", () => {
+ withEnv({
+  TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
+  TRON_CHAIN_ID:"nile-chain"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron-nile");
+  assert.equal(config.isTestnet,true);
+ });
+});
+
+test("rejects Birdeye as a TRON RPC endpoint when no supported endpoint is configured", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet"
+ },()=>assert.throws(()=>getNetworkConfig(),/Birdeye is not a compatible TRON JSON-RPC endpoint/));
+});
+
+test("uses the SwiftNodes API key only for the SwiftNodes RPC endpoint", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  TRON_CHAIN_ID:"tron-mainnet",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_API_KEY:"swift-secret",
+  TRON_API_URL:"https://api.trongrid.io",
+  TRON_HISTORY_API_KEY:"history-secret"
+ },()=>{
+  assert.deepEqual(getProviderHeaders("mainnet","https://rpc.swiftnodes.io/rpc/tron"),{"x-api-key":"swift-secret"});
+  assert.deepEqual(getProviderHeaders("mainnet","https://api.trongrid.io"),{"TRON-PRO-API-KEY":"history-secret"});
+ });
+});
+
+test("honors a dedicated history API key header without reusing the SwiftNodes header", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
+  TRON_CHAIN_ID:"tron-mainnet",SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_API_KEY:"swift-secret",
+  TRON_API_URL:"https://history.example",
+  TRON_HISTORY_API_KEY:"history-secret",
+  TRON_HISTORY_API_KEY_HEADER:"X-TRON-HISTORY-KEY"
+ },()=>{
+  assert.deepEqual(getProviderHeaders("mainnet","https://history.example"),{"X-TRON-HISTORY-KEY":"history-secret"});
+ });
 });
