@@ -123,17 +123,6 @@ class TronLocalTransactionSigner {
     }
   }
 
-  static List<int> _decodeHex(String value) {
-    if (value.length.isOdd || !RegExp(r'^(?:[0-9a-fA-F]{2})+$').hasMatch(value)) {
-      throw const FormatException('Invalid hexadecimal transaction data.');
-    }
-    return List<int>.generate(
-      value.length ~/ 2,
-      (index) => int.parse(value.substring(index * 2, index * 2 + 2), radix: 16),
-      growable: false,
-    );
-  }
-
   static String _encodeHex(List<int> bytes) =>
       bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
 }
