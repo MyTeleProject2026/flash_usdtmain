@@ -120,6 +120,7 @@ class authprovider with ChangeNotifier {
           _walletAddress=serverAddress;
         }
       } catch(_) { await logout(); return; }
+
     }
     notifyListeners();
   }
@@ -201,10 +202,38 @@ class authprovider with ChangeNotifier {
     return derived;
   }
 
-  Future<Map<String, dynamic>> getNetworkConfiguration() {
-    final selected=_selectedNetwork;
-    final uri=Uri(path:'/api/token/network',queryParameters:selected==null?null:{'network':selected});
-    return _request('GET',uri.toString());
+  Future<Map<String, dynamic>> getNetworkConfiguration() async {
+    // Preserve a selected non-default profile when it is still enabled.
+    // If the device's saved profile has been disabled in Render, retry without
+    // an override so the backend can return its active default profile.
+    final current = _selectedNetwork;
+    if (current != null && current.isNotEmpty) {
+      try {
+        final selectedResponse = await _request(
+          'GET',
+          Uri(path: '/api/token/network', queryParameters: {'network': current}).toString(),
+        );
+        final selectedNetwork = selectedResponse['network']?.toString().trim();
+        if (selectedNetwork != null && selectedNetwork.isNotEmpty &&
+            selectedNetwork != _selectedNetwork) {
+          await selectNetwork(selectedNetwork);
+        }
+        return selectedResponse;
+      } catch (_) {
+        // The saved profile may have been disabled after the last app session.
+        // Fall through and discover Render's active default profile.
+      }
+    }
+
+    final response = await _request('GET', '/api/token/network');
+    final activeNetwork = response['network']?.toString().trim();
+    // A null network means Render has no active profile (or invalid profile
+    // configuration). Keep local preferences intact so they can recover later.
+    if (activeNetwork != null && activeNetwork.isNotEmpty &&
+        activeNetwork != _selectedNetwork) {
+      await selectNetwork(activeNetwork);
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> getWalletCapabilities() =>
