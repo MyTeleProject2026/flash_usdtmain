@@ -404,7 +404,7 @@ class authprovider with ChangeNotifier {
       } catch (error) {
         if (error.toString().contains('failed transaction')) rethrow;
         verificationError = error.toString().replaceFirst('Exception: ', '');
-        if (RegExp(r'HTTP (400|401|403|404)\\b').hasMatch(verificationError)) {
+        if (RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError)) {
           break;
         }
       }
