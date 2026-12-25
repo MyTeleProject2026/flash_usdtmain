@@ -12,7 +12,7 @@ The backend is TRON/TRC-20-specific. It supports multiple independently configur
 - Provider credentials belong in Render secret variables, never in JSON literals.
 
 Each profile supports:
-`network`, `chainId`, `rpcUrl`, `apiUrl`, `enabled`, `apiKeyEnv`, `apiKeyHeader`, `contractAddress`, `allowedContractAddresses`, `decimals`, `feeLimit`, `priceNetwork`, and `permissions`.
+`network`, optional `displayName` (or `label`), optional `networkType` (`mainnet`, `testnet`, `production`, or `devnet`), `chainId`, `rpcUrl`, `apiUrl`, `enabled`, `apiKeyEnv`, `apiKeyHeader`, `contractAddress`, `allowedContractAddresses`, `decimals`, `feeLimit`, `priceNetwork`, and `permissions`. The profile-specific `rpcUrl` takes precedence over legacy global/provider RPC variables. The Flutter app discovers the profile list at runtime and displays operator labels; it does not require network names to be compiled into the app.
 
 Example shape (replace all placeholder values with operator-verified values):
 
