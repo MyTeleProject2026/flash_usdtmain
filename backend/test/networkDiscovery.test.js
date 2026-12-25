@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { getNetwork } from "../src/server/controllers/tokenController.js";
 
 const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_CHAIN_ID"];
-function withEnv(values, run) {
+async function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
   Object.assign(process.env, values);
-  try { return run(); } finally {
+  try { return await run(); } finally {
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key];
       else process.env[key] = previous[key];
