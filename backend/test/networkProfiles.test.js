@@ -70,7 +70,7 @@ test("falls back to the explicit single-network Render settings when TRON_NETWOR
   TRON_NETWORK:"nile",
   TRON_NETWORK_ENABLED:"true",
   TRON_NETWORKS_JSON:"[]",
-  TRON_RPC_URL:"https://nile-rpc.example",
+  TRON_TESTNET_RPC_URL:"https://nile-rpc.example",
   TRON_CHAIN_ID:"nile-chain",
   TRON_CONTRACT_ADDRESS:"TConfiguredTestToken"
  },()=>{
@@ -135,7 +135,7 @@ test("rejects Birdeye as a TRON RPC endpoint when no supported endpoint is confi
 test("uses the SwiftNodes API key only for the SwiftNodes RPC endpoint", () => {
  withEnv({
   TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
-  TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
   SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
   SWIFTNODES_API_KEY:"swift-secret",
   TRON_API_URL:"https://api.trongrid.io",
@@ -149,7 +149,7 @@ test("uses the SwiftNodes API key only for the SwiftNodes RPC endpoint", () => {
 test("honors a dedicated history API key header without reusing the SwiftNodes header", () => {
  withEnv({
   TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_NETWORKS_JSON:"[]",
-  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet",SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
   SWIFTNODES_API_KEY:"swift-secret",
   TRON_API_URL:"https://history.example",
   TRON_HISTORY_API_KEY:"history-secret",
