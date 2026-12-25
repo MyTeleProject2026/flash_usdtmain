@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders } from "../src/server/services/tronService.js";
+import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_WRITES_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -220,10 +220,12 @@ test("accepts custom Render profile IDs with explicit networkType and profile RP
  });
 });
 
-test("custom profiles remain fail-closed for testnet-only writes unless explicitly typed as testnet",()=>{
+test("unknown custom profiles are rejected by testnet-only write restrictions",()=>{
  withEnv({
   TRON_NETWORK:"operator-chain-unknown",
   TRON_NETWORK_ENABLED:"true",
+  TRON_TESTNET_ONLY_WRITES:"true",
+  TRON_WRITES_ENABLED:"true",
   TRON_NETWORKS_JSON:JSON.stringify([{
    network:"operator-chain-unknown",
    chainId:"custom-1",
@@ -231,7 +233,6 @@ test("custom profiles remain fail-closed for testnet-only writes unless explicit
    enabled:true
   }])
  },()=>{
-  const config=getNetworkConfig();
-  assert.equal(config.networkKind,"unknown");
+  assert.throws(()=>assertNetworkWritesEnabled("Transfer","operator-chain-unknown"),/restricted to testnet profiles/);
  });
 });
