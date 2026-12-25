@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -94,4 +94,40 @@ test("does not let an empty profile list activate a different network than TRON_
   TRON_RPC_URL:"https://nile-rpc.example",
   TRON_CHAIN_ID:"nile-chain"
  },()=>assert.throws(()=>getNetworkConfig("shasta"),/requested network is not configured/));
+});
+
+test("prefers the dedicated SwiftNodes mainnet RPC endpoint for a mainnet profile", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron");
+  assert.equal(config.usesSwiftNodes,true);
+  assert.equal(config.isTestnet,false);
+ });
+});
+
+test("selects the matching SwiftNodes Nile endpoint instead of the mainnet endpoint", () => {
+ withEnv({
+  TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
+  TRON_CHAIN_ID:"nile-chain"
+ },()=>{
+  const config=getNetworkConfig();
+  assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron-nile");
+  assert.equal(config.isTestnet,true);
+ });
+});
+
+test("rejects Birdeye as a TRON RPC endpoint when no supported endpoint is configured", () => {
+ withEnv({
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_RPC_URL:"https://public-api.birdeye.io/v1/rpc/tron",
+  TRON_CHAIN_ID:"tron-mainnet"
+ },()=>assert.throws(()=>getNetworkConfig(),/Birdeye is not a compatible TRON JSON-RPC endpoint/));
 });
