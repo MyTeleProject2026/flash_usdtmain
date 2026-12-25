@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
-  "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_RPC_URL","TRON_API_URL",
+  "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_RPC_URL","TRON_API_URL",
   "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_CHAIN_ID",
   "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
   "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_NETWORKS_JSON","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_API_KEY_ENV","TRON-PRO-API-KEY","TRONGRID_API_KEY","PROFILE_B_PROVIDER_KEY"
@@ -135,6 +135,15 @@ test("all write operations obey the generic Render write switch", () => {
   withEnvironment({ ...env, TRON_WRITES_ENABLED: "true" }, () => assert.doesNotThrow(() => assertNetworkWritesEnabled("mint")));
 });
 
+
+test("testnet-only and mainnet-only write restrictions are enforced from Render",()=>{
+  const mainnet={TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_RPC_URL:"https://rpc.mainnet.example",TRON_CHAIN_ID:"mainnet",TRON_WRITES_ENABLED:"true",TRON_BALANCE_WRITE_ENABLED:"true",TRON_TESTNET_ONLY_WRITES:"true"};
+  withEnvironment(mainnet,()=>assert.throws(()=>assertNetworkWritesEnabled("transfer"),/restricted to testnet/));
+  const nile={TRON_NETWORK:"nile",TRON_NETWORK_ENABLED:"true",TRON_TESTNET_ENABLED:"true",TRON_TESTNET_RPC_URL:"https://rpc.nile.example",TRON_CHAIN_ID:"nile",TRON_WRITES_ENABLED:"true",TRON_BALANCE_WRITE_ENABLED:"true",TRON_TESTNET_ONLY_WRITES:"true"};
+  withEnvironment(nile,()=>assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer")));
+  withEnvironment({...nile,TRON_TESTNET_ONLY_WRITES:"false",TRON_MAINNET_ONLY_WRITES:"true"},()=>assert.throws(()=>assertNetworkWritesEnabled("transfer"),/restricted to mainnet/));
+  withEnvironment({...nile,TRON_TESTNET_ONLY_WRITES:"true",TRON_MAINNET_ONLY_WRITES:"true"},()=>assert.throws(()=>assertNetworkWritesEnabled("transfer"),/Conflicting Render write restrictions/));
+});
 test("maps each token operation to its independent Render feature flag", () => {
   assert.equal(getTokenActionFeatureFlag("transfer"), "TRON_TRANSFER_ENABLED");
   assert.equal(getTokenActionFeatureFlag("token-withdraw"), "TRON_TOKEN_WITHDRAW_ENABLED");
