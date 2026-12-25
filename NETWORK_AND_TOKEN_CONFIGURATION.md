@@ -4,7 +4,7 @@ The backend does not select a particular chain or provider in source code. Rende
 
 ## Select an active network profile
 
-Set `TRON_NETWORK_ENABLED=true` and define one or more profiles in `TRON_NETWORKS_JSON`. `TRON_NETWORK` is an optional default profile; users can switch between profiles that are enabled:
+Set `TRON_NETWORK_ENABLED=true`, enable the matching `TRON_MAINNET_ENABLED` or `TRON_TESTNET_ENABLED` gate for recognized profiles, and define one or more profiles in `TRON_NETWORKS_JSON`. `TRON_NETWORK` is an optional default profile; users can switch between profiles that are enabled:
 
 ```json
 [
@@ -89,6 +89,6 @@ A contract without returned market data keeps its real on-chain balance, but its
 
 Network access requires `TRON_NETWORK_ENABLED=true`. Read features are controlled separately by `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED`, `TRON_TRANSACTION_HISTORY_ENABLED`, and `TRON_TRANSACTION_VERIFY_ENABLED`.
 
-Transaction creation requires the global `TRON_WRITES_ENABLED=true`, the relevant balance-write switch (`TRON_BALANCE_WRITE_ENABLED` or `TRON_NATIVE_BALANCE_WRITE_ENABLED`), and the operation switch (`TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, or `TRON_BURN_ENABLED`). The connected wallet must still sign. Contract owner/minter roles, balances, allowances, network fees and contract method support remain authoritative.
+Transaction creation requires the matching network gate, the global `TRON_WRITES_ENABLED=true`, the relevant balance-write switch (`TRON_BALANCE_WRITE_ENABLED` or `TRON_NATIVE_BALANCE_WRITE_ENABLED`), and the operation switch (`TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, or `TRON_BURN_ENABLED`). `TRON_TESTNET_ONLY_WRITES=true` and `TRON_MAINNET_ONLY_WRITES=true` can further restrict writes to one network class; enabling both is a configuration error. The connected wallet must still sign. Contract owner/minter roles, balances, allowances, network fees and contract method support remain authoritative.
 
 The authenticated API endpoints `GET /api/token/network`, `GET /api/token/capabilities`, and `GET /api/token/tokens` expose the active network, feature permissions and configured token registry without exposing provider credentials.

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getWalletCapabilities } from "../src/server/controllers/tokenController.js";
 
-const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_TESTNET_RPC_URL", "TRON_CHAIN_ID"];
+const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_TESTNET_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_TESTNET_RPC_URL", "TRON_CHAIN_ID"];
 async function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -27,6 +27,7 @@ test("capabilities discovery returns an actionable configuration response for no
   await withEnv({
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
+    TRON_TESTNET_ENABLED: "true",
     TRON_NETWORKS_JSON: '{"network":"nile"}'
   }, async () => {
     const response = responseRecorder();
@@ -43,6 +44,7 @@ test("capabilities discovery uses the configured single-network profile when pro
   await withEnv({
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
+    TRON_TESTNET_ENABLED: "true",
     TRON_NETWORKS_JSON: "[]",
     TRON_TESTNET_RPC_URL: "https://nile-rpc.example",
     TRON_CHAIN_ID: "nile-chain"
@@ -61,6 +63,7 @@ test("capabilities discovery honors an explicitly requested configured profile",
   await withEnv({
     TRON_NETWORK: "nile",
     TRON_NETWORK_ENABLED: "true",
+    TRON_TESTNET_ENABLED: "true",
     TRON_NETWORKS_JSON: JSON.stringify([
       { network: "nile", chainId: "nile-chain", rpcUrl: "https://nile-rpc.example", enabled: true },
       { network: "shasta", chainId: "shasta-chain", rpcUrl: "https://shasta-rpc.example", enabled: true }

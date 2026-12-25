@@ -7,6 +7,7 @@ The backend is TRON/TRC-20-specific. It supports multiple independently configur
 - `TRON_NETWORKS_JSON`: JSON array of network profiles.
 - `TRON_NETWORK`: optional default profile name; clients may request another enabled profile using the network query/body field.
 - `TRON_NETWORK_ENABLED=true`: global master switch. A profile must also have `enabled: true` (or omit enabled).
+- `TRON_MAINNET_ENABLED=true` and/or `TRON_TESTNET_ENABLED=true`: explicit gates for recognized mainnet and testnet profiles. Both default to disabled when absent. Custom profile names must still pass the global and profile-level gates.
 - `JWT_SECRET`, `MONGODB_URI`, `FRONTEND_URL`: application settings.
 - Provider credentials belong in Render secret variables, never in JSON literals.
 
@@ -74,7 +75,7 @@ Supported flags include:
 - Operations: `TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, `TRON_BURN_ENABLED`.
 - Contract policy: `TRON_CONTRACT_ALLOWLIST_ENABLED`.
 
-For a write to be permitted, the global write switch, token/native write switch, and operation-specific switch must all permit it. Profile overrides do not bypass wallet signature checks, account authorization, contract methods, contract ownership, or chain execution rules.
+For a write to be permitted, the global write switch, token/native write switch, and operation-specific switch must all permit it. `TRON_TESTNET_ONLY_WRITES=true` restricts writes to profiles identified as testnets; `TRON_MAINNET_ONLY_WRITES=true` restricts writes to profiles identified as mainnets. Do not enable both at once. Profile overrides do not bypass wallet signature checks, account authorization, contract methods, contract ownership, or chain execution rules.
 
 ## Token registry
 
