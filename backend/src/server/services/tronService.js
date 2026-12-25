@@ -39,7 +39,7 @@ function getConfiguredNetworkProfiles() {
   const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
   let profiles = [];
   if (raw) {
-    try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
+    try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain a valid JSON array of network profiles"); }
     if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
   }
   const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
@@ -111,7 +111,7 @@ export function getNetworkConfig(networkOverride = null) {
       names.add(name);
     }
     profile = configuredProfiles.find(item => String(item.network || "").trim() === selectedNetwork);
-    if (!profile) throw new Error("TRON_NETWORK does not match any configured network profile");
+    if (!profile) throw new Error("TRON_NETWORK does not match any profile in TRON_NETWORKS_JSON or environment-managed profiles");
     if (profile.enabled === false || ["false", "0", "off", "no"].includes(String(profile.enabled).trim().toLowerCase())) {
       const error = new Error("The selected network profile is disabled by its Render environment switch or TRON_NETWORKS_JSON");
       error.status = 403;
