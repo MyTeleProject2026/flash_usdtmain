@@ -303,7 +303,7 @@ export const STANDARD_TRC20_ABI = [
 export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
-  const useLegacyCredentials = config ? config.useLegacyHistoryApiKey : true;
+  const useLegacyCredentials = !endpointOverride || !config ? true : config.useLegacyHistoryApiKey;
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
