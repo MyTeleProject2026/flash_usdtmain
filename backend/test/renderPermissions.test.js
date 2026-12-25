@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { envEnabled, getNetworkConfig, networkFeatureEnabled, getNetworkEnvValue, assertBalanceWriteEnabled } from "../src/server/services/tronService.js";
+import { envEnabled, getNetworkConfig, networkFeatureEnabled, getNetworkEnvValue, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
 const keys = [
   "TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_MAINNET_ENABLED", "TRON_TESTNET_ENABLED",
@@ -8,7 +8,8 @@ const keys = [
   "TRON_BALANCE_READ_ENABLED", "TRON_BALANCE_READ_ENABLED_NILE",
   "TRON_TRANSFER_ENABLED", "TRON_TRANSFER_ENABLED_NILE",
   "TRON_WRITES_ENABLED", "TRON_BALANCE_WRITE_ENABLED", "TRON_BALANCE_WRITE_ENABLED_NILE",
-  "TRON_ALLOWED_CONTRACT_ADDRESSES", "TRON_ALLOWED_CONTRACT_ADDRESSES_NILE"
+  "TRON_ALLOWED_CONTRACT_ADDRESSES", "TRON_ALLOWED_CONTRACT_ADDRESSES_NILE",
+  "TRON_TESTNET_ONLY_WRITES", "TRON_TESTNET_ONLY_WRITES_NILE", "TRON_MAINNET_ONLY_WRITES", "TRON_MAINNET_ONLY_WRITES_NILE"
 ];
 
 async function withEnv(values, run) {
@@ -87,5 +88,25 @@ test("token write class gate remains mandatory even when operation switch is ena
     TRON_BALANCE_WRITE_ENABLED: "false"
   }, async () => {
     assert.throws(() => assertBalanceWriteEnabled("transfer", "nile"), /TRON_BALANCE_WRITE_ENABLED/);
+  });
+});
+
+test("network-scoped write restrictions override generic restrictions", async () => {
+  await withEnv({
+    ...nileProfile(),
+    TRON_WRITES_ENABLED: "true",
+    TRON_TESTNET_ONLY_WRITES: "false",
+    TRON_TESTNET_ONLY_WRITES_NILE: "true"
+  }, async () => {
+    assert.doesNotThrow(() => assertNetworkWritesEnabled("transfer", "nile"));
+  });
+  await withEnv({
+    ...nileProfile(),
+    TRON_WRITES_ENABLED: "true",
+    TRON_TESTNET_ONLY_WRITES: "false",
+    TRON_TESTNET_ONLY_WRITES_NILE: "false",
+    TRON_MAINNET_ONLY_WRITES_NILE: "true"
+  }, async () => {
+    assert.throws(() => assertNetworkWritesEnabled("transfer", "nile"), /restricted to mainnet profiles/);
   });
 });
