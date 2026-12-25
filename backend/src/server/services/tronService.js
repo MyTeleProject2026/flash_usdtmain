@@ -216,7 +216,6 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = t
 }
 
 export function getAvailableNetworkProfiles() {
-  const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
   const profiles = getConfiguredNetworkProfiles();
   const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
   if (!togglesConfigured && profiles.length === 0) {
