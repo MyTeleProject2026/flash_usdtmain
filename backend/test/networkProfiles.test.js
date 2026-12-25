@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_WRITES_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
+const keys=["TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_CHAIN_ID_MAINNET","TRON_CHAIN_ID_NILE","TRON_CHAIN_ID_SHASTA","TRON_API_URL_MAINNET","TRON_API_URL_NILE","TRON_API_URL_SHASTA","TRON_CONTRACT_ADDRESS_MAINNET","TRON_CONTRACT_ADDRESS_NILE","TRON_CONTRACT_ADDRESS_SHASTA","TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_WRITES_ENABLED","TRON_NETWORKS_JSON","TRON_RPC_URL","TRON_API_URL","TRON_CHAIN_ID","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_NILE_RPC_URL","SWIFTNODES_TRON_SHASTA_RPC_URL","SWIFTNODES_API_KEY","TRON_TESTNET_RPC_URL","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_API_KEY","TRON_API_KEY_HEADER"];
 function withEnv(values,run){
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  for(const key of keys)delete process.env[key];
@@ -235,4 +235,52 @@ test("unknown custom profiles are rejected by testnet-only write restrictions",(
  },()=>{
   assert.throws(()=>assertNetworkWritesEnabled("Transfer","operator-chain-unknown"),/restricted to testnet profiles/);
  });
+});
+
+
+test("Render boolean profile switches select Nile without editing existing profile JSON",()=>{
+ withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_MAINNET_ENABLED:"false",
+  TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORK_MAINNET_ENABLED:"false",
+  TRON_NETWORK_NILE_ENABLED:"true",
+  TRON_NETWORK_SHASTA_ENABLED:"false",
+  TRON_NETWORKS_JSON:JSON.stringify([{
+   network:"mainnet",displayName:"Existing Mainnet Profile",networkType:"mainnet",
+   chainId:"mainnet-existing",rpcUrl:"https://existing-mainnet-rpc.example",
+   apiUrl:"https://existing-mainnet-api.example",contractAddress:"TMainnetContract",enabled:true
+  }]),
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
+  TRON_API_URL_NILE:"https://nile-api.example",
+  TRON_CHAIN_ID_NILE:"nile-chain",
+  TRON_CONTRACT_ADDRESS_NILE:"TNileContract",
+  SWIFTNODES_API_KEY:"test-provider-key"
+ },()=>{
+  const profiles=getAvailableNetworkProfiles();
+  assert.equal(profiles.find(item=>item.network==="mainnet").enabled,false);
+  assert.equal(profiles.find(item=>item.network==="nile").enabled,true);
+  assert.equal(profiles.find(item=>item.network==="nile").selected,true);
+  const config=getNetworkConfig();
+  assert.equal(config.network,"nile");
+  assert.equal(config.chainId,"nile-chain");
+  assert.equal(config.fullHost,"https://rpc.swiftnodes.io/rpc/tron-nile");
+  assert.equal(config.apiUrl,"https://nile-api.example");
+  assert.equal(config.contractAddress,"TNileContract");
+  assert.equal(process.env.TRON_NETWORKS_JSON.includes("Existing Mainnet Profile"),false);
+  assert.match(process.env.TRON_NETWORKS_JSON,/mainnet/);
+ });
+});
+
+test("Render boolean profile switches fail closed when zero or multiple profiles are enabled",()=>{
+ const base={
+  TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",TRON_NETWORK_MAINNET_ENABLED:"false",TRON_NETWORK_NILE_ENABLED:"false",
+  TRON_NETWORK_SHASTA_ENABLED:"false",SWIFTNODES_TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile",
+  TRON_CHAIN_ID:"legacy"
+ };
+ withEnv(base,()=>assert.throws(()=>getNetworkConfig(),/Exactly one TRON network profile/));
+ withEnv({...base,TRON_NETWORK_MAINNET_ENABLED:"true",TRON_NETWORK_NILE_ENABLED:"true"},()=>assert.throws(()=>getNetworkConfig("nile"),/Exactly one TRON network profile/));
 });
