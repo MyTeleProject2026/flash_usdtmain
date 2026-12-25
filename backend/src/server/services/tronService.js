@@ -243,6 +243,16 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = f
   return envEnabled(name, fallback);
 }
 
+export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
+  const config = getNetworkConfig(networkOverride);
+  const suffix = String(config.network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  const scopedName = suffix ? `${name}_${suffix}` : "";
+  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
+    return process.env[scopedName];
+  }
+  return process.env[name] == null ? fallback : process.env[name];
+}
+
 export function getNetworkProfile(network) {
   const name = String(network || "").trim().toLowerCase();
   return getConfiguredNetworkProfiles().find(item =>
@@ -379,7 +389,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
   const registryAddresses = configuredTokens
     .filter(item => item && (!item.network || String(item.network) === config.network))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
-  const allowed = String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "").split(",").map(x => x.trim()).filter(Boolean);
+  const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
   if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true) && !permitted.includes(normalize(contractAddress))) {
     const error = new Error("Token contract is not permitted by the Render contract allowlist.");
@@ -595,10 +605,10 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
     selector = "transferFrom(address,address,uint256)"; parameters = [{ type: "address", value: ownerAddress }, { type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "mint") {
     if (!address(recipientAddress)) throw new Error("A valid mint recipient address is required");
-    selector = process.env.TRON_MINT_FUNCTION || "mint(address,uint256)"; parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
+    selector = String(getNetworkEnvValue("TRON_MINT_FUNCTION", network, "mint(address,uint256)")); parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "burn") {
     if (!address(ownerAddress) || signerAddress !== ownerAddress) throw new Error("The signer must match the token holder for burn");
-    selector = process.env.TRON_BURN_FUNCTION || "burn(uint256)"; parameters = [{ type: "uint256", value: amount }];
+    selector = String(getNetworkEnvValue("TRON_BURN_FUNCTION", network, "burn(uint256)")); parameters = [{ type: "uint256", value: amount }];
   } else throw new Error("Unsupported token transaction action");
   const built = await tronWeb.transactionBuilder.triggerSmartContract(target, selector,
     { feeLimit: config.feeLimit, callValue: 0, shouldPollResponse: false }, parameters, signerAddress);
