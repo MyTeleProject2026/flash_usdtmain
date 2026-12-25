@@ -29,6 +29,7 @@ Profile endpoint and contract values are resolved from existing JSON first, then
 - Mainnet RPC: `SWIFTNODES_TRON_RPC_URL` or `TRON_RPC_URL`
 - Nile RPC: `SWIFTNODES_TRON_NILE_RPC_URL` or `TRON_TESTNET_RPC_URL`
 - Shasta RPC: `SWIFTNODES_TRON_SHASTA_RPC_URL`
+- Testnet history REST APIs must use `TRON_API_URL_NILE` or `TRON_API_URL_SHASTA`; the mainnet `TRON_API_URL` is not reused for testnets.
 - Optional per-profile metadata: `TRON_CHAIN_ID_<PROFILE>`, `TRON_API_URL_<PROFILE>`, and `TRON_CONTRACT_ADDRESS_<PROFILE>` (replace `<PROFILE>` with `MAINNET`, `NILE`, or `SHASTA`).
 
 For safety, a profile without its own contract address does not inherit a different network's generic contract address unless it is the currently configured legacy `TRON_NETWORK`. Configure and verify the correct testnet token contract before expecting token balances on Nile or Shasta.
