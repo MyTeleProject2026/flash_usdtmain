@@ -2,8 +2,8 @@ export function notFound(req,res){res.status(404).json({message:`Route not found
 
 function safeErrorMessage(error) {
   return String(error?.message || "Request failed")
-    .replace(/([?&](?:key|api[_-]?key|apikey|token|authorization)=)[^&\\s]*/gi, "$1[REDACTED]")
-    .replace(/(\\b(?:x-api-key|tron-pro-api-key|authorization)\\s*:\\s*)[^\\r\\n]+/gi, "$1[REDACTED]");
+    .replace(/([?&](?:key|api[_-]?key|apikey|token|authorization)=)[^&\s]*/gi, "$1[REDACTED]")
+    .replace(/(\b(?:x-api-key|tron-pro-api-key|authorization)\s*:\s*)[^\r\n]+/gi, "$1[REDACTED]");
 }
 
 export function errorHandler(error,_req,res,_next){
