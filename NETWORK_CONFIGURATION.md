@@ -135,6 +135,8 @@ A network-scoped Render variable takes precedence over its generic counterpart. 
 
 If the scoped variable is absent, the generic Render variable applies. If both are absent, the capability is disabled. Invalid boolean text is also treated as disabled. This means a network-specific switch can further restrict a generic permission or selectively permit a capability on one profile, without relying on JSON permission values.
 
+The same suffix convention applies to network-specific contract allowlists and function/provider settings where supported, including `TRON_ALLOWED_CONTRACT_ADDRESSES_NILE`, `TRON_MINT_FUNCTION_NILE`, `TRON_BURN_FUNCTION_NILE`, `TRON_TOKEN_PRICE_API_URL_NILE`, `TRON_TOKEN_PRICE_API_KEY_NILE`, `TRON_TOKEN_PRICE_API_KEY_HEADER_NILE`, `TRON_DAPP_URL_NILE`, and `TRON_WALLET_CALLBACK_URL_NILE`. Use the corresponding `_MAINNET`, `_SHASTA`, or custom-profile suffix as appropriate. Secrets remain in Render and are never returned to the client.
+
 Supported Render switches:
 - Reads: `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED` (token metadata and registry), `TRON_TRANSACTION_HISTORY_ENABLED` (chain and saved transaction history), `TRON_TRANSACTION_VERIFY_ENABLED`, `TRON_WALLET_CONNECT_ENABLED`, `TRON_BANDWIDTH_ENABLED`, `TRON_ENERGY_ENABLED`.
 - Global write master: `TRON_WRITES_ENABLED`.
