@@ -39,7 +39,7 @@ function getConfiguredNetworkProfiles() {
   const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
   let profiles = [];
   if (raw) {
-    try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain a valid JSON array of network profiles"); }
+    try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON; it must contain a valid JSON array of network profiles"); }
     if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
   }
   const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
