@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, networkRestrictionEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -209,9 +209,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   energyRead:enabled("TRON_ENERGY_ENABLED"),
   contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
   customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
-  writes:enabled("TRON_WRITES_ENABLED",false),
-  tokenWrite:enabled("TRON_BALANCE_WRITE_ENABLED",false),
-  nativeWrite:enabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",false),
+  writes:networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false),
+  tokenWrite:networkMasterFeatureEnabled("TRON_BALANCE_WRITE_ENABLED",config.network,false),
+  nativeWrite:networkMasterFeatureEnabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",config.network,false),
   transfer:enabled("TRON_TRANSFER_ENABLED",false),
   tokenWithdraw:enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),
   trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),
@@ -220,8 +220,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:enabled("TRON_MINT_ENABLED",false),
   burn:enabled("TRON_BURN_ENABLED",false),
   writeRestrictions:{
-   testnetOnly:enabled("TRON_TESTNET_ONLY_WRITES"),
-   mainnetOnly:enabled("TRON_MAINNET_ONLY_WRITES")
+   testnetOnly:networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES",config.network),
+   mainnetOnly:networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES",config.network)
   },
   permissionSource:"render-environment",
   networkProfilePermissionsIgnored:true
