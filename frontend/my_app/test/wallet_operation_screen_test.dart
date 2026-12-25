@@ -44,3 +44,31 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(3));
   });
 }
+
+
+class _CapabilitiesAuthProvider extends authprovider {
+  _CapabilitiesAuthProvider(this.capabilities);
+  final Map<String, dynamic> capabilities;
+
+  @override
+  Future<Map<String, dynamic>> getWalletCapabilities() async => capabilities;
+}
+
+testWidgets('wallet operations hub displays actionable network configuration errors', (tester) async {
+  const message = 'SWIFTNODES_API_KEY is missing in Render. Add the provider key before using the configured SwiftNodes TRON RPC endpoint.';
+  final provider = _CapabilitiesAuthProvider({
+    'configurationReady': false,
+    'configurationError': message,
+    'writes': false,
+  });
+  await tester.pumpWidget(
+    ChangeNotifierProvider<authprovider>.value(
+      value: provider,
+      child: const MaterialApp(home: WalletOperationHub()),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  expect(find.text(message), findsOneWidget);
+  expect(find.text('Transaction writing is disabled by the operator. Enabled read features remain available.'), findsNothing);
+});
