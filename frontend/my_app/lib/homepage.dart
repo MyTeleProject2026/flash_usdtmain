@@ -177,10 +177,10 @@ class _HomeScreenState extends State<HomeScreen>{
    if(mounted)setState(()=>_loading=false);
   }
  }
- bool _canRead(String flag)=>_capabilities==null||_capabilities![flag]==true;
- bool _canTokenWrite(String flag)=>_capabilities==null||
+ bool _canRead(String flag)=>_capabilities!=null&&_capabilities!['configurationReady']==true&&_capabilities![flag]==true;
+ bool _canTokenWrite(String flag)=>_capabilities!=null&&_capabilities!['configurationReady']==true&&
    (_capabilities!['writes']==true&&_capabilities!['tokenWrite']==true&&_capabilities![flag]==true);
- bool _canNativeWrite()=>_capabilities==null||
+ bool _canNativeWrite()=>_capabilities!=null&&_capabilities!['configurationReady']==true&&
    (_capabilities!['writes']==true&&_capabilities!['nativeWrite']==true&&_capabilities!['trxTransfer']==true);
  Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  String _formatAmount(String value) {
