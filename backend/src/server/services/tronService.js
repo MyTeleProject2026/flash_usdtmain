@@ -97,10 +97,13 @@ export function getNetworkConfig(networkOverride = null) {
   }
   const usesSwiftNodes = rpcUrl.hostname.toLowerCase() === "rpc.swiftnodes.io";
   if (usesSwiftNodes) {
+    if (rpcUrl.search || rpcUrl.hash) {
+      throw new Error("Do not put SwiftNodes credentials in the RPC URL. Use the clean endpoint URL and set SWIFTNODES_API_KEY in Render; the backend sends it in the x-api-key header.");
+    }
     const expectedPath = networkName.includes("nile") ? "/rpc/tron-nile"
       : networkName.includes("shasta") ? "/rpc/tron-shasta"
       : networkKind === "mainnet" ? "/rpc/tron" : null;
-    if (!expectedPath || rpcUrl.pathname.replace(/\/+$/, "") !== expectedPath) {
+    if (!expectedPath || rpcUrl.pathname.replace(/\\/+$/, "") !== expectedPath) {
       throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
     }
   }
