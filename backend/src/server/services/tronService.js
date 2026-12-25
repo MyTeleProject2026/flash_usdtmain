@@ -74,8 +74,8 @@ function getConfiguredNetworkProfiles() {
 }
 
 function getEnvironmentSelectedNetwork(profiles) {
-  const enabled = profiles.filter(item => item.enabled === true ||
-    (typeof item.enabled === "string" && !["false", "0", "off", "no"].includes(item.enabled.trim().toLowerCase())));
+  const enabled = profiles.filter(item => item.enabled !== false &&
+    !["false", "0", "off", "no"].includes(String(item.enabled ?? "").trim().toLowerCase()));
   if (enabled.length !== 1) return "";
   return String(enabled[0].network || "").trim();
 }
