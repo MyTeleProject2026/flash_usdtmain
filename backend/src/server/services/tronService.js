@@ -1,11 +1,15 @@
 import TronWeb from "tronweb";
 
-// Render environment variables are the operator source of truth.
-// A feature/network is enabled unless explicitly set to false.
-export function envEnabled(name, fallback = true) {
+// Render environment variables are the only permission authority.
+// Missing or malformed switches fail closed; callers may opt into a safe
+// fallback only for protective controls such as an enabled contract allowlist.
+export function envEnabled(name, fallback = false) {
   const value = process.env[name];
-  if (value == null || value.trim() === "") return fallback;
-  return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
+  if (value == null || String(value).trim() === "") return fallback;
+  const normalized = String(value).trim().toLowerCase();
+  if (["true", "1", "on", "yes"].includes(normalized)) return true;
+  if (["false", "0", "off", "no"].includes(normalized)) return false;
+  return false;
 }
 
 function stripTrailingSlashes(value) {
@@ -225,14 +229,16 @@ export function getNetworkConfig(networkOverride = null) {
   };
 }
 
-// A profile may override each feature flag independently. If it does not,
-// the matching Render environment variable remains the global default.
-export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
+// Render flags are authoritative. JSON profile permissions are descriptive
+// only and cannot grant a capability that Render has not enabled. A network-
+// scoped variable (for example TRON_TRANSFER_ENABLED_NILE) overrides the
+// generic variable for that network; otherwise the generic Render switch applies.
+export function networkFeatureEnabled(name, networkOverride = null, fallback = false) {
   const config = getNetworkConfig(networkOverride);
-  const override = config.permissions?.[name];
-  if (override !== undefined && override !== null) {
-    if (typeof override === "boolean") return override;
-    return !["false", "0", "off", "no"].includes(String(override).trim().toLowerCase());
+  const suffix = String(config.network || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  const scopedName = suffix ? `${name}_${suffix}` : "";
+  if (scopedName && process.env[scopedName] != null && String(process.env[scopedName]).trim() !== "") {
+    return envEnabled(scopedName, false);
   }
   return envEnabled(name, fallback);
 }
@@ -548,7 +554,7 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
   const native = action === "trx-transfer";
   const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  const enabled = networkOverride == null ? envEnabled(flag, false) : networkFeatureEnabled(flag, networkOverride, false);
+  const enabled = networkFeatureEnabled(flag, networkOverride, false);
   if (!enabled) {
     const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
     error.status = 403;
