@@ -29,10 +29,66 @@ function classifyNetworkProfile(profile, selectedNetwork) {
   return "unknown";
 }
 
+const ENV_NETWORK_PROFILES = [
+  { network: "mainnet", displayName: "TRON Mainnet", networkType: "mainnet", enabledEnv: "TRON_NETWORK_MAINNET_ENABLED", chainIdEnv: "TRON_CHAIN_ID_MAINNET", rpcEnv: "SWIFTNODES_TRON_RPC_URL", fallbackRpcEnv: "TRON_RPC_URL", apiEnv: "TRON_API_URL_MAINNET", contractEnv: "TRON_CONTRACT_ADDRESS_MAINNET" },
+  { network: "nile", displayName: "TRON Nile", networkType: "testnet", enabledEnv: "TRON_NETWORK_NILE_ENABLED", chainIdEnv: "TRON_CHAIN_ID_NILE", rpcEnv: "SWIFTNODES_TRON_NILE_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_NILE", contractEnv: "TRON_CONTRACT_ADDRESS_NILE" },
+  { network: "shasta", displayName: "TRON Shasta", networkType: "testnet", enabledEnv: "TRON_NETWORK_SHASTA_ENABLED", chainIdEnv: "TRON_CHAIN_ID_SHASTA", rpcEnv: "SWIFTNODES_TRON_SHASTA_RPC_URL", fallbackRpcEnv: "TRON_TESTNET_RPC_URL", apiEnv: "TRON_API_URL_SHASTA", contractEnv: "TRON_CONTRACT_ADDRESS_SHASTA" }
+];
+
+function getConfiguredNetworkProfiles() {
+  const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  let profiles = [];
+  if (raw) {
+    try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
+    if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
+  }
+  const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
+  if (!togglesConfigured) return profiles;
+
+  // Keep existing JSON profile data intact, but let dedicated Render booleans
+  // control the enabled state of standard TRON profiles. Missing standard
+  // profiles are synthesized from their dedicated endpoint variables.
+  const merged = profiles.map(item => ({ ...item }));
+  for (const definition of ENV_NETWORK_PROFILES) {
+    const index = merged.findIndex(item => String(item?.network || "").trim().toLowerCase() === definition.network);
+    const existing = index >= 0 ? merged[index] : {};
+    const legacyDefaultMatches = String(process.env.TRON_NETWORK || "").trim().toLowerCase() === definition.network;
+    const profile = {
+      ...existing,
+      network: definition.network,
+      displayName: existing.displayName || existing.label || definition.displayName,
+      networkType: existing.networkType || existing.type || definition.networkType,
+      enabled: envEnabled(definition.enabledEnv, false),
+      chainId: existing.chainId || process.env[definition.chainIdEnv] ||
+        (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : null) ||
+        (definition.network === "nile" ? "nile" : definition.network === "shasta" ? "shasta" : "tron-mainnet"),
+      rpcUrl: existing.rpcUrl || process.env[definition.rpcEnv] || process.env[definition.fallbackRpcEnv] || "",
+      apiUrl: existing.apiUrl || process.env[definition.apiEnv] || process.env.TRON_API_URL || "",
+      contractAddress: existing.contractAddress || process.env[definition.contractEnv] ||
+        (legacyDefaultMatches ? process.env.TRON_CONTRACT_ADDRESS : "") || ""
+    };
+    if (index >= 0) merged[index] = profile;
+    else merged.push(profile);
+  }
+  return merged;
+}
+
+function getEnvironmentSelectedNetwork(profiles) {
+  const enabled = profiles.filter(item => item.enabled === true ||
+    (typeof item.enabled === "string" && !["false", "0", "off", "no"].includes(item.enabled.trim().toLowerCase())));
+  if (enabled.length !== 1) return "";
+  return String(enabled[0].network || "").trim();
+}
+
 export function getNetworkConfig(networkOverride = null) {
-  const selectedNetwork = String(networkOverride || process.env.TRON_NETWORK || "").trim();
+  const configuredProfiles = getConfiguredNetworkProfiles();
+  const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
+  const automaticSelection = togglesConfigured ? getEnvironmentSelectedNetwork(configuredProfiles) : "";
+  const selectedNetwork = String(networkOverride || (togglesConfigured ? automaticSelection : process.env.TRON_NETWORK) || "").trim();
   if (!selectedNetwork || !/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
-    throw new Error("TRON_NETWORK must identify the network selected in Render");
+    throw new Error(togglesConfigured
+      ? "Exactly one TRON network profile must be enabled with its TRON_NETWORK_*_ENABLED Render switch"
+      : "TRON_NETWORK must identify the network selected in Render");
   }
   if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
     const error = new Error("The selected TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
@@ -40,36 +96,23 @@ export function getNetworkConfig(networkOverride = null) {
     throw error;
   }
   let profile = null;
-  const profilesRaw = String(process.env.TRON_NETWORKS_JSON || "").trim();
-  let hasConfiguredProfiles = false;
-  if (profilesRaw) {
-    let profiles;
-    try { profiles = JSON.parse(profilesRaw); } catch {
-      throw new Error("TRON_NETWORKS_JSON must contain a valid JSON array of network profiles");
-    }
-    if (!Array.isArray(profiles)) {
-      throw new Error("TRON_NETWORKS_JSON must contain a JSON array of network profiles");
-    }
-    // An empty array means no multi-profile override was supplied. Preserve
-    // compatibility with the explicitly configured single-network variables.
-    if (profiles.length > 0) {
-      hasConfiguredProfiles = true;
-      const names = new Set();
-      for (const item of profiles) {
-        const name = String(item?.network || "").trim();
-        if (!item || typeof item !== "object" || Array.isArray(item) || !/^[a-zA-Z0-9_.-]{2,64}$/.test(name)) {
-          throw new Error("Every TRON_NETWORKS_JSON profile requires a valid network name");
-        }
-        if (names.has(name)) throw new Error("TRON_NETWORKS_JSON contains duplicate network names");
-        names.add(name);
+  const hasConfiguredProfiles = configuredProfiles.length > 0;
+  if (hasConfiguredProfiles) {
+    const names = new Set();
+    for (const item of configuredProfiles) {
+      const name = String(item?.network || "").trim();
+      if (!item || typeof item !== "object" || Array.isArray(item) || !/^[a-zA-Z0-9_.-]{2,64}$/.test(name)) {
+        throw new Error("Every TRON_NETWORKS_JSON or environment-managed profile requires a valid network name");
       }
-      profile = profiles.find(item => String(item.network || "").trim() === selectedNetwork);
-      if (!profile) throw new Error("TRON_NETWORK does not match any profile in TRON_NETWORKS_JSON");
-      if (profile.enabled === false || ["false", "0", "off", "no"].includes(String(profile.enabled).trim().toLowerCase())) {
-        const error = new Error("The selected network profile is disabled in TRON_NETWORKS_JSON");
-        error.status = 403;
-        throw error;
-      }
+      if (names.has(name)) throw new Error("Network configuration contains duplicate network names");
+      names.add(name);
+    }
+    profile = configuredProfiles.find(item => String(item.network || "").trim() === selectedNetwork);
+    if (!profile) throw new Error("TRON_NETWORK does not match any configured network profile");
+    if (profile.enabled === false || ["false", "0", "off", "no"].includes(String(profile.enabled).trim().toLowerCase())) {
+      const error = new Error("The selected network profile is disabled by its Render environment switch or TRON_NETWORKS_JSON");
+      error.status = 403;
+      throw error;
     }
   }
   if (!hasConfiguredProfiles && selectedNetwork !== String(process.env.TRON_NETWORK || "").trim()) {
@@ -170,39 +213,32 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = t
 }
 
 export function getAvailableNetworkProfiles() {
-  const legacyProfile = () => {
+  const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
+  const profiles = getConfiguredNetworkProfiles();
+  const togglesConfigured = ENV_NETWORK_PROFILES.some(item => process.env[item.enabledEnv] != null && String(process.env[item.enabledEnv]).trim() !== "");
+  if (!togglesConfigured && profiles.length === 0) {
     if (!process.env.TRON_NETWORK) return [];
     const network = String(process.env.TRON_NETWORK).trim();
     const kind = classifyNetworkProfile(null, network);
     const networkGate = kind === "testnet" ? "TRON_TESTNET_ENABLED"
       : kind === "mainnet" ? "TRON_MAINNET_ENABLED" : null;
     return [{
-      network,
-      displayName: network,
-      networkType: kind,
+      network, displayName: network, networkType: kind,
       chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
       selected: true,
       enabled: envEnabled("TRON_NETWORK_ENABLED", false) && (!networkGate || envEnabled(networkGate, false))
     }];
-  };
-  const raw = String(process.env.TRON_NETWORKS_JSON || "").trim();
-  if (!raw) return legacyProfile();
-  let profiles;
-  try { profiles = JSON.parse(raw); } catch { throw new Error("TRON_NETWORKS_JSON must contain valid JSON"); }
-  if (!Array.isArray(profiles)) throw new Error("TRON_NETWORKS_JSON must contain a JSON array");
-  // Treat [] the same as an unset multi-profile value and use the legacy
-  // Render variables; do not reject an otherwise valid single-network setup.
-  if (profiles.length === 0) return legacyProfile();
+  }
   const names = new Set();
   for (const item of profiles) {
     const name = String(item?.network || "").trim();
     if (!item || typeof item !== "object" || Array.isArray(item) || !/^[a-zA-Z0-9_.-]{2,64}$/.test(name)) {
-      throw new Error("Every TRON_NETWORKS_JSON profile requires a valid network name");
+      throw new Error("Every network profile requires a valid network name");
     }
-    if (names.has(name)) throw new Error("TRON_NETWORKS_JSON contains duplicate network names");
+    if (names.has(name)) throw new Error("Network configuration contains duplicate network names");
     names.add(name);
   }
-  const selected = String(process.env.TRON_NETWORK || "").trim();
+  const selected = togglesConfigured ? getEnvironmentSelectedNetwork(profiles) : String(process.env.TRON_NETWORK || "").trim();
   return profiles.map(item => {
     const network = String(item.network || "");
     const kind = classifyNetworkProfile(item, network);
