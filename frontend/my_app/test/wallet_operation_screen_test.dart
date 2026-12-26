@@ -139,7 +139,7 @@ void main() {
       await tester.tap(find.text(entry.key).first);
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsWidgets, reason: entry.key);
-      expect(find.text('Prepare and sign locally'), findsOneWidget);
+      expect(find.byType(WalletOperationScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
