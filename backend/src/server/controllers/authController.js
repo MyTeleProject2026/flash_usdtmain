@@ -7,7 +7,17 @@ export const register=asyncHandler(async(req,res)=>{
  const name=String(req.body.name||"").trim(),email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||""),walletAddress=String(req.body.walletAddress||"").trim();
  if(!name||name.length>80||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<10||!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(walletAddress))return res.status(400).json({message:"Provide a username, valid email, password of at least 10 characters, and valid TRON wallet address"});
  if(await User.exists({$or:[{email},{walletAddress}]}))return res.status(409).json({message:"Email or TRON wallet address is already registered"});
- const user=await User.create({name,email,walletAddress,password:await bcrypt.hash(password,12)});
+ let user;
+ try {
+  user=await User.create({name,email,walletAddress,password:await bcrypt.hash(password,12)});
+ } catch(error) {
+  // The preflight exists() check improves the common path; unique MongoDB
+  // indexes remain the source of truth when two registrations race.
+  if(error?.code===11000) {
+   return res.status(409).json({message:"Email or TRON wallet address is already registered"});
+  }
+  throw error;
+ }
  return res.status(201).json({token:issueToken(user),user:{userId:user._id,name:user.name,email:user.email,walletAddress:user.walletAddress}});
 });
 export const login=asyncHandler(async(req,res)=>{
