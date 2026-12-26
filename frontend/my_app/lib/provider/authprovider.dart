@@ -443,6 +443,26 @@ class authprovider with ChangeNotifier {
         .toList(growable: false);
   }
 
+  Future<Map<String, dynamic>> loadAccountHistory(
+    String address, {
+    int limit = 50,
+  }) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final normalizedAddress = address.trim();
+    if (normalizedAddress.isEmpty) {
+      throw const FormatException('A TRON wallet address is required to load account history.');
+    }
+    final safeLimit = limit.clamp(1, 50);
+    final query = Uri(
+      path: '/api/token/history',
+      queryParameters: {
+        'address': normalizedAddress,
+        'limit': safeLimit.toString(),
+      },
+    ).toString();
+    return _request('GET', query);
+  }
+
   Future<Map<String, dynamic>> refreshTransactionStatus(String transactionHash) async {
     if (_token == null) throw Exception('Please sign in first.');
     final normalizedHash = transactionHash.trim().toLowerCase();

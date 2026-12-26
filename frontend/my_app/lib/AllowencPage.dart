@@ -29,6 +29,8 @@ class _AllowancePageState extends State<AllowancePage> {
   bool _loading = false;
   bool _allowanceReadEnabled = false;
   bool _approveEnabled = false;
+  bool _policyLoading = true;
+  String? _policyError;
   String? _error;
   String? _actionMessage;
 
@@ -42,6 +44,11 @@ class _AllowancePageState extends State<AllowancePage> {
   }
 
   Future<void> _loadPolicy() async {
+    if (!mounted) return;
+    setState(() {
+      _policyLoading = true;
+      _policyError = null;
+    });
     try {
       final policy = await context.read<authprovider>().getWalletCapabilities();
       if (!mounted) return;
@@ -51,11 +58,16 @@ class _AllowancePageState extends State<AllowancePage> {
         _approveEnabled = ready && policy['writes'] == true &&
             policy['tokenWrite'] == true && policy['approve'] == true;
       });
-    } catch (_) {
-      if (mounted) setState(() {
-        _allowanceReadEnabled = false;
-        _approveEnabled = false;
-      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _allowanceReadEnabled = false;
+          _approveEnabled = false;
+          _policyError = error.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _policyLoading = false);
     }
   }
 
@@ -89,6 +101,10 @@ class _AllowancePageState extends State<AllowancePage> {
     }
     await _loadPolicy();
     if (!mounted) return;
+    if (_policyError != null) {
+      setState(() => _error = 'Could not load Render permissions: $_policyError');
+      return;
+    }
     if (!_allowanceReadEnabled) {
       setState(() => _error = 'Allowance reads are disabled by the Render operator for this network.');
       return;
@@ -151,6 +167,10 @@ class _AllowancePageState extends State<AllowancePage> {
     final auth = context.read<authprovider>();
     await _loadPolicy();
     if (!mounted) return;
+    if (_policyError != null) {
+      setState(() => _actionMessage = 'Could not load Render permissions: $_policyError');
+      return;
+    }
     if (!_approveEnabled) {
       setState(() => _actionMessage = 'Token approvals are disabled by the Render operator for this network.');
       return;
@@ -267,6 +287,25 @@ class _AllowancePageState extends State<AllowancePage> {
                   'Only approve a spender and amount you recognize. Confirm the contract, network, and requested allowance in your wallet before signing.',
               icon: Icons.shield_outlined,
             ),
+            if (_policyLoading)
+              const VexaNotice(
+                message: 'Checking the active Render network and allowance permissions…',
+                icon: Icons.hourglass_top_rounded,
+              ),
+            if (_policyError != null) ...[
+              VexaNotice(
+                message: 'Permission status unavailable: $_policyError',
+                icon: Icons.warning_amber_rounded,
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _policyLoading ? null : _loadPolicy,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry permission check'),
+                ),
+              ),
+            ],
             TextField(
               controller: _contract,
               style: const TextStyle(color: Colors.white),
@@ -293,7 +332,7 @@ class _AllowancePageState extends State<AllowancePage> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: _loading || !_allowanceReadEnabled ? null : _check,
+              onPressed: _loading || _policyLoading ? null : _check,
               child: const Text('Check on-chain allowance'),
             ),
             const Divider(color: Colors.white24, height: 28),
@@ -307,7 +346,7 @@ class _AllowancePageState extends State<AllowancePage> {
               ),
             ),
             FilledButton(
-              onPressed: _loading || !_approveEnabled ? null : _approve,
+              onPressed: _loading || _policyLoading ? null : _approve,
               child: const Text('Approve with VexaWallet'),
             ),
             if (_loading)

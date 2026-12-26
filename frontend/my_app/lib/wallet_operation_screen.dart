@@ -349,6 +349,8 @@ class WalletOperationHub extends StatefulWidget {
 
 class _WalletOperationHubState extends State<WalletOperationHub> {
   Map<String,dynamic>? _capabilities;
+  bool _capabilitiesLoading = true;
+  String? _capabilitiesError;
 
   @override
   void initState() {
@@ -357,10 +359,22 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
   }
 
   Future<void> _loadCapabilities() async {
+    if (!mounted) return;
+    setState(() {
+      _capabilitiesLoading = true;
+      _capabilitiesError = null;
+    });
     try {
       final result=await context.read<authprovider>().getWalletCapabilities();
       if(mounted)setState(()=>_capabilities=result);
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) {
+        setState(() => _capabilitiesError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _capabilitiesLoading = false);
+    }
   }
 
   bool _enabled(String action) {
@@ -400,6 +414,25 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       const VexaPageIntro(icon: Icons.grid_view_rounded, title: 'Choose an operation',
         subtitle: 'Each action opens its own screen with its own inputs, validation and signing flow.'),
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
+      if (_capabilitiesLoading)
+        const VexaNotice(
+          message: 'Checking the active Render network and operator permissions…',
+          icon: Icons.hourglass_top_rounded,
+        ),
+      if (_capabilitiesError != null) ...[
+        VexaNotice(
+          message: 'Could not load operator permissions: $_capabilitiesError',
+          icon: Icons.warning_amber_rounded,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _capabilitiesLoading ? null : _loadCapabilities,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Retry permission check'),
+          ),
+        ),
+      ],
       if(_capabilities!=null&&_capabilities!['configurationReady']==false)
         VexaNotice(
           message:(_capabilities!['configurationError']??_capabilities!['message']??'The selected TRON network is not configured. Check the operator settings in Render.').toString(),
@@ -409,20 +442,31 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
         const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
       ..._operations.map((item) {
-        final enabled=_enabled(item.$1);
+        final canSubmit = _enabled(item.$1);
+        final status = _capabilitiesLoading
+            ? 'Checking network permissions…'
+            : _capabilitiesError != null
+                ? 'Permission status unavailable; retry the check above'
+                : _capabilities?['configurationReady'] != true
+                    ? 'Screen available; network configuration needs attention'
+                    : canSubmit
+                        ? item.$3
+                        : 'Screen available; transaction submission is restricted by current settings';
         return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: enabled?()=>Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))):null,
+          // Navigation is always available. The operation screen explains
+          // backend permission/configuration errors when the user submits.
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
-              child: Icon(item.$4, color: enabled?VexaColors.cyan:VexaColors.muted)),
+              child: Icon(item.$4, color: VexaColors.cyan)),
             const SizedBox(width: 13),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.$2, style: TextStyle(color: enabled?Colors.white:VexaColors.muted, fontSize: 14, fontWeight: FontWeight.w700)),
+              Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              Text(enabled?item.$3:'Disabled by operator settings', style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
+              Text(status, style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
             ])),
-            Icon(enabled?Icons.chevron_right_rounded:Icons.lock_outline_rounded, color: VexaColors.muted),
+            const Icon(Icons.chevron_right_rounded, color: VexaColors.muted),
           ])),
         ));
       }),

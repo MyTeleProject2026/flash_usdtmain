@@ -1,8 +1,8 @@
 import TronWeb from "tronweb";
 
 // Render environment variables are the only permission authority.
-// Missing or malformed switches fail closed; callers may opt into a safe
-// fallback only for protective controls such as an enabled contract allowlist.
+// Missing or malformed switches use explicit caller defaults. Security-sensitive
+// transaction authorization remains enforced independently of optional feature flags.
 export function envEnabled(name, fallback = false) {
   const value = process.env[name];
   if (value == null || String(value).trim() === "") return fallback;
@@ -95,14 +95,22 @@ export function getNetworkConfig(networkOverride = null) {
 
 // Render environment variables are the only capability authority. No
 // network-suffixed permission variables or mainnet/testnet gates are read.
-export function networkFeatureEnabled(name, networkOverride = null, fallback = false) {
+export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
+  // Once the operator explicitly enables the configured network, ordinary
+  // read capabilities are available unless Render explicitly turns them off.
   getNetworkConfig(networkOverride);
   return envEnabled(name, fallback);
 }
 
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
   getNetworkConfig(networkOverride);
-  return envEnabled("TRON_WRITES_ENABLED", false) && envEnabled(name, fallback);
+  const masterEnabled = envEnabled("TRON_WRITES_ENABLED", false);
+  if (!masterEnabled) return false;
+  // Individual operation switches are optional overrides: absent means
+  // inherit the operator's global write decision; explicit false still blocks.
+  return name === "TRON_WRITES_ENABLED"
+    ? masterEnabled
+    : envEnabled(name, masterEnabled);
 }
 
 export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
@@ -477,7 +485,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   assertBalanceWriteEnabled(action, network);
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
-  if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
+  if (!enabledName || !networkFeatureEnabled(enabledName, network, true)) throw new Error(`${action} is disabled by Render environment settings`);
   const config = getNetworkConfig(network);
   if (config.feeLimit == null) {
     const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
@@ -526,7 +534,7 @@ export function getWalletDappConfig(networkOverride = null) {
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
   assertBalanceWriteEnabled("trx-transfer", network);
   assertNetworkWritesEnabled("trx-transfer", network);
-  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, false)) throw new Error("TRX transfers are disabled by Render environment settings");
+  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, true)) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");

@@ -4,7 +4,7 @@ import { envEnabled, getNetworkConfig, networkFeatureEnabled, networkMasterFeatu
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL",
-  "TRON_BALANCE_READ_ENABLED","TRON_TRANSFER_ENABLED","TRON_WRITES_ENABLED",
+  "TRON_BALANCE_READ_ENABLED","TRON_TRANSFER_ENABLED","TRON_WRITES_ENABLED","TRON_WALLET_CONNECT_ENABLED",
   "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_CONTRACT_ALLOWLIST_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES",
   "TRON_MAINNET_ONLY_WRITES","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
@@ -28,14 +28,27 @@ test("missing and malformed Render permission switches fail closed",()=>{
   delete process.env.VEXA_TEST_INVALID_PERMISSION;delete process.env.VEXA_TEST_TRUE_PERMISSION;
 });
 
-test("legacy multi-network JSON and network-class variables cannot grant permissions",()=>withEnv({
-  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",permissions:{TRON_BALANCE_READ_ENABLED:true,TRON_WRITES_ENABLED:true}}]),
-  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED_NILE:"true"
+test("legacy multi-network settings cannot override the active generic profile",()=>withEnv({
+  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",permissions:{TRON_BALANCE_READ_ENABLED:false,TRON_WRITES_ENABLED:true}}]),
+  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED_NILE:"false"
 },()=>{
   assert.equal(getNetworkConfig().network,"configured-network");
+  assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),true);
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
+}));
+
+test("third-party wallet connection remains opt-in when its switch is omitted",()=>withEnv({
+  ...base
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_WALLET_CONNECT_ENABLED",null,false),false);
+}));
+
+test("explicit generic false switches disable optional reads and operations",()=>withEnv({
+  ...base,TRON_BALANCE_READ_ENABLED:"false",TRON_TRANSFER_ENABLED:"false"
+},()=>{
   assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),false);
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),false);
-  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
 }));
 
 test("generic Render permission switches control the active network",()=>withEnv({
@@ -44,6 +57,17 @@ test("generic Render permission switches control the active network",()=>withEnv
   assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED","any-client-label"),true);
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED","another-client-label"),true);
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
+}));
+
+test("contract allowlisting is opt-in and explicit false permits configured token contracts",()=>withEnv({
+  ...base
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",null,false),false);
+}));
+test("an explicitly enabled contract allowlist is enforced",()=>withEnv({
+  ...base,TRON_CONTRACT_ALLOWLIST_ENABLED:"true"
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",null,false),true);
 }));
 
 test("generic allowlist value is used without network suffixes",()=>withEnv({
@@ -60,7 +84,7 @@ test("legacy balance-write switches do not block operation-specific writes",()=>
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
 }));
 
-test("global write permission remains a required master gate",()=>withEnv({
+test("global write permission remains a required operator master switch",()=>withEnv({
   ...base,TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"true"
 },()=>{
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
