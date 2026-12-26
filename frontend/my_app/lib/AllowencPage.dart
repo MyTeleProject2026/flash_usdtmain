@@ -15,7 +15,7 @@ class AllowancePage extends StatefulWidget {
 class _AllowancePageState extends State<AllowancePage> {
   static const _baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://vexawallet-server.onrender.com',
+    defaultValue: '',
   );
   static final _tronAddressPattern =
       RegExp(r'^(?:T[1-9A-HJ-NP-Za-km-z]{33}|41[0-9a-fA-F]{40})$');
@@ -80,6 +80,7 @@ class _AllowancePageState extends State<AllowancePage> {
   }
 
   Future<void> _check() async {
+    if (_baseUrl.trim().isEmpty) { setState(() => _error = 'API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.'); return; }
     final auth = context.read<authprovider>();
     final token = auth.token;
     if (token == null) {
@@ -114,7 +115,6 @@ class _AllowancePageState extends State<AllowancePage> {
       final query = <String, String>{
         'owner': _owner.text.trim(),
         'spender': _spender.text.trim(),
-        if (auth.selectedNetwork != null) 'network': auth.selectedNetwork!,
       };
       if (_contract.text.trim().isNotEmpty) {
         query['contractAddress'] = _contract.text.trim();

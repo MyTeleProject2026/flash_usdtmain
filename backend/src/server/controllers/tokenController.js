@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, networkRestrictionEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -79,7 +79,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
   ]);
  }catch(cause){
-  const error=new Error("TRC-20 balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint, provider credentials, and token contract deployment.");
+  const error=new Error("TRC-20 balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or contract errors.");
   error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"trc20_balance");throw error;
  }
  const decimals=Number(dv);
@@ -153,13 +153,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  let config;
  try {
   availableNetworks=getAvailableNetworkProfiles();
-  const requested=String(req.query.network||"").trim();
-  const activeProfile=availableNetworks.find(item=>item.enabled&&item.selected) ||
-   availableNetworks.find(item=>item.enabled) || null;
-  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
-  const selected=requested||(activeProfile?.network||(
-   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)?defaultNetwork:""
-  ));
+  const activeProfile=availableNetworks.find(item=>item.selected) || availableNetworks[0] || null;
+  const selected=activeProfile?.network || "";
   if(!selected) {
    const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";
    return res.status(200).json({
@@ -182,6 +177,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   });
  }
  const enabled=(name,fallback=false)=>networkFeatureEnabled(name,config.network,fallback);
+ const writesEnabled=networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -197,7 +193,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
     :config.priceSource==="coingecko"&&Boolean(config.priceNetwork),
-  networkEnabled:networkMasterFeatureEnabled("TRON_NETWORK_ENABLED",config.network,false),
+  networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
   nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
   allowanceRead:enabled("TRON_ALLOWANCE_ENABLED",false),
@@ -209,22 +205,18 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   energyRead:enabled("TRON_ENERGY_ENABLED"),
   contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
   customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
-  writes:networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false),
-  tokenWrite:networkMasterFeatureEnabled("TRON_BALANCE_WRITE_ENABLED",config.network,false),
-  nativeWrite:networkMasterFeatureEnabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",config.network,false),
-  transfer:enabled("TRON_TRANSFER_ENABLED",false),
-  tokenWithdraw:enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),
-  trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),
-  approve:enabled("TRON_APPROVE_ENABLED",false),
-  transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),
-  mint:enabled("TRON_MINT_ENABLED",false),
-  burn:enabled("TRON_BURN_ENABLED",false),
-  writeRestrictions:{
-   testnetOnly:networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES",config.network),
-   mainnetOnly:networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES",config.network)
-  },
+  writes:writesEnabled,
+  tokenWrite:writesEnabled,
+  nativeWrite:writesEnabled,
+  transfer:writesEnabled&&enabled("TRON_TRANSFER_ENABLED",false),
+  tokenWithdraw:writesEnabled&&enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),
+  trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED",false),
+  approve:writesEnabled&&enabled("TRON_APPROVE_ENABLED",false),
+  transferFrom:writesEnabled&&enabled("TRON_TRANSFER_FROM_ENABLED",false),
+  mint:writesEnabled&&enabled("TRON_MINT_ENABLED",false),
+  burn:writesEnabled&&enabled("TRON_BURN_ENABLED",false),
   permissionSource:"render-environment",
-  networkProfilePermissionsIgnored:true
+  singleNetworkPerDeployment:true
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network, false))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
@@ -236,8 +228,8 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  let sun;
  try { sun=await web.trx.getBalance(address); }
  catch(cause) {
-  const error=new Error("Native TRX balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint and provider credentials in Render.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig(req.query.network).fullHost,"native_balance");throw error;
+  const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
+  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
  }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){

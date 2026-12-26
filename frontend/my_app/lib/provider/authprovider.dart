@@ -11,7 +11,7 @@ import 'package:my_app/services/wallet_backup_crypto.dart';
 class authprovider with ChangeNotifier {
   static const _secureStorage=FlutterSecureStorage();
   static const _walletKeyStorageKey='vexawallet.tron.private_key';
-  static const String _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
+  static const String _baseUrl=String.fromEnvironment('API_BASE_URL');
   String? _token,_userId,_name,_email,_error,_walletAddress,_selectedTokenContract,_selectedNetwork;
   bool _isLoading=false;
   bool get isLoading=>_isLoading;
@@ -47,19 +47,12 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body}) async {
+    if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
     final headers=<String,String>{'Accept':'application/json'};
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
     var uri=Uri.parse('$_baseUrl$path');
-    final networkScoped=uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network';
-    if(networkScoped&&_selectedNetwork!=null&&!uri.queryParameters.containsKey('network')){
-      uri=uri.replace(queryParameters:{...uri.queryParameters,'network':_selectedNetwork!});
-    }
-    Map<String,dynamic>? requestBody=body==null?null:Map<String,dynamic>.from(body);
-    if(requestBody!=null&&_selectedNetwork!=null&&
-       (uri.path.startsWith('/api/token/prepare/')||uri.path=='/api/token/wallet/connect')){
-      requestBody.putIfAbsent('network',()=>_selectedNetwork);
-    }
+    final requestBody=body==null?null:Map<String,dynamic>.from(body);
     final encoded=requestBody==null?null:jsonEncode(requestBody);
     final response=method=='GET' ? await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
       :method=='PUT' ? await http.put(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30))
@@ -103,7 +96,10 @@ class authprovider with ChangeNotifier {
   }
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
-    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');_selectedNetwork=prefs.getString('selectedTronNetwork');
+    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');
+    // A locally cached network is never authoritative; Render owns network selection.
+    _selectedNetwork=null;
+    await prefs.remove('selectedTronNetwork');
     if(_token!=null){
       try {
         final session=await _request('GET','/api/auth/me');
@@ -203,33 +199,12 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> getNetworkConfiguration() async {
-    // Preserve a selected non-default profile when it is still enabled.
-    // If the device's saved profile has been disabled in Render, retry without
-    // an override so the backend can return its active default profile.
-    final current = _selectedNetwork;
-    if (current != null && current.isNotEmpty) {
-      try {
-        final selectedResponse = await _request(
-          'GET',
-          Uri(path: '/api/token/network', queryParameters: {'network': current}).toString(),
-        );
-        final selectedNetwork = selectedResponse['network']?.toString().trim();
-        if (selectedNetwork != null && selectedNetwork.isNotEmpty &&
-            selectedNetwork != _selectedNetwork) {
-          await selectNetwork(selectedNetwork);
-        }
-        return selectedResponse;
-      } catch (_) {
-        // The saved profile may have been disabled after the last app session.
-        // Fall through and discover Render's active default profile.
-      }
-    }
-
+    // The backend is the single source of truth: this deployment has one
+    // Render-selected network. Never send a client-selected network override.
     final response = await _request('GET', '/api/token/network');
     final activeNetwork = response['network']?.toString().trim();
-    // A null network means Render has no active profile (or invalid profile
-    // configuration). Keep local preferences intact so they can recover later.
-    if (activeNetwork != null && activeNetwork.isNotEmpty &&
+    if (activeNetwork != null &&
+        activeNetwork.isNotEmpty &&
         activeNetwork != _selectedNetwork) {
       await selectNetwork(activeNetwork);
     }
