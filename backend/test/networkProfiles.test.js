@@ -334,3 +334,20 @@ test("selects the Render boolean profile even when legacy TRON_NETWORK points el
   assert.deepEqual(getProviderHeaders("nile","https://nile-api.example"),{"X-NILE-HISTORY-KEY":"nile-history-secret"});
  });
 });
+
+
+test("standard Render profiles require an operator-supplied chain ID",()=>{
+ withEnv({
+  TRON_NETWORK:"nile",
+  TRON_NETWORK_ENABLED:"true",
+  TRON_TESTNET_ENABLED:"true",
+  TRON_NETWORKS_JSON:"[]",
+  TRON_NETWORK_MAINNET_ENABLED:"false",
+  TRON_NETWORK_NILE_ENABLED:"true",
+  TRON_NETWORK_SHASTA_ENABLED:"false",
+  SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.example"
+ },()=>{
+  assert.throws(()=>getNetworkConfig(),/requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID/);
+  assert.equal(getAvailableNetworkProfiles().find(item=>item.network==="nile").chainId,null);
+ });
+});
