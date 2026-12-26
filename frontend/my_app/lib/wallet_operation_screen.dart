@@ -442,31 +442,31 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
         const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
       ..._operations.map((item) {
-        final enabled=_enabled(item.$1);
+        final canSubmit = _enabled(item.$1);
+        final status = _capabilitiesLoading
+            ? 'Checking network permissions…'
+            : _capabilitiesError != null
+                ? 'Permission status unavailable; retry the check above'
+                : _capabilities?['configurationReady'] != true
+                    ? 'Screen available; network configuration needs attention'
+                    : canSubmit
+                        ? item.$3
+                        : 'Screen available; transaction submission is restricted by current settings';
         return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: enabled?()=>Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))):null,
+          // Navigation is always available. The operation screen explains
+          // backend permission/configuration errors when the user submits.
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
-              child: Icon(item.$4, color: enabled?VexaColors.cyan:VexaColors.muted)),
+              child: Icon(item.$4, color: VexaColors.cyan)),
             const SizedBox(width: 13),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.$2, style: TextStyle(color: enabled?Colors.white:VexaColors.muted, fontSize: 14, fontWeight: FontWeight.w700)),
+              Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              Text(
-                enabled
-                    ? item.$3
-                    : _capabilitiesLoading
-                        ? 'Checking operator permissions…'
-                        : _capabilitiesError != null
-                            ? 'Permission status unavailable'
-                            : _capabilities?['configurationReady'] != true
-                                ? 'Network configuration unavailable'
-                                : 'Disabled by operator settings',
-                style: const TextStyle(color: VexaColors.muted, fontSize: 11),
-              ),
+              Text(status, style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
             ])),
-            Icon(enabled?Icons.chevron_right_rounded:Icons.lock_outline_rounded, color: VexaColors.muted),
+            const Icon(Icons.chevron_right_rounded, color: VexaColors.muted),
           ])),
         ));
       }),
