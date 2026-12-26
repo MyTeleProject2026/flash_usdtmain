@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "token_dev/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "token_dev/**"
       - ".github/workflows/backend.yml"
 
 jobs:
@@ -27,3 +29,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: npm ci --prefix ../token_dev
+      - run: npm run check:contracts --prefix ../token_dev
