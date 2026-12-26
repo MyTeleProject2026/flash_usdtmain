@@ -31,7 +31,7 @@ export function getConfiguredTokens(network) {
     if (!Array.isArray(tokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
   }
   const selectedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
-  const selected = tokens.filter(item => item && (!item.network || String(item.network) === selectedNetwork));
+  const selected = tokens.filter(item => item && typeof item === "object");
   const profile = getNetworkProfile(selectedNetwork);
   const legacyDefaultMatches = selectedNetwork.toLowerCase() === String(process.env.TRON_NETWORK || "").trim().toLowerCase();
   const profileAddress = String(profile?.contractAddress || "").trim();
