@@ -349,3 +349,20 @@ test("Render permission switches override and cannot be granted by profile JSON"
     assert.equal(networkFeatureEnabled("TRON_WRITES_ENABLED", "profile-b", false), false);
   });
 });
+
+
+test("provider failure diagnostics classify upstream errors without exposing raw messages", async () => {
+  const { getProviderFailureDiagnostic } = await import("../src/server/services/tronService.js");
+  const auth = getProviderFailureDiagnostic({ response: { status: 403 }, message: "secret-bearing provider response" }, "https://rpc.example/v1?api_key=hidden", "trc20_balance");
+  assert.equal(auth.category, "provider_authentication");
+  assert.equal(auth.providerHost, "rpc.example");
+  assert.equal(auth.upstreamStatus, 403);
+  assert.equal(auth.operation, "trc20_balance");
+  assert.equal(JSON.stringify(auth).includes("secret-bearing"), false);
+  assert.equal(JSON.stringify(auth).includes("hidden"), false);
+  const limited = getProviderFailureDiagnostic({ response: { status: 429, headers: { "retry-after": "30" } } }, "https://api.example", "history");
+  assert.equal(limited.category, "provider_rate_limited");
+  assert.equal(limited.retryAfter, "30");
+  const timeout = getProviderFailureDiagnostic({ code: "ETIMEDOUT" }, "https://rpc.example", "native_balance");
+  assert.equal(timeout.category, "provider_timeout");
+});
