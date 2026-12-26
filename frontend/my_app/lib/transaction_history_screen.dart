@@ -60,7 +60,13 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   Future<void> _refreshTransaction(Map<String, dynamic> item) async {
     final hash = item['transactionHash']?.toString() ?? '';
-    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    if (!_verificationEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('On-chain verification is not available under the current network capability settings. Refresh permissions and try again.')),
+      );
+      return;
+    }
     setState(() => _refreshingTxIds.add(hash));
     try {
       final verified = await context
@@ -245,7 +251,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 spacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
+                    onPressed: refreshing ? null : () => _refreshTransaction(item),
                     icon: refreshing
                         ? const SizedBox(
                             width: 14,
@@ -253,7 +259,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
                   ),
                   TextButton.icon(
                     onPressed: () async {
