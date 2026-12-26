@@ -368,6 +368,12 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     "TRON-PRO-API-KEY"
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
+  if (endpointHost === "api.trongrid.io" && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
+    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_HISTORY_API_KEY_HEADER (or TRON_HISTORY_API_KEY_HEADER_MAINNET) to that header name; keep the credential in TRON_HISTORY_API_KEY.");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   return { [headerName]: apiKey };
 }
 
