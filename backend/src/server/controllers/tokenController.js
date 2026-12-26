@@ -185,6 +185,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.body?.network);
  const address=String(req.body?.contractAddress||"").trim();
  const {tronWeb,contract,contractAddress}=await getTokenContract(address,config.network);
+ const canonicalAddress=tronWeb.address.fromHex(tronWeb.address.toHex(contractAddress));
  if(!validAddress(tronWeb,contractAddress))return res.status(400).json({message:"A valid TRON contract address is required"});
  // Require deployed contract bytecode and the core TRC-20 read/write methods.
  const deployed=await tronWeb.trx.getContract(contractAddress);
