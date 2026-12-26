@@ -304,7 +304,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     if (!Array.isArray(configuredTokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
   }
   const registryAddresses = configuredTokens
-    .filter(item => item && (!item.network || String(item.network) === config.network))
+    .filter(item => item && typeof item === "object")
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
@@ -314,8 +314,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     throw error;
   }
   const registryToken = configuredTokens.find(item =>
-    item && (!item.network || String(item.network) === config.network) &&
-    item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
+    item && item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
   );
   // Always attach the selected network to registry entries. Without this,
   // market-price lookup could accidentally read the default TRON_NETWORK
