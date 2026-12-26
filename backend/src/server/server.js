@@ -11,8 +11,8 @@ import PreparedTransaction from "./models/PreparedTransaction.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
-const port = Number(process.env.PORT || 3002);
-const origins = (process.env.FRONTEND_URL || "http://localhost:3000").split(",").map(x => x.trim()).filter(Boolean);
+const port = Number(process.env.PORT);
+const origins = (process.env.FRONTEND_URL || "").split(",").map(x => x.trim()).filter(Boolean);
 app.disable("x-powered-by");
 app.use(cors({ origin(origin, cb) {
   if (!origin || origins.includes("*") || origins.includes(origin)) return cb(null, true);
@@ -64,6 +64,8 @@ process.once("SIGTERM", () => { void shutdown("SIGTERM"); });
 process.once("SIGINT", () => { void shutdown("SIGINT"); });
 
 async function initializeApplication() {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be provided by the hosting platform");
+  if (!process.env.FRONTEND_URL) throw new Error("FRONTEND_URL must be configured in Render");
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     throw new Error("JWT_SECRET must contain at least 32 characters");
   }
