@@ -288,7 +288,7 @@ class _HomeScreenState extends State<HomeScreen>{
                 border:Border.all(color:VexaColors.border),
               ),
               child:Row(children:[
-                const Icon(Icons.hub_outlined,color:VexaColors.accent),
+                const Icon(Icons.hub_outlined,color:VexaColors.cyan),
                 const SizedBox(width:10),
                 Expanded(child:Column(
                   crossAxisAlignment:CrossAxisAlignment.start,
