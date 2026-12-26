@@ -15,7 +15,7 @@ class AllowancePage extends StatefulWidget {
 class _AllowancePageState extends State<AllowancePage> {
   static const _baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://vexawallet-server.onrender.com',
+    defaultValue: '',
   );
   static final _tronAddressPattern =
       RegExp(r'^(?:T[1-9A-HJ-NP-Za-km-z]{33}|41[0-9a-fA-F]{40})$');
