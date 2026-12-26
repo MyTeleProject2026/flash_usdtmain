@@ -1,5 +1,10 @@
 {
   "dependencies": {
     "solidity-parser-antlr": "^0.4.11"
+  },
+  "name": "vexawallet-token-contracts",
+  "private": true,
+  "scripts": {
+    "check:contracts": "node -e \"const fs=require('node:fs');const parser=require('solidity-parser-antlr');const files=['contracts/FlashUSDT.sol','contracts/Migrations.sol','tron-contracts/math/SafeMath.sol','tron-contracts/token/TRC20/ITRC20.sol','tron-contracts/token/TRC20/TRC20.sol','tron-contracts/token/TRC20/TRC20Detailed.sol'];for(const file of files){parser.parse(fs.readFileSync(file,'utf8'),{loc:true,range:true});console.log('Solidity syntax OK: '+file)}\""
   }
 }
