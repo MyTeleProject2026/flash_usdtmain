@@ -8,6 +8,21 @@ import { validatePreparedWalletAuthorization } from "../services/walletAuthoriza
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
+const resolveAccountWallet=(req,web,requestedAddress)=>{
+ const registered=String(req.user?.walletAddress||"").trim();
+ if(!validAddress(web,registered)){
+  const error=new Error("No valid TRON wallet is registered to this account");error.status=409;throw error;
+ }
+ if(requestedAddress){
+  if(!validAddress(web,String(requestedAddress).trim())){
+   const error=new Error("Valid TRON wallet address required");error.status=400;throw error;
+  }
+  if(web.address.toHex(String(requestedAddress).trim()).toLowerCase()!==web.address.toHex(registered).toLowerCase()){
+   const error=new Error("This account can only access its registered wallet");error.status=403;throw error;
+  }
+ }
+ return registered;
+};
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
 const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,registryDecimals=null)=>{
  const fallback=tokenConfig?.decimals??registryDecimals??(config.contractAddress===contractAddress?config.decimals:null);
@@ -66,9 +81,8 @@ export const getNetwork=asyncHandler(async(req,res)=>{
 });
 export const getBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
- const address=String(req.query.address||"");
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);
- if(!validAddress(tronWeb,address))return res.status(400).json({message:"Valid TRON address required"});
+ const address=resolveAccountWallet(req,tronWeb,req.query.address);
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
  let raw,dv,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  try{
@@ -121,8 +135,9 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network))return res.status(403).json({message:"Token registry and metadata reads are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network);
- const walletAddress=String(req.query.address||"").trim();
- const includeBalances=Boolean(walletAddress);
+ const walletWeb=getTronWeb(config.network);
+ const walletAddress=resolveAccountWallet(req,walletWeb,req.query.address);
+ const includeBalances=true;
  if(includeBalances&&!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED",config.network)){
   return res.status(403).json({message:"Token balance reads are disabled by Render environment settings"});
  }
@@ -234,11 +249,11 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   singleNetworkPerDeployment:true
  });
 });
-export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_NATIVE_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});
- const web=getTronWeb(req.query.network),address=String(req.query.address||"");
- if(!validAddress(web,address))return res.status(400).json({message:"Valid TRON address required"});
+ const web=getTronWeb(req.query.network);
+ const address=resolveAccountWallet(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
  let sun;
  try { sun=await web.trx.getBalance(address); }
@@ -258,7 +273,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   resourceWarning
  });
 });
-export const getHistory=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});const address=String(req.query.address||""),limit=Number(req.query.limit||20),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
+export const getHistory=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
@@ -269,6 +284,11 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : await buildUnsignedTokenTransaction({...req.body,action,network:req.body?.network});
+  const walletWeb=getTronWeb(result.network);
+  const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
+  if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
+    return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
+  }
   const expiresAt=new Date(Date.now()+5*60*1000);
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,expiresAt});
   res.status(200).json(result);
