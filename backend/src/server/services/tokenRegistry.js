@@ -168,9 +168,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   // Never substitute the USDT reference price or another token's price.
   const price = mappedPrice ??
     matchingRow?.attributes?.price_usd ??
-    matchingRow?.attributes?.priceUsd ??
-    payload?.price_usd ??
-    payload?.priceUsd;
+    matchingRow?.attributes?.priceUsd;
   const normalizedPrice = price == null ? null : normalizeDecimal(price);
   if (normalizedPrice == null) {
     const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this exact network and contract address" };
