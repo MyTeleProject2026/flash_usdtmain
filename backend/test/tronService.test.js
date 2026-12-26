@@ -9,7 +9,7 @@ import {
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID",
   "TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
-  "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_HISTORY_API_KEY_HEADER_MAINNET",
+  "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_HISTORY_API_KEY_HEADER_MAINNET","TRON_HISTORY_API_KEY_MAINNET",
   "TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_CONTRACT_ADDRESS",
   "TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED",
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
@@ -82,6 +82,34 @@ test("history and RPC share the primary Render API key and header", () => withEn
 }, () => {
   assert.deepEqual(getProviderHeaders("operator-network", "https://api.trongrid.io"), {"TRON-PRO-API-KEY":"shared-render-secret"});
 }));
+
+
+test("network-scoped history credentials and header override shared RPC credentials for history only", () => withEnv({
+  ...base, TRON_NETWORK:"mainnet", TRON_API_URL:"https://api.trongrid.io",
+  TRON_API_KEY:"shared-rpc-secret", TRON_API_KEY_HEADER:"X-RPC-Key",
+  TRON_HISTORY_API_KEY:"generic-history-secret", TRON_HISTORY_API_KEY_HEADER:"X-Generic-History",
+  TRON_HISTORY_API_KEY_MAINNET:"mainnet-history-secret",
+  TRON_HISTORY_API_KEY_HEADER_MAINNET:"TRON-PRO-API-KEY"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("mainnet", "https://api.trongrid.io", "history"),
+    {"TRON-PRO-API-KEY":"mainnet-history-secret"}
+  );
+  assert.deepEqual(
+    getProviderHeaders("mainnet", "https://rpc.operator.example", "rpc"),
+    {"X-RPC-Key":"shared-rpc-secret"}
+  );
+}));
+
+test("provider diagnostics classify HTTP 405 as an incompatible endpoint method", () => {
+  const diagnostic=getProviderFailureDiagnostic(
+    {response:{status:405},code:"ERR_BAD_REQUEST"},
+    "https://rpc.operator.example",
+    "native_balance"
+  );
+  assert.equal(diagnostic.category,"provider_method_not_allowed");
+  assert.equal(diagnostic.upstreamStatus,405);
+});
 
 test("write operations depend on the global Render write switch and their own action switch", () => withEnv({
   ...base, TRON_WRITES_ENABLED:"true", TRON_TRANSFER_ENABLED:"true",
