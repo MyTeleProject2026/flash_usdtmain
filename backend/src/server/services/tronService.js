@@ -27,12 +27,8 @@ export function getNetworkConfig(networkOverride = null) {
   if (!/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
     throw new Error("TRON_NETWORK must be a simple network label (2-64 letters, numbers, dots, underscores or hyphens)");
   }
-  const requestedNetwork = String(networkOverride || "").trim();
-  if (requestedNetwork && requestedNetwork !== selectedNetwork) {
-    const error = new Error("The requested network does not match the single network configured for this VexaWallet deployment");
-    error.status = 409;
-    throw error;
-  }
+  // Client-supplied network query parameters are deliberately ignored. All
+  // requests execute against the one network selected in Render.
   if (!envEnabled("TRON_NETWORK_ENABLED", false)) {
     const error = new Error("The configured TRON network is disabled by Render settings (TRON_NETWORK_ENABLED)");
     error.status = 403;
