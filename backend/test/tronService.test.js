@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled, getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, assertBalanceWriteEnabled, assertNetworkWritesEnabled, buildUnsignedTokenTransaction, getAccountHistory, STANDARD_TRC20_ABI } from "../src/server/services/tronService.js";
 
 const keys = [
-  "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_RPC_URL","TRON_API_URL",
+  "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES","TRON_MAINNET_ONLY_WRITES","TRON_RPC_URL","TRON_API_URL",
   "TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_CHAIN_ID","TRON_TRANSFER_ENABLED",
   "TRON_WRITES_ENABLED","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
   "TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_NETWORKS_JSON","TRON_WRITES_ENABLED_PROFILE_A","TRON_WRITES_ENABLED_PROFILE_B","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_API_KEY_ENV","TRON-PRO-API-KEY","TRONGRID_API_KEY","PROFILE_B_PROVIDER_KEY"
@@ -365,4 +365,38 @@ test("provider failure diagnostics classify upstream errors without exposing raw
   assert.equal(limited.retryAfter, "30");
   const timeout = getProviderFailureDiagnostic({ code: "ETIMEDOUT" }, "https://rpc.example", "native_balance");
   assert.equal(timeout.category, "provider_timeout");
+});
+
+
+test("TRON Grid history credentials require the provider's documented header name", () => {
+  withEnvironment({
+    TRON_NETWORK: "mainnet",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_MAINNET_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.example",
+    TRON_API_URL: "https://api.trongrid.io",
+    TRON_CHAIN_ID: "mainnet",
+    TRON_HISTORY_API_KEY: "test-history-key",
+    TRON_HISTORY_API_KEY_HEADER: "not-a-header-name-but-looks-like-a-key"
+  }, () => {
+    assert.throws(
+      () => getProviderHeaders("mainnet", "https://api.trongrid.io"),
+      error => error.status === 503 && /TRON-PRO-API-KEY/.test(error.message)
+    );
+  });
+  withEnvironment({
+    TRON_NETWORK: "mainnet",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_MAINNET_ENABLED: "true",
+    TRON_RPC_URL: "https://rpc.example",
+    TRON_API_URL: "https://api.trongrid.io",
+    TRON_CHAIN_ID: "mainnet",
+    TRON_HISTORY_API_KEY: "test-history-key",
+    TRON_HISTORY_API_KEY_HEADER: "TRON-PRO-API-KEY"
+  }, () => {
+    assert.deepEqual(
+      getProviderHeaders("mainnet", "https://api.trongrid.io"),
+      { "TRON-PRO-API-KEY": "test-history-key" }
+    );
+  });
 });
