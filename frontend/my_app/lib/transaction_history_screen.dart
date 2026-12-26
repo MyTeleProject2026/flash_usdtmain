@@ -51,6 +51,15 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (walletAddress != null && walletAddress.trim().isNotEmpty) {
         try {
           final accountHistory = await auth.loadAccountHistory(walletAddress);
+          final warnings = accountHistory['warnings'];
+          if (warnings is List && warnings.isNotEmpty) {
+            accountHistoryWarning = warnings
+                .whereType<Map>()
+                .map((item) => item['message']?.toString())
+                .whereType<String>()
+                .where((message) => message.isNotEmpty)
+                .join(' ');
+          }
           final onChainItems = _normalizeAccountHistory(accountHistory);
           final byHash = <String, Map<String, dynamic>>{
             for (final item in merged)
