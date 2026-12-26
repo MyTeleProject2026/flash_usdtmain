@@ -15,7 +15,7 @@ class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL',defaultValue:'https://vexawallet-server.onrender.com');
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
- List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[];
+ List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _error;
  @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
@@ -125,6 +125,26 @@ class _HomeScreenState extends State<HomeScreen>{
     policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
+   final configuredTokenItems=results[3]?['tokens'] is List
+     ? (results[3]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
+     : <Map<String,dynamic>>[];
+   final allTokenItems=<Map<String,dynamic>>[...configuredTokenItems,...savedCustomTokens];
+   final seenTokenAddresses=<String>{};
+   final uniqueTokenItems=allTokenItems.where((item){
+    final address=item['contractAddress']?.toString().trim()??'';
+    return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
+   }).toList();
+   final tokenBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
+     ? await Future.wait(uniqueTokenItems.map((item) async {
+        final contractAddress=item['contractAddress']?.toString()??'';
+        try {
+         final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
+         return <String,dynamic>{...item,...balance,'available':true};
+        } catch(error) {
+         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
+        }
+       }))
+     : <Map<String,dynamic>>[];
    if(!mounted)return;
    var needsDefaultTokenRefresh=false;
    setState(() {
@@ -386,6 +406,33 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
           ]),
         ),
+if (_tokenBalances.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const VexaSectionTitle('All token balances', subtitle: 'On-chain balances for every configured and added TRC-20 contract'),
+          VexaPanel(child: Column(children: [
+            ..._tokenBalances.map((item) {
+              final symbol=item['symbol']?.toString()??'TOKEN';
+              final name=item['name']?.toString()??'Unknown token';
+              final address=item['contractAddress']?.toString()??'';
+              final balance=item['balance']?.toString();
+              final error=item['balanceError']?.toString();
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(children: [
+                  Container(width:38,height:38,decoration:BoxDecoration(color:VexaColors.blue.withOpacity(.18),borderRadius:BorderRadius.circular(12)),child: const Icon(Icons.token_rounded,color:VexaColors.cyan,size:20)),
+                  const SizedBox(width:10),
+                  Expanded(child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
+                    Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
+                  ])),
+                  const SizedBox(width:8),
+                  Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
+                ]),
+              );
+            }),
+          ])),
+        ],
         if (_capabilities != null && _capabilities!['writes'] != true)
           const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
             message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
