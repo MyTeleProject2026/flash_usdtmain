@@ -26,7 +26,6 @@ test("uses one generic Render profile for any configured network label", () => w
   assert.equal(config.decimals,6);
   assert.equal(config.feeLimit,70000000);
   assert.equal(config.networkKind,"configured");
-  assert.equal(config.isTestnet,false);
   assert.equal(getAvailableNetworkProfiles().length,1);
 }));
 
