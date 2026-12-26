@@ -8,6 +8,7 @@ import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import CustomToken from "./models/CustomToken.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
@@ -85,6 +86,7 @@ async function initializeApplication() {
 
   console.log("Startup: ensuring transaction indexes exist");
   await PreparedTransaction.createIndexes();
+  await CustomToken.createIndexes();
   isReady = true;
   console.log("Startup complete; API is ready");
 }
