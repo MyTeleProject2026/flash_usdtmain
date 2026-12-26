@@ -81,7 +81,6 @@ export function getNetworkConfig(networkOverride = null) {
     historyApiKeyEnv: "TRON_HISTORY_API_KEY",
     historyApiKeyHeader,
     useLegacyHistoryApiKey: true,
-    isTestnet: false,
     networkKind: "configured",
     priceSource: String(process.env.TRON_TOKEN_PRICE_SOURCE || "none").trim(),
     priceUsd: process.env.TRON_TOKEN_PRICE_USD ?? null,
@@ -103,11 +102,6 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = f
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
   getNetworkConfig(networkOverride);
   return envEnabled("TRON_WRITES_ENABLED", false) && envEnabled(name, fallback);
-}
-
-export function networkRestrictionEnabled(name, networkOverride = null) {
-  getNetworkConfig(networkOverride);
-  return envEnabled(name, false);
 }
 
 export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
