@@ -95,14 +95,22 @@ export function getNetworkConfig(networkOverride = null) {
 
 // Render environment variables are the only capability authority. No
 // network-suffixed permission variables or mainnet/testnet gates are read.
-export function networkFeatureEnabled(name, networkOverride = null, fallback = false) {
+export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
+  // Once the operator explicitly enables the configured network, ordinary
+  // read capabilities are available unless Render explicitly turns them off.
   getNetworkConfig(networkOverride);
   return envEnabled(name, fallback);
 }
 
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
   getNetworkConfig(networkOverride);
-  return envEnabled("TRON_WRITES_ENABLED", false) && envEnabled(name, fallback);
+  const masterEnabled = envEnabled("TRON_WRITES_ENABLED", false);
+  if (!masterEnabled) return false;
+  // Individual operation switches are optional overrides: absent means
+  // inherit the operator's global write decision; explicit false still blocks.
+  return name === "TRON_WRITES_ENABLED"
+    ? masterEnabled
+    : envEnabled(name, masterEnabled);
 }
 
 export function getNetworkEnvValue(name, networkOverride = null, fallback = "") {
@@ -477,7 +485,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   assertBalanceWriteEnabled(action, network);
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
-  if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
+  if (!enabledName || !networkFeatureEnabled(enabledName, network, true)) throw new Error(`${action} is disabled by Render environment settings`);
   const config = getNetworkConfig(network);
   if (config.feeLimit == null) {
     const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
