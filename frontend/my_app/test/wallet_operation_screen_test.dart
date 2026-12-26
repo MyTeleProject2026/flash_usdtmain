@@ -71,7 +71,7 @@ void main() {
     expect(find.text(message), findsOneWidget);
     expect(find.text('Transaction writing is disabled by the operator. Enabled read features remain available.'), findsNothing);
   });
-  testWidgets('wallet operation screens remain navigable when backend policy is unavailable', (tester) async {
+  testWidgets('all wallet operation screens remain navigable when backend policy is unavailable', (tester) async {
     final provider = _CapabilitiesAuthProvider({
       'configurationReady': false,
       'configurationError': 'Network configuration is unavailable.',
@@ -86,11 +86,24 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await tester.tap(find.text('Mint').first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Mint tokens'), findsWidgets);
-    expect(find.text('Prepare and sign locally'), findsOneWidget);
+    const hubActions = <String, String>{
+      'Send': 'Send tokens',
+      'Send TRX': 'Send TRX',
+      'Transfer': 'Transfer tokens',
+      'Transfer from': 'Transfer from',
+      'Mint': 'Mint tokens',
+      'Burn': 'Burn tokens',
+      'Approve': 'Approve spender',
+      'Withdraw': 'Withdraw TRC-20 tokens',
+    };
+    for (final entry in hubActions.entries) {
+      await tester.tap(find.text(entry.key).first);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsWidgets, reason: entry.key);
+      expect(find.text('Prepare and sign locally'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
   });
 
 }
