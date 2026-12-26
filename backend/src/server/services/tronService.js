@@ -448,7 +448,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  if (!networkMasterFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
+  if (!envEnabled("TRON_WRITES_ENABLED", false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
     throw error;
