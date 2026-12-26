@@ -71,4 +71,26 @@ void main() {
     expect(find.text(message), findsOneWidget);
     expect(find.text('Transaction writing is disabled by the operator. Enabled read features remain available.'), findsNothing);
   });
+  testWidgets('wallet operation screens remain navigable when backend policy is unavailable', (tester) async {
+    final provider = _CapabilitiesAuthProvider({
+      'configurationReady': false,
+      'configurationError': 'Network configuration is unavailable.',
+      'writes': false,
+    });
+    await tester.pumpWidget(
+      ChangeNotifierProvider<authprovider>.value(
+        value: provider,
+        child: const MaterialApp(home: WalletOperationHub()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Mint').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mint tokens'), findsWidgets);
+    expect(find.text('Prepare and sign locally'), findsOneWidget);
+  });
+
 }
