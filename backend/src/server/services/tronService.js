@@ -171,7 +171,11 @@ export const STANDARD_TRC20_ABI = [
   { constant: false, inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'approve', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
   { constant: false, inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'transfer', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
   { constant: false, inputs: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'transferFrom', outputs: [{ name: '', type: 'bool' }], payable: false, stateMutability: 'nonpayable', type: 'function' },
-  { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' }
+  { constant: true, inputs: [], name: 'totalSupply', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: true, inputs: [], name: 'owner', outputs: [{ name: '', type: 'address' }], payable: false, stateMutability: 'view', type: 'function' },
+  { constant: false, inputs: [{ name: 'account', type: 'address' }, { name: 'amount', type: 'uint256' }], name: 'mint', outputs: [], payable: false, stateMutability: 'nonpayable', type: 'function' },
+  { constant: false, inputs: [{ name: 'amount', type: 'uint256' }], name: 'burn', outputs: [], payable: false, stateMutability: 'nonpayable', type: 'function' },
+  { constant: false, inputs: [{ name: 'newOwner', type: 'address' }], name: 'transferOwnership', outputs: [], payable: false, stateMutability: 'nonpayable', type: 'function' }
 ];
 
 export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
@@ -297,7 +301,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
-  if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true) && !permitted.includes(normalize(contractAddress))) {
+  if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false) && !permitted.includes(normalize(contractAddress))) {
     const error = new Error("Token contract is not permitted by the Render contract allowlist.");
     error.status = 403;
     throw error;
