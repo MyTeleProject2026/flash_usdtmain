@@ -3,6 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
+import CustomToken from "../models/CustomToken.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
@@ -141,7 +142,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  if(includeBalances&&!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED",config.network)){
   return res.status(403).json({message:"Token balance reads are disabled by Render environment settings"});
  }
- const tokens=getConfiguredTokens(config.network);
+ const configuredTokens=getConfiguredTokens(config.network);
+ const userTokens=await CustomToken.find({userId:req.user._id,network:config.network}).lean();
+ const tokens=[...configuredTokens,...userTokens.filter(custom=>!configuredTokens.some(item=>item.contractAddress.toLowerCase()===custom.contractAddress.toLowerCase()))];
  const items=[];
  for(const item of tokens){
   try{
@@ -176,6 +179,37 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   }
  }
  res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false)});
+});
+export const registerCustomToken=asyncHandler(async(req,res)=>{
+ if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED",req.body?.network))return res.status(403).json({message:"Token metadata reads are disabled by Render environment settings"});
+ const config=getNetworkConfig(req.body?.network);
+ const address=String(req.body?.contractAddress||"").trim();
+ const {tronWeb,contract,contractAddress}=await getTokenContract(address,config.network);
+ if(!validAddress(tronWeb,contractAddress))return res.status(400).json({message:"A valid TRON contract address is required"});
+ // Require deployed contract bytecode and the core TRC-20 read/write methods.
+ const deployed=await tronWeb.trx.getContract(contractAddress);
+ if(!deployed||!String(deployed.bytecode||"").trim())return res.status(422).json({message:"The address has no deployed contract bytecode on the Render-configured network"});
+ for(const method of ["balanceOf","allowance","transfer","approve","decimals","symbol","name"]){
+  if(typeof contract[method]!=="function")return res.status(422).json({message:"The contract does not expose the required TRC-20 method: "+method});
+ }
+ const [name,symbol,decimalsRaw]=await Promise.all([
+  contract.name().call(),contract.symbol().call(),contract.decimals().call()
+ ]);
+ const decimals=Number(decimalsRaw);
+ if(typeof name!=="string"||!name.trim()||name.length>100)return res.status(422).json({message:"The contract returned invalid token metadata"});
+ if(typeof symbol!=="string"||!symbol.trim()||symbol.length>32)return res.status(422).json({message:"The contract returned invalid token metadata"});
+ if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"The contract returned invalid token decimals"});
+ try{
+  const token=await CustomToken.findOneAndUpdate(
+   {userId:req.user._id,network:config.network,contractAddress},
+   {$set:{name:name.trim(),symbol:symbol.trim(),decimals,source:"onchain-inspected"}},
+   {new:true,upsert:true,runValidators:true,setDefaultsOnInsert:true}
+  );
+  return res.status(201).json({network:token.network,contractAddress:token.contractAddress,name:token.name,symbol:token.symbol,decimals:token.decimals,source:token.source});
+ }catch(error){
+  if(error?.code===11000)return res.status(409).json({message:"This token is already registered to this account"});
+  throw error;
+ }
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
