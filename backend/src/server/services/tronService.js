@@ -410,10 +410,21 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     error.status = 403;
     throw error;
   }
-  const tokenConfig = configuredTokens.find(item =>
+  const registryToken = configuredTokens.find(item =>
     item && (!item.network || String(item.network) === config.network) &&
     item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
-  ) || (normalize(config.contractAddress) === normalize(contractAddress) ? {
+  );
+  // Always attach the selected network to registry entries. Without this,
+  // market-price lookup could accidentally read the default TRON_NETWORK
+  // settings when the user selected a different enabled profile in the app.
+  const tokenConfig = registryToken ? {
+    ...registryToken,
+    network: config.network,
+    priceSource: registryToken.priceSource ?? config.priceSource ?? "none",
+    priceNetwork: registryToken.priceNetwork ?? config.priceNetwork ?? "",
+    priceUsd: registryToken.priceUsd ?? config.priceUsd ?? null,
+    priceEnabled: config.priceEnabled !== false && registryToken.priceEnabled !== false
+  } : (normalize(config.contractAddress) === normalize(contractAddress) ? {
     network: config.network,
     contractAddress,
     decimals: config.decimals,
