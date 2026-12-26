@@ -106,6 +106,10 @@ class _HomeScreenState extends State<HomeScreen>{
    final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
+   // The registry endpoint can return metadata, exact-contract market quotes,
+   // and on-chain balances in one request. This avoids an N+1 balance fan-out
+   // and keeps every configured contract tied to the Render-selected network.
+   final tokensPath=Uri(path:'/api/token/tokens',queryParameters:{'address':address}).toString();
    final failures=<String>[];
    Future<Map<String,dynamic>?> loadSection(String label,String path) async {
     try {
@@ -123,20 +127,24 @@ class _HomeScreenState extends State<HomeScreen>{
     policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['balanceRead']==true?loadSection('TRC20 balance',tokenPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured token balances',tokensPath):Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
    final configuredTokenItems=results[3]?['tokens'] is List
      ? (results[3]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
      : <Map<String,dynamic>>[];
-   final allTokenItems=<Map<String,dynamic>>[...configuredTokenItems,...savedCustomTokens];
-   final seenTokenAddresses=<String>{};
-   final uniqueTokenItems=allTokenItems.where((item){
-    final address=item['contractAddress']?.toString().trim()??'';
-    return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
-   }).toList();
-   final tokenBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
-     ? await Future.wait(uniqueTokenItems.map((item) async {
+   final configuredAddresses=configuredTokenItems
+     .map((item)=>item['contractAddress']?.toString().toLowerCase()??'')
+     .where((value)=>value.isNotEmpty).toSet();
+   // Configured contracts already include their on-chain balances and price
+   // metadata from /tokens?address. Only locally saved custom contracts need
+   // individual reads; don't request configured contracts twice.
+   final customOnlyTokens=savedCustomTokens.where((item){
+    final contractAddress=item['contractAddress']?.toString().toLowerCase()??'';
+    return contractAddress.isNotEmpty&&!configuredAddresses.contains(contractAddress);
+   }).toList(growable:false);
+   final customBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
+     ? await Future.wait(customOnlyTokens.map((item) async {
         final contractAddress=item['contractAddress']?.toString()??'';
         try {
          final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
@@ -146,6 +154,16 @@ class _HomeScreenState extends State<HomeScreen>{
         }
        }))
      : <Map<String,dynamic>>[];
+   final tokenBalanceResults=<Map<String,dynamic>>[
+    ...configuredTokenItems.map((item){
+     final normalized=Map<String,dynamic>.from(item);
+     if(normalized['available']==false&&normalized['error']!=null){
+      normalized['balanceError']=normalized['error'];
+     }
+     return normalized;
+    }),
+    ...customBalanceResults,
+   ];
    if(!mounted)return;
    var needsDefaultTokenRefresh=false;
    setState(() {
@@ -424,6 +442,11 @@ if (_tokenBalances.isNotEmpty) ...[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(error==null) Text(
+                      'Price: ${_formatPrice(item['marketPriceUsd'])} · USD value: ${_formatUsd(item['usdValue'])}',
+                      style:const TextStyle(color:VexaColors.muted,fontSize:9),
+                      maxLines:1,overflow:TextOverflow.ellipsis,
+                    ),
                   ])),
                   const SizedBox(width:8),
                   Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
