@@ -114,7 +114,6 @@ class _AllowancePageState extends State<AllowancePage> {
       final query = <String, String>{
         'owner': _owner.text.trim(),
         'spender': _spender.text.trim(),
-        if (auth.selectedNetwork != null) 'network': auth.selectedNetwork!,
       };
       if (_contract.text.trim().isNotEmpty) {
         query['contractAddress'] = _contract.text.trim();
