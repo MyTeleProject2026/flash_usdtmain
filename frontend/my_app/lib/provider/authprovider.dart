@@ -51,15 +51,7 @@ class authprovider with ChangeNotifier {
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
     var uri=Uri.parse('$_baseUrl$path');
-    final networkScoped=uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network';
-    if(networkScoped&&_selectedNetwork!=null&&!uri.queryParameters.containsKey('network')){
-      uri=uri.replace(queryParameters:{...uri.queryParameters,'network':_selectedNetwork!});
-    }
-    Map<String,dynamic>? requestBody=body==null?null:Map<String,dynamic>.from(body);
-    if(requestBody!=null&&_selectedNetwork!=null&&
-       (uri.path.startsWith('/api/token/prepare/')||uri.path=='/api/token/wallet/connect')){
-      requestBody.putIfAbsent('network',()=>_selectedNetwork);
-    }
+    final requestBody=body==null?null:Map<String,dynamic>.from(body);
     final encoded=requestBody==null?null:jsonEncode(requestBody);
     final response=method=='GET' ? await http.get(uri,headers:headers).timeout(const Duration(seconds:30))
       :method=='PUT' ? await http.put(uri,headers:headers,body:encoded).timeout(const Duration(seconds:30))
@@ -203,33 +195,12 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> getNetworkConfiguration() async {
-    // Preserve a selected non-default profile when it is still enabled.
-    // If the device's saved profile has been disabled in Render, retry without
-    // an override so the backend can return its active default profile.
-    final current = _selectedNetwork;
-    if (current != null && current.isNotEmpty) {
-      try {
-        final selectedResponse = await _request(
-          'GET',
-          Uri(path: '/api/token/network', queryParameters: {'network': current}).toString(),
-        );
-        final selectedNetwork = selectedResponse['network']?.toString().trim();
-        if (selectedNetwork != null && selectedNetwork.isNotEmpty &&
-            selectedNetwork != _selectedNetwork) {
-          await selectNetwork(selectedNetwork);
-        }
-        return selectedResponse;
-      } catch (_) {
-        // The saved profile may have been disabled after the last app session.
-        // Fall through and discover Render's active default profile.
-      }
-    }
-
+    // The backend is the single source of truth: this deployment has one
+    // Render-selected network. Never send a client-selected network override.
     final response = await _request('GET', '/api/token/network');
     final activeNetwork = response['network']?.toString().trim();
-    // A null network means Render has no active profile (or invalid profile
-    // configuration). Keep local preferences intact so they can recover later.
-    if (activeNetwork != null && activeNetwork.isNotEmpty &&
+    if (activeNetwork != null &&
+        activeNetwork.isNotEmpty &&
         activeNetwork != _selectedNetwork) {
       await selectNetwork(activeNetwork);
     }
