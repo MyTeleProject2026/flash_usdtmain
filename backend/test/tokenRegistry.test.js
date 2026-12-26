@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getConfiguredTokens, getTokenMarketPrice } from "../src/server/services/tokenRegistry.js";
 
-const keys = ["TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_CHAIN_ID_NILE","TRON_API_URL_NILE","TRON_CONTRACT_ADDRESS_NILE","TRON_TOKEN_DECIMALS_NILE","TRON_TOKEN_PRICE_SOURCE_NILE","TRON_TOKEN_PRICE_USD_NILE","TRON_TOKEN_PRICE_NETWORK_NILE","SWIFTNODES_TRON_NILE_RPC_URL","TRON_NETWORK", "TRON_NETWORKS_JSON", "TRON_CONTRACT_ADDRESS", "TRON_TOKEN_DECIMALS", "TRON_TOKENS_JSON", "TRON_TOKEN_PRICE_SOURCE", "TRON_TOKEN_PRICE_USD", "TRON_TOKEN_PRICE_NETWORK", "TRON_TOKEN_PRICE_API_URL"];
+const keys = ["TRON_NETWORK_MAINNET_ENABLED","TRON_NETWORK_NILE_ENABLED","TRON_NETWORK_SHASTA_ENABLED","TRON_NETWORK_ENABLED","TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_CHAIN_ID_NILE","TRON_API_URL_NILE","TRON_CONTRACT_ADDRESS_NILE","TRON_TOKEN_DECIMALS_NILE","TRON_TOKEN_PRICE_SOURCE_NILE","TRON_TOKEN_PRICE_USD_NILE","TRON_TOKEN_PRICE_NETWORK_NILE","SWIFTNODES_TRON_NILE_RPC_URL","TRON_NETWORK", "TRON_NETWORKS_JSON", "TRON_CONTRACT_ADDRESS", "TRON_TOKEN_DECIMALS", "TRON_TOKENS_JSON", "TRON_TOKEN_PRICE_SOURCE", "TRON_TOKEN_PRICE_USD", "TRON_TOKEN_PRICE_NETWORK", "TRON_TOKEN_PRICE_API_URL", "TRON_TOKEN_PRICE_API_KEY", "TRON_TOKEN_PRICE_API_KEY_HEADER", "TRON_TOKEN_PRICE_NETWORK"];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -123,4 +123,73 @@ test("uses the Render-selected profile contract and token defaults without editi
   assert.equal(tokens[0].priceUsd,"0.04");
   assert.equal(tokens[0].priceNetwork,"nile-price");
  });
+});
+
+
+test("queries the configured price endpoint for the exact contract address", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestedUrl;
+  try {
+    globalThis.fetch = async (url) => {
+      requestedUrl = String(url);
+      return {
+        ok: true,
+        json: async () => ({ data: { attributes: { token_prices: { "TExactContract": "1.0004" } } } })
+      };
+    };
+    await withEnv({
+      TRON_TOKEN_PRICE_SOURCE: "coingecko",
+      TRON_TOKEN_PRICE_API_URL: "https://prices.example/{network}/{addresses}",
+      TRON_TOKEN_PRICE_NETWORK: "tron"
+    }, async () => {
+      const result = await getTokenMarketPrice({
+        contractAddress: "TExactContract",
+        tokenConfig: { network: "", priceSource: "coingecko", priceNetwork: "tron" }
+      });
+      assert.equal(requestedUrl, "https://prices.example/tron/TExactContract");
+      assert.equal(result.priceUsd, "1.0004");
+      assert.equal(result.source, "coingecko");
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("does not fabricate a market price when the provider has no exact contract quote", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ data: { attributes: { token_prices: { "TSomeOtherContract": "1" } } } })
+    });
+    await withEnv({
+      TRON_TOKEN_PRICE_SOURCE: "coingecko",
+      TRON_TOKEN_PRICE_API_URL: "https://prices.example/{network}/{addresses}",
+      TRON_TOKEN_PRICE_NETWORK: "tron"
+    }, async () => {
+      const result = await getTokenMarketPrice({
+        contractAddress: "TExactContract",
+        tokenConfig: { network: "", priceSource: "coingecko", priceNetwork: "tron" }
+      });
+      assert.equal(result.priceUsd, null);
+      assert.match(result.unavailableReason, /exact network and contract address/);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("returns a readable unavailable reason for a malformed provider URL template", async () => {
+  await withEnv({
+    TRON_TOKEN_PRICE_SOURCE: "coingecko",
+    TRON_TOKEN_PRICE_API_URL: "https://prices.example/static",
+    TRON_TOKEN_PRICE_NETWORK: "tron"
+  }, async () => {
+    const result = await getTokenMarketPrice({
+      contractAddress: "TExactContract",
+      tokenConfig: { network: "", priceSource: "coingecko", priceNetwork: "tron" }
+    });
+    assert.equal(result.priceUsd, null);
+    assert.match(result.unavailableReason, /placeholders/);
+  });
 });
