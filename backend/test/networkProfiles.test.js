@@ -46,9 +46,8 @@ test("fails closed when the single network is disabled or RPC/chain identity is 
   withEnv({...base,TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(),/TRON_CHAIN_ID/));
 });
 
-test("uses the generic SwiftNodes RPC credential only for its configured RPC host", () => withEnv({...base,TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",SWIFTNODES_API_KEY:"swift-secret",TRON_API_URL:"https://api.trongrid.io",TRON_HISTORY_API_KEY:"history-secret"}, () => {
-  assert.deepEqual(getProviderHeaders("anything","https://rpc.swiftnodes.io/rpc/tron"),{"x-api-key":"swift-secret"});
-  assert.deepEqual(getProviderHeaders("anything","https://api.trongrid.io"),{"TRON-PRO-API-KEY":"history-secret"});
+test("generic provider credentials work regardless of provider hostname", () => withEnv({...base,TRON_API_KEY:"provider-secret",TRON_API_KEY_HEADER:"X-Provider-Key"}, () => {
+  assert.deepEqual(getProviderHeaders("ignored","https://rpc.swiftnodes.io/rpc/tron"),{"X-Provider-Key":"provider-secret"});
 }));
 
 test("history provider header name is generic and operator-configurable", () => withEnv({...base,TRON_API_URL:"https://history.example",TRON_HISTORY_API_KEY:"history-secret",TRON_HISTORY_API_KEY_HEADER:"X-History-Key"}, () => {
