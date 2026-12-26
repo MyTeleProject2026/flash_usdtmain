@@ -442,6 +442,11 @@ if (_tokenBalances.isNotEmpty) ...[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(error==null) Text(
+                      'Price: ${_formatPrice(item['marketPriceUsd'])} · USD value: ${_formatUsd(item['usdValue'])}',
+                      style:const TextStyle(color:VexaColors.muted,fontSize:9),
+                      maxLines:1,overflow:TextOverflow.ellipsis,
+                    ),
                   ])),
                   const SizedBox(width:8),
                   Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
