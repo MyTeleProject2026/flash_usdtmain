@@ -371,6 +371,57 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   return { [headerName]: apiKey };
 }
 
+
+/**
+ * Convert upstream TRON provider failures into safe, actionable diagnostics.
+ * Never return raw provider messages, URLs with query strings, or headers.
+ */
+export function getProviderFailureDiagnostic(error, endpoint, operation) {
+  const chain = [];
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    chain.push(current);
+    current = current.cause;
+  }
+  const status = chain.map(item =>
+    Number(item?.response?.status || item?.status || item?.statusCode || item?.response?.statusCode || 0)
+  ).find(value => Number.isInteger(value) && value >= 100 && value <= 599) || null;
+  const code = chain.map(item => String(item?.code || item?.errno || "")).find(Boolean) || null;
+  let providerHost = null;
+  try { providerHost = new URL(String(endpoint || "")).hostname.toLowerCase(); } catch {}
+  let category = "provider_error";
+  let summary = "The configured TRON provider could not complete this read.";
+  if (status === 401 || status === 403) {
+    category = "provider_authentication";
+    summary = "The provider rejected the configured credentials or access permissions.";
+  } else if (status === 429) {
+    category = "provider_rate_limited";
+    summary = "The provider rate-limited this request. Respect Retry-After and reduce request frequency.";
+  } else if (status === 408 || /TIMEOUT|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(code || "")) {
+    category = "provider_timeout";
+    summary = "The provider did not respond before the request timed out.";
+  } else if (status && status >= 500) {
+    category = "provider_upstream_error";
+    summary = "The provider returned an upstream server error.";
+  } else if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|EAI_AGAIN/i.test(code || "")) {
+    category = "provider_network_error";
+    summary = "The backend could not establish a connection to the configured provider.";
+  } else if (status === 400 || status === 404) {
+    category = "provider_request_or_endpoint";
+    summary = "The provider rejected the request or the configured endpoint path is incorrect.";
+  }
+  const retryAfter = chain.map(item => item?.response?.headers?.["retry-after"] || item?.retryAfter).find(Boolean) || null;
+  return {
+    operation: String(operation || "read"),
+    category,
+    providerHost,
+    upstreamStatus: status,
+    providerCode: code,
+    retryAfter: retryAfter == null ? null : String(retryAfter).slice(0, 80),
+    summary
+  };
+}
+
 export function getTronWeb(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
   return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders(config.network, config.fullHost) });
