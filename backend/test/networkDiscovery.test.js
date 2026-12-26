@@ -2,59 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetwork } from "../src/server/controllers/tokenController.js";
 
-const keys = ["TRON_NETWORK", "TRON_NETWORK_ENABLED", "TRON_TESTNET_ENABLED", "TRON_NETWORKS_JSON", "TRON_RPC_URL", "TRON_CHAIN_ID"];
-async function withEnv(values, run) {
-  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  for (const key of keys) delete process.env[key];
-  Object.assign(process.env, values);
-  try { return await run(); } finally {
-    for (const key of keys) {
-      if (previous[key] === undefined) delete process.env[key];
-      else process.env[key] = previous[key];
-    }
-  }
-}
-function responseRecorder() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) { this.statusCode = code; return this; },
-    json(body) { this.body = body; return this; }
-  };
-}
-
-test("network discovery returns actionable configuration state instead of HTTP 400 for malformed Render JSON", async () => {
-  await withEnv({
-    TRON_NETWORK: "nile",
-    TRON_NETWORK_ENABLED: "true",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_NETWORKS_JSON: "{not-json"
-  }, async () => {
-    const response = responseRecorder();
-    await getNetwork({ query: {} }, response);
-    assert.equal(response.statusCode, 200);
-    assert.equal(response.body.configurationReady, false);
-    assert.match(response.body.configurationError, /TRON_NETWORKS_JSON/);
-    assert.equal(response.body.message, response.body.configurationError);
-    assert.deepEqual(response.body.availableNetworks, []);
-  });
-});
-
-test("network discovery honors the profile selected by the signed-in app", async () => {
-  await withEnv({
-    TRON_NETWORK: "nile",
-    TRON_NETWORK_ENABLED: "true",
-    TRON_TESTNET_ENABLED: "true",
-    TRON_NETWORKS_JSON: JSON.stringify([
-      { network: "nile", chainId: "nile-chain", rpcUrl: "https://nile-rpc.example", enabled: true },
-      { network: "shasta", chainId: "shasta-chain", rpcUrl: "https://shasta-rpc.example", enabled: true }
-    ])
-  }, async () => {
-    const response = responseRecorder();
-    await getNetwork({ query: { network: "shasta" } }, response);
-    assert.equal(response.statusCode, 200);
-    assert.equal(response.body.configurationReady, true);
-    assert.equal(response.body.network, "shasta");
-    assert.equal(response.body.chainId, "shasta-chain");
-  });
-});
+const keys=["TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL","TRON_CONTRACT_ADDRESS","TRON_NETWORKS_JSON"];
+async function withEnv(values,run){const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));for(const key of keys)delete process.env[key];Object.assign(process.env,values);try{return await run();}finally{for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}}
+function responseRecorder(){return{statusCode:200,body:null,status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}}}
+const base={TRON_NETWORK:"render-network",TRON_NETWORK_ENABLED:"true",TRON_CHAIN_ID:"chain-id",TRON_RPC_URL:"https://rpc.example"};
+test("network discovery returns the one Render-configured profile",async()=>withEnv(base,async()=>{const res=responseRecorder();await getNetwork({query:{}},res);assert.equal(res.statusCode,200);assert.equal(res.body.configurationReady,true);assert.equal(res.body.network,"render-network");assert.equal(res.body.availableNetworks.length,1);assert.equal(res.body.availableNetworks[0].selected,true);}));
+test("client network query cannot switch away from the Render-configured profile",async()=>withEnv(base,async()=>{const res=responseRecorder();await getNetwork({query:{network:"another-network"}},res);assert.equal(res.statusCode,200);assert.equal(res.body.network,"render-network");assert.equal(res.body.chainId,"chain-id");}));
+test("incomplete single-network settings are reported without exposing secrets",async()=>withEnv({...base,TRON_RPC_URL:""},async()=>{const res=responseRecorder();await getNetwork({query:{}},res);assert.equal(res.statusCode,200);assert.equal(res.body.configurationReady,false);assert.match(res.body.configurationError,/TRON_RPC_URL/);}));
