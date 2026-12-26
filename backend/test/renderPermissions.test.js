@@ -28,14 +28,21 @@ test("missing and malformed Render permission switches fail closed",()=>{
   delete process.env.VEXA_TEST_INVALID_PERMISSION;delete process.env.VEXA_TEST_TRUE_PERMISSION;
 });
 
-test("legacy multi-network JSON and network-class variables cannot grant permissions",()=>withEnv({
-  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",permissions:{TRON_BALANCE_READ_ENABLED:true,TRON_WRITES_ENABLED:true}}]),
-  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED_NILE:"true"
+test("legacy multi-network settings cannot override the active generic profile",()=>withEnv({
+  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",permissions:{TRON_BALANCE_READ_ENABLED:false,TRON_WRITES_ENABLED:true}}]),
+  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED_NILE:"false"
 },()=>{
   assert.equal(getNetworkConfig().network,"configured-network");
+  assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),true);
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
+}));
+
+test("explicit generic false switches disable optional reads and operations",()=>withEnv({
+  ...base,TRON_BALANCE_READ_ENABLED:"false",TRON_TRANSFER_ENABLED:"false"
+},()=>{
   assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),false);
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),false);
-  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
 }));
 
 test("generic Render permission switches control the active network",()=>withEnv({
@@ -60,7 +67,7 @@ test("legacy balance-write switches do not block operation-specific writes",()=>
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
 }));
 
-test("global write permission remains a required master gate",()=>withEnv({
+test("global write permission remains a required operator master switch",()=>withEnv({
   ...base,TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"true"
 },()=>{
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
