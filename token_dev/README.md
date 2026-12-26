@@ -33,14 +33,9 @@ No RPC or REST provider URL is embedded in the application configuration. No cha
 
 ## Write permissions
 
-Every write operation must pass all applicable switches:
+Every write operation must pass the active network check and the global TRON_WRITES_ENABLED=true master switch. When the global switch is enabled, each operation-specific switch inherits that decision if it is omitted. Set an individual operation switch explicitly to false to keep that operation blocked.
 
-1. TRON_NETWORK_ENABLED must be true.
-2. TRON_WRITES_ENABLED must be true.
-3. The relevant balance write switch must be true.
-4. The individual action switch must be true.
-
-Token actions use TRON_BALANCE_WRITE_ENABLED. Native transfers use TRON_NATIVE_BALANCE_WRITE_ENABLED.
+Token actions and native transfers still require the matching wallet authorization, valid transaction data, and any permissions enforced by the deployed smart contract.
 
 Individual action switches:
 
