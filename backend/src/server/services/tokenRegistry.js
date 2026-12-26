@@ -70,6 +70,9 @@ export function getConfiguredTokens(network) {
       decimals: item.decimals == null ? null : Number(item.decimals),
       priceSource: String(item.priceSource || profilePriceSource),
       priceNetwork: String(item.priceNetwork || profilePriceNetwork),
+      priceApiUrl: String(item.priceApiUrl || ""),
+      priceApiKey: String(item.priceApiKey || ""),
+      priceApiKeyHeader: String(item.priceApiKeyHeader || ""),
       priceEnabled: profilePriceEnabled && item.priceEnabled !== false && !["false", "0", "off", "no"].includes(String(item.priceEnabled).trim().toLowerCase()),
       priceUsd: item.priceUsd == null ? (profilePriceUsd == null ? null : String(profilePriceUsd)) : String(item.priceUsd),
       legacy: item.legacy === true
@@ -86,6 +89,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
   }
+
   if (source === "operator-configured") {
     const configured = tokenConfig?.priceUsd ?? (tokenConfig?.legacy ? process.env.TRON_TOKEN_PRICE_USD : null);
     const price = configured == null ? null : normalizeDecimal(configured);
@@ -93,42 +97,70 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     if (price == null) throw new Error("Configured token price must be a non-negative decimal");
     return { priceUsd: price, source, updatedAt: new Date().toISOString() };
   }
-  if (source !== "coingecko") return { priceUsd: null, source, updatedAt: null };
-  const template = String(networkValue("TRON_TOKEN_PRICE_API_URL", "") || "").trim();
+
+  if (source !== "coingecko") {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured token price source is not supported" };
+  }
+
+  // Price-provider settings are resolved for the selected profile first. A
+  // token entry may override them, but credentials are never returned to clients.
+  const template = String(tokenConfig?.priceApiUrl || networkValue("TRON_TOKEN_PRICE_API_URL", "") || "").trim();
   const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") || "").trim();
   if (!template || !priceNetwork) {
-    return { priceUsd: null, source, updatedAt: null, unavailableReason: "Configure TRON_TOKEN_PRICE_API_URL and TRON_TOKEN_PRICE_NETWORK in Render" };
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected network has no complete market-price API URL and provider network mapping" };
   }
   if (!template.includes("{network}") || !template.includes("{addresses}")) {
-    throw new Error("TRON_TOKEN_PRICE_API_URL must include {network} and {addresses} placeholders");
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected market-price API URL must include {network} and {addresses} placeholders" };
   }
-  const cacheKey = priceNetwork + ":" + contractAddress.toLowerCase();
+
+  const cacheKey = [network.toLowerCase(), priceNetwork.toLowerCase(), template, contractAddress.toLowerCase()].join(":");
   const cached = priceCache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < 30000) return cached.value;
+
   const endpoint = template.replaceAll("{network}", encodeURIComponent(priceNetwork))
     .replaceAll("{addresses}", encodeURIComponent(contractAddress));
   let url;
-  try { url = new URL(endpoint); } catch { throw new Error("TRON_TOKEN_PRICE_API_URL must be a valid HTTPS URL template"); }
-  if (url.protocol !== "https:") throw new Error("TRON_TOKEN_PRICE_API_URL must use HTTPS");
+  try { url = new URL(endpoint); } catch {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured market-price API URL is invalid" };
+  }
+  if (url.protocol !== "https:") {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured market-price API URL must use HTTPS" };
+  }
+
   const headers = { Accept: "application/json" };
-  const apiKey = String(networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
+  const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
   if (apiKey) {
-    const header = String(networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "x-cg-pro-api-key") || "x-cg-pro-api-key").trim();
-    if (!/^[A-Za-z0-9-]+$/.test(header)) throw new Error("TRON_TOKEN_PRICE_API_KEY_HEADER must be a valid HTTP header name");
+    const header = String(tokenConfig?.priceApiKeyHeader || networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "") || "").trim();
+    if (!/^[A-Za-z0-9-]+$/.test(header)) {
+      return { priceUsd: null, source, updatedAt: null, unavailableReason: "A valid price-provider API key header name is required when an API key is configured" };
+    }
     headers[header] = apiKey;
   }
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) return { priceUsd: null, source, updatedAt: null, unavailableReason: "Price provider returned HTTP " + response.status };
-  const payload = await response.json();
-  const prices = payload?.data?.attributes?.token_prices || {};
+
+  let response;
+  try {
+    response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+  } catch {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider could not be reached" };
+  }
+  if (!response.ok) {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider returned HTTP " + response.status };
+  }
+
+  let payload;
+  try { payload = await response.json(); } catch {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider returned invalid JSON" };
+  }
+  const prices = payload?.data?.attributes?.token_prices || payload?.token_prices || payload?.prices || {};
   const price = prices[contractAddress] ?? Object.entries(prices)
-    .find(([address]) => address.toLowerCase() === contractAddress.toLowerCase())?.[1];
+    .find(([address]) => String(address).toLowerCase() === String(contractAddress).toLowerCase())?.[1];
   const normalizedPrice = price == null ? null : normalizeDecimal(price);
   if (normalizedPrice == null) {
-    const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this contract address" };
+    const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this exact network and contract address" };
     priceCache.set(cacheKey, { cachedAt: Date.now(), value });
     return value;
   }
+
   const value = { priceUsd: normalizedPrice, source, updatedAt: new Date().toISOString() };
   priceCache.set(cacheKey, { cachedAt: Date.now(), value });
   return value;
