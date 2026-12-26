@@ -74,6 +74,22 @@ Configure TRON_MINT_FUNCTION and TRON_BURN_FUNCTION only when their signatures m
 
 Authenticated routes require a valid app session. The wallet callback is the callback endpoint configured for the wallet integration.
 
+## Existing token contract integration
+
+The existing `contracts/FlashUSDT.sol` is a test-network token named **MTP Test Dollar (TSTUSD)**. It is not official Tether USD, is not affiliated with Tether, and has no guaranteed USD redemption or market value. Do not label this contract or its balances as official USDT.
+
+The contract implements the TRC-20 read/write interface plus `owner`, `mint(address,uint256)`, `burn(uint256)` and `transferOwnership(address)`. The backend's standard TRC-20 fallback ABI exposes these existing contract methods so the existing balance, allowance, transfer, approve, transferFrom, mint and burn transaction builders can target a deployed instance. The contract itself still enforces its own execution rules.
+
+After deploying the contract to the network selected by Render, register its returned contract address in the existing `TRON_CONTRACT_ADDRESS` setting or the existing `TRON_TOKENS_JSON` array. Configure its actual on-chain precision as `6` decimals. A configured `TRON_TOKEN_PRICE_USD=1` is only an operator-entered display valuation; it does not create liquidity, redemption rights or a market price.
+
+### Existing source and artifact consistency
+
+The checked-in `build/contracts/FlashUSDT.json` and `migrations/build/contracts/FlashUSDT.json` artifacts contain embedded Solidity source that differs from the current `contracts/FlashUSDT.sol`. Their ABI/bytecode therefore must not be treated as a build of the current source. Regenerate both existing artifact directories from the current Solidity sources with the project's pinned Solidity 0.8.0 compiler and TronBox before using the artifact bytecode for deployment. Do not manually edit bytecode or deploy the stale artifact.
+
+The `token_dev` package includes a Solidity parser check for all existing contract source files. It validates syntax, not bytecode equivalence or deployment.
+
+Deployment requires these private environment values: `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_INITIAL_SUPPLY`. `TRON_INITIAL_SUPPLY` is a whole-token integer passed to the existing constructor; the deployment migration no longer embeds a fixed supply. Never commit deployer keys or provider credentials.
+
 ## Contract deployment configuration
 
 Contract deployment tooling reads TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and TRON_DEPLOYER_PRIVATE_KEY from the deployment environment. Never commit a private key, provider credential, wallet key or recovery phrase. The deployment key should be stored only in a private secret manager and should be rotated if it was ever committed to repository history.
