@@ -160,7 +160,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata or balance could not be loaded from the configured network"});
   }
  }
- res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true)});
+ res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false)});
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
@@ -218,8 +218,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED"),
   bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
   energyRead:enabled("TRON_ENERGY_ENABLED"),
-  contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
-  customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
+  contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
+  customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
   writes:writesEnabled,
   tokenWrite:writesEnabled,
   nativeWrite:writesEnabled,
@@ -299,7 +299,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
     const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
-    if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, true)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
+    if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
   }
   if(localSigning===true){
     if(!signedTransaction||typeof signedTransaction!=="object"||Array.isArray(signedTransaction)){
