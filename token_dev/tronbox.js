@@ -3,7 +3,7 @@ const rpcUrl = String(process.env.TRON_RPC_URL || "").trim();
 const chainId = String(process.env.TRON_CHAIN_ID || "").trim();
 const deployerKey = String(process.env.TRON_DEPLOYER_PRIVATE_KEY || "").trim();
 
-if (!networkName || !rpcUrl || !chainId || !/^0x?[0-9a-fA-F]{64}$/.test(deployerKey)) {
+if (!networkName || !rpcUrl || !chainId || !/^(?:0x)?[0-9a-fA-F]{64}$/.test(deployerKey)) {
   throw new Error("Set TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and a valid TRON_DEPLOYER_PRIVATE_KEY in the private deployment environment.");
 }
 
