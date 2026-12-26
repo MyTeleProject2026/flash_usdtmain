@@ -88,6 +88,8 @@ The checked-in `build/contracts/FlashUSDT.json` and `migrations/build/contracts/
 
 The `token_dev` package includes a Solidity parser check for all existing contract source files. It validates syntax, not bytecode equivalence or deployment.
 
+The existing `token_dev/package.json` exposes `npm run compile` and `npm run migrate`. Install the TRON-compatible TronBox CLI in the deployment/build environment before running those commands (the current TronBox 4.13 release requires Node.js 24 or newer). The repository's backend CI validates Solidity syntax and JSON artifact structure; it does not deploy contracts.
+
 Deployment requires these private environment values: `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_INITIAL_SUPPLY`. `TRON_INITIAL_SUPPLY` is a whole-token integer passed to the existing constructor; the deployment migration no longer embeds a fixed supply. Never commit deployer keys or provider credentials.
 
 ## Contract deployment configuration
