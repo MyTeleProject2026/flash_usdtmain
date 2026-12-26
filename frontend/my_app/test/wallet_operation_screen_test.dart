@@ -136,7 +136,10 @@ void main() {
       'Withdraw': 'Withdraw TRC-20 tokens',
     };
     for (final entry in hubActions.entries) {
-      await tester.tap(find.text(entry.key).first);
+      final actionFinder = find.text(entry.key).first;
+      await tester.ensureVisible(actionFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(actionFinder);
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsWidgets, reason: entry.key);
       await tester.tap(find.byIcon(Icons.arrow_back).first);
