@@ -182,6 +182,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   });
  }
  const enabled=(name,fallback=false)=>networkFeatureEnabled(name,config.network,fallback);
+ const writesEnabled=networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -197,7 +198,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
     :config.priceSource==="coingecko"&&Boolean(config.priceNetwork),
-  networkEnabled:networkMasterFeatureEnabled("TRON_NETWORK_ENABLED",config.network,false),
+  networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
   nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
   allowanceRead:enabled("TRON_ALLOWANCE_ENABLED",false),
@@ -209,9 +210,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   energyRead:enabled("TRON_ENERGY_ENABLED"),
   contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
   customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",true),
-  writes:networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false),
-  tokenWrite:networkMasterFeatureEnabled("TRON_BALANCE_WRITE_ENABLED",config.network,false),
-  nativeWrite:networkMasterFeatureEnabled("TRON_NATIVE_BALANCE_WRITE_ENABLED",config.network,false),
+  writes:writesEnabled,
+  tokenWrite:writesEnabled,
+  nativeWrite:writesEnabled,
   transfer:writesEnabled&&enabled("TRON_TRANSFER_ENABLED",false),
   tokenWithdraw:writesEnabled&&enabled("TRON_TOKEN_WITHDRAW_ENABLED",false),
   trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED",false),
