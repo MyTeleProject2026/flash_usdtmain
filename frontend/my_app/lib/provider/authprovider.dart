@@ -47,6 +47,7 @@ class authprovider with ChangeNotifier {
   }
 
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body}) async {
+    if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
     final headers=<String,String>{'Accept':'application/json'};
     if(_token!=null)headers['Authorization']='Bearer $_token';
     if(body!=null)headers['Content-Type']='application/json';
