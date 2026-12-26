@@ -119,3 +119,8 @@ The backend never receives or stores a user's private key for transaction signin
 7. Test local signing and transaction verification with a small, controlled transaction before enabling other operations.
 
 The repository's `.env.example` contains the same generic variable names. Do not paste provider keys into source files or commit them to Git.
+
+
+## Flutter API endpoint
+
+The Flutter app has no embedded backend URL fallback. Build it with `--dart-define=API_BASE_URL=https://<your-render-backend-domain>`. Configure `FRONTEND_URL` in Render for the allowed frontend origin. The backend requires `PORT` from its hosting platform and does not fall back to a developer-local port.
