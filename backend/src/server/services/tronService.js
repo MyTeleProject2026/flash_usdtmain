@@ -178,37 +178,49 @@ export const STANDARD_TRC20_ABI = [
   { constant: false, inputs: [{ name: 'newOwner', type: 'address' }], name: 'transferOwnership', outputs: [], payable: false, stateMutability: 'nonpayable', type: 'function' }
 ];
 
-export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
+export function getProviderHeaders(networkOverride = null, endpointOverride = null, credentialScope = "rpc") {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
+  const networkSuffix = String(config?.network || networkOverride || process.env.TRON_NETWORK || "")
+    .toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  const scopedHistoryKey = networkSuffix ? process.env[`TRON_HISTORY_API_KEY_${networkSuffix}`] : "";
+  const scopedHistoryHeader = networkSuffix ? process.env[`TRON_HISTORY_API_KEY_HEADER_${networkSuffix}`] : "";
+  const isHistory = credentialScope === "history";
 
-  // Use one Render-managed TRON credential for both RPC reads and history API
-  // calls. Legacy history-specific secrets remain fallback-only for backwards
-  // compatibility; they must never override the active shared API credential.
-  const apiKey = String(
-    process.env.TRON_API_KEY ||
-    (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
-    process.env.TRONGRID_API_KEY ||
-    process.env["TRON-PRO-API-KEY"] ||
-    process.env.TRON_HISTORY_API_KEY ||
-    ""
+  // History providers may use a dedicated credential/header, including a
+  // network-scoped pair. Prefer the active network's pair, then generic
+  // history settings, then the shared RPC credential. Never log these values.
+  const apiKey = String(isHistory
+    ? (scopedHistoryKey || process.env.TRON_HISTORY_API_KEY || process.env.TRON_API_KEY ||
+       (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
+       process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || "")
+    : (process.env.TRON_API_KEY ||
+       (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
+       process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] ||
+       process.env.TRON_HISTORY_API_KEY || "")
   ).trim();
   if (!apiKey) return {};
 
-  // The shared Render header setting applies to every TRON endpoint. The
-  // history-specific setting is fallback-only for older deployments.
-  const headerName = String(
-    process.env.TRON_API_KEY_HEADER ||
-    config?.providerApiKeyHeader ||
-    process.env.TRON_HISTORY_API_KEY_HEADER ||
-    "TRON-PRO-API-KEY"
+  const headerName = String(isHistory
+    ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
+       process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
+    : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
+       process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
-  if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
-  if (endpointHost === "api.trongrid.io" && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_API_KEY_HEADER to that header name and keep the credential in TRON_API_KEY.");
+  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
+    const error = new Error(isHistory
+      ? "The configured TRON history API header name is invalid"
+      : "TRON_API_KEY_HEADER must be a valid HTTP header name");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
+  if ((endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
+       endpointHost === "api.shasta.trongrid.io") && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
+    const error = new Error("TronGrid requires the header name TRON-PRO-API-KEY. Configure the matching TRON API header variable in Render.");
     error.status = 503;
     error.expose = true;
     throw error;
@@ -254,6 +266,9 @@ export function getProviderFailureDiagnostic(error, endpoint, operation) {
   } else if (status === 400 || status === 404) {
     category = "provider_request_or_endpoint";
     summary = "The provider rejected the request or the configured endpoint path is incorrect.";
+  } else if (status === 405) {
+    category = "provider_method_not_allowed";
+    summary = "The configured provider endpoint does not allow the HTTP method used by this TRON operation. Verify the RPC base URL and provider API compatibility.";
   }
   const retryAfter = chain.map(item => item?.response?.headers?.["retry-after"] || item?.retryAfter).find(Boolean) || null;
   return {
@@ -418,7 +433,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl) };
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl, "history") };
   if (!config.apiUrl) {
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
     error.status = 503;
