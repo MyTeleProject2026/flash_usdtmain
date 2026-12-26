@@ -24,10 +24,6 @@ class _HomeScreenState extends State<HomeScreen>{
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   var uri=Uri.parse('$_baseUrl$path');
-  final selectedNetwork=context.read<authprovider>().selectedNetwork;
-  if(uri.path.startsWith('/api/token/')&&uri.path!='/api/token/network'&&selectedNetwork!=null){
-   uri=uri.replace(queryParameters:{...uri.queryParameters,'network':selectedNetwork});
-  }
   final r=await http.get(uri,headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
   Map<String,dynamic> data={};
   if(r.body.trim().isNotEmpty){
@@ -101,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen>{
    if(!mounted)return;
    if(networkInfo['configurationReady']!=true){
     final detail=networkInfo['configurationError']?.toString();
-    throw Exception(detail?.isNotEmpty==true?detail:'The selected TRON network profile is not ready. Check its RPC URL and chain ID in Render.');
+    throw Exception(detail?.isNotEmpty==true?detail:'The Render-selected network is not ready. Check TRON_RPC_URL and TRON_CHAIN_ID in Render.');
    }
    setState(()=>_networks=configuredNetworks);
    final q={'address':address};
@@ -440,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen>{
           _resourceRow('Energy', '${_native?['energy']?['energyUsed'] ?? 0} / ${_native?['energy']?['energyLimit'] ?? 0}', Icons.bolt_rounded),
         ])),
         const SizedBox(height: 20),
-        const VexaSectionTitle('Recent activity', subtitle: 'Latest transactions returned by the selected network'),
+        const VexaSectionTitle('Recent activity', subtitle: 'Latest transactions returned by the Render-selected network'),
         VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_history == null) const VexaNotice(
             message: 'Refresh your wallet to load recent on-chain activity.',
