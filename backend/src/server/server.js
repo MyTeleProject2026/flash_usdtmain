@@ -8,6 +8,9 @@ import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import User from "./models/User.js";
+import WalletBackup from "./models/WalletBackup.js";
+import WalletRequest from "./models/WalletRequest.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
@@ -83,8 +86,14 @@ async function initializeApplication() {
     }
   }
 
-  console.log("Startup: ensuring transaction indexes exist");
-  await PreparedTransaction.createIndexes();
+  console.log("Startup: ensuring MongoDB indexes for all persisted API models");
+  await Promise.all([
+    User.createIndexes(),
+    WalletBackup.createIndexes(),
+    WalletRequest.createIndexes(),
+    PreparedTransaction.createIndexes()
+  ]);
+  console.log("Startup: all MongoDB model indexes are ready");
   isReady = true;
   console.log("Startup complete; API is ready");
 }
