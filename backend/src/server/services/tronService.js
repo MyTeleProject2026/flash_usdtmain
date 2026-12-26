@@ -118,7 +118,8 @@ export function getNetworkEnvValue(name, networkOverride = null, fallback = "") 
 }
 
 export function getNetworkProfile(network) {
-  const active = getNetworkConfig(network);
+  let active;
+  try { active = getNetworkConfig(network); } catch { return null; }
   return {
     network: active.network,
     displayName: String(process.env.TRON_NETWORK_DISPLAY_NAME || active.network),
