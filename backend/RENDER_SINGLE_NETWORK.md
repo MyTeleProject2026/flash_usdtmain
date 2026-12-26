@@ -22,9 +22,9 @@ Add these generic variables to the VexaWallet backend Web Service in Render. Rep
 | `TRON_TOKEN_DECIMALS` | `6` for genuine TRON USDT |
 | `TRON_TOKENS_JSON` | `[{"contractAddress":"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t","name":"Tether USD","symbol":"USDT","decimals":6,"priceSource":"coingecko","priceNetwork":"tron","priceEnabled":true}]` |
 | `TRON_ALLOWED_CONTRACT_ADDRESSES` | `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t` |
-| `TRON_CONTRACT_ALLOWLIST_ENABLED` | `true` |
+| `TRON_CONTRACT_ALLOWLIST_ENABLED` | `false` for user-added arbitrary TRC-20 contracts on this testnet deployment |
 
-If you use a different token contract, verify that contract on the configured chain and update the contract, decimals, registry, and allowlist together. Do not label an unrelated token as USDT.
+For this testnet wallet, set `TRON_CONTRACT_ALLOWLIST_ENABLED=false` to let users add any valid deployed TRC-20 contract address on the one Render-selected testnet. The backend still validates the address and requires a usable TRC-20 contract interface before returning metadata or balances. Set the flag to `true` only if you intentionally want to restrict users to the addresses in the operator allowlist/registry. Do not label an unrelated token as USDT.
 
 ## Stage 2 — history provider authentication
 
