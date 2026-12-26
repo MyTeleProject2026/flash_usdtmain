@@ -92,7 +92,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   }
 
   if (source === "operator-configured") {
-    const configured = tokenConfig?.priceUsd ?? (tokenConfig?.legacy ? process.env.TRON_TOKEN_PRICE_USD : null);
+    const configured = tokenConfig?.priceUsd ?? process.env.TRON_TOKEN_PRICE_USD;
     const price = configured == null ? null : normalizeDecimal(configured);
     if (configured == null || String(configured).trim() === "") return { priceUsd: null, source, updatedAt: null };
     if (price == null) throw new Error("Configured token price must be a non-negative decimal");
