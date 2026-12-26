@@ -177,32 +177,34 @@ export const STANDARD_TRC20_ABI = [
 export function getProviderHeaders(networkOverride = null, endpointOverride = null) {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
-  const useLegacyCredentials = !endpointOverride || !config ? true : config.useLegacyHistoryApiKey;
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
-  const configuredEnvName = config?.providerApiKeyEnv || "";
-  const isHistoryEndpoint = Boolean(endpointOverride && config?.apiUrl && endpoint === config.apiUrl);
+
+  // Use one Render-managed TRON credential for both RPC reads and history API
+  // calls. Legacy history-specific secrets remain fallback-only for backwards
+  // compatibility; they must never override the active shared API credential.
   const apiKey = String(
-    (isHistoryEndpoint && config?.historyApiKeyEnv ? process.env[config.historyApiKeyEnv] : "") ||
-    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY : "") ||
-    (configuredEnvName ? process.env[configuredEnvName] : "") ||
-    (useLegacyCredentials ? process.env.TRON_API_KEY : "") ||
-    (useLegacyCredentials ? process.env["TRON-PRO-API-KEY"] : "") ||
-    (useLegacyCredentials ? process.env.TRONGRID_API_KEY : "") ||
+    process.env.TRON_API_KEY ||
+    (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
+    process.env.TRONGRID_API_KEY ||
+    process.env["TRON-PRO-API-KEY"] ||
+    process.env.TRON_HISTORY_API_KEY ||
     ""
   ).trim();
   if (!apiKey) return {};
+
+  // The shared Render header setting applies to every TRON endpoint. The
+  // history-specific setting is fallback-only for older deployments.
   const headerName = String(
-    (isHistoryEndpoint ? config?.historyApiKeyHeader : "") ||
-    (isHistoryEndpoint && useLegacyCredentials ? process.env.TRON_HISTORY_API_KEY_HEADER : "") ||
+    process.env.TRON_API_KEY_HEADER ||
     config?.providerApiKeyHeader ||
-    (useLegacyCredentials ? process.env.TRON_API_KEY_HEADER : "") ||
+    process.env.TRON_HISTORY_API_KEY_HEADER ||
     "TRON-PRO-API-KEY"
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
   if (endpointHost === "api.trongrid.io" && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_HISTORY_API_KEY_HEADER to that header name; keep the credential in TRON_HISTORY_API_KEY.");
+    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_API_KEY_HEADER to that header name and keep the credential in TRON_API_KEY.");
     error.status = 503;
     error.expose = true;
     throw error;
