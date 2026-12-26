@@ -99,7 +99,10 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: price, source, updatedAt: new Date().toISOString() };
   }
 
-  if (source !== "coingecko") {
+  // "coingecko" is retained as a backwards-compatible alias for existing
+  // deployments. The address-based endpoint/response format is GeckoTerminal's
+  // on-chain market data API, not CoinGecko's simple price API.
+  if (!["coingecko", "geckoterminal"].includes(source)) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured token price source is not supported" };
   }
 
@@ -152,9 +155,22 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   try { payload = await response.json(); } catch {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider returned invalid JSON" };
   }
-  const prices = payload?.data?.attributes?.token_prices || payload?.token_prices || payload?.prices || {};
-  const price = prices[contractAddress] ?? Object.entries(prices)
-    .find(([address]) => String(address).toLowerCase() === String(contractAddress).toLowerCase())?.[1];
+  const addressKey = String(contractAddress).toLowerCase();
+  const tokenRows = Array.isArray(payload?.data) ? payload.data : (payload?.data ? [payload.data] : []);
+  const matchingRow = tokenRows.find(row =>
+    String(row?.attributes?.address || row?.attributes?.token_address || row?.id || "").toLowerCase() === addressKey ||
+    String(row?.id || "").toLowerCase().endsWith("_" + addressKey)
+  );
+  const priceMap = payload?.data?.attributes?.token_prices || payload?.token_prices || payload?.prices || {};
+  const mappedPrice = priceMap[contractAddress] ?? Object.entries(priceMap)
+    .find(([address]) => String(address).toLowerCase() === addressKey)?.[1];
+  // Accept only an explicit USD quote for the requested token contract.
+  // Never substitute the USDT reference price or another token's price.
+  const price = mappedPrice ??
+    matchingRow?.attributes?.price_usd ??
+    matchingRow?.attributes?.priceUsd ??
+    payload?.price_usd ??
+    payload?.priceUsd;
   const normalizedPrice = price == null ? null : normalizeDecimal(price);
   if (normalizedPrice == null) {
     const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this exact network and contract address" };
