@@ -297,7 +297,7 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
-  if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true) && !permitted.includes(normalize(contractAddress))) {
+  if (networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false) && !permitted.includes(normalize(contractAddress))) {
     const error = new Error("Token contract is not permitted by the Render contract allowlist.");
     error.status = 403;
     throw error;
