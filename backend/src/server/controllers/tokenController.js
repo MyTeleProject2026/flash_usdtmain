@@ -219,12 +219,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   transferFrom:enabled("TRON_TRANSFER_FROM_ENABLED",false),
   mint:enabled("TRON_MINT_ENABLED",false),
   burn:enabled("TRON_BURN_ENABLED",false),
-  writeRestrictions:{
-   testnetOnly:networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES",config.network),
-   mainnetOnly:networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES",config.network)
-  },
   permissionSource:"render-environment",
-  networkProfilePermissionsIgnored:true
+  singleNetworkPerDeployment:true
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network, false))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{owner,spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);if(!validAddress(tronWeb,owner)||!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid owner and spender addresses required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
