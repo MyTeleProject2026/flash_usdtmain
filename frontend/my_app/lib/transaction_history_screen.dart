@@ -44,8 +44,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         });
         return;
       }
-      final items = await auth.loadTransactionHistory();
-      var merged = <Map<String, dynamic>>[...items];
+      final savedItems = await auth.loadTransactionHistory();
+      var merged = <Map<String, dynamic>>[...savedItems];
       String? accountHistoryWarning;
       final walletAddress = auth.walletAddress;
       if (walletAddress != null && walletAddress.trim().isNotEmpty) {
@@ -91,7 +91,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             });
         } catch (error) {
           accountHistoryWarning =
-              'On-chain account activity could not be loaded: ${error.toString().replaceFirst('Exception: ', '')}';
+              'On-chain account activity could not be loaded: ' +
+              error.toString().replaceFirst('Exception: ', '');
         }
       } else {
         accountHistoryWarning =
@@ -110,6 +111,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
 
   List<Map<String, dynamic>> _normalizeAccountHistory(
     Map<String, dynamic> response,
@@ -131,16 +133,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (raw == null || decimals < 0 || decimals > 30) return '';
       final scale = BigInt.from(10).pow(decimals);
       final whole = raw ~/ scale;
-      final fraction = (raw % scale).toString().padLeft(decimals, '0')
-        .replaceFirst(RegExp(r'0+
+      final fraction = (raw % scale)
+          .toString()
+          .padLeft(decimals, '0')
+          .replaceFirst(RegExp(r'0+
     final hash = item['transactionHash']?.toString() ?? '';
-    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
-    if (!_verificationEnabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('On-chain verification is not available under the current network capability settings. Refresh permissions and try again.')),
-      );
-      return;
-    }
+    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
     setState(() => _refreshingTxIds.add(hash));
     try {
       final verified = await context
@@ -230,7 +228,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 const VexaPageIntro(
                   icon: Icons.receipt_long_rounded,
                   title: 'Your transactions',
-                  subtitle: 'Your VexaWallet requests and confirmed TRON account activity.',
+                  subtitle: 'Transaction requests and their latest verified network status.',
                 ),
                 const SizedBox(height: 12),
                 if (_error != null)
@@ -246,7 +244,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   ),
                 if (!_loading && _transactions.isEmpty && _error == null)
                   const VexaNotice(
-                    message: 'No transaction records or confirmed on-chain activity were found for this wallet.',
+                    message: 'No transactions have been prepared for this account yet. Completed network activity will appear after you initiate an operation.',
                     icon: Icons.inbox_outlined,
                   ),
                 ..._transactions.map(_transactionCard),
@@ -271,6 +269,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final action = item['action']?.toString() ?? 'transaction';
     final network = item['network']?.toString() ?? 'network unknown';
     final refreshing = _refreshingTxIds.contains(hash);
+    final isOnChain = item['source'] == 'on-chain';
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: VexaPanel(
@@ -320,12 +319,13 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.4),
             ),
-            if (hash.isNotEmpty && item['source'] != 'on-chain')
+            if (hash.isNotEmpty)
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton.icon(
-                    onPressed: refreshing ? null : () => _refreshTransaction(item),
+                  if (!isOnChain)
+                    TextButton.icon(
+                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
                     icon: refreshing
                         ? const SizedBox(
                             width: 14,
@@ -333,7 +333,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
                   ),
                   TextButton.icon(
                     onPressed: () async {
@@ -392,9 +392,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     );
   }
 }), '');
-      return fraction.isEmpty ? whole.toString() : '$whole.$fraction';
+      return fraction.isEmpty ? whole.toString() : whole.toString() + '.' + fraction;
     }
 
+    // The backend requests only_confirmed=true from the configured provider.
     final nativeRows = response['transactions'];
     if (nativeRows is List) {
       for (final value in nativeRows.whereType<Map>()) {
@@ -403,19 +404,19 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         if (hash.isEmpty) continue;
         final rawData = row['raw_data'];
         final contracts = rawData is Map ? rawData['contract'] : null;
-        final firstContract = contracts is List && contracts.isNotEmpty
-            ? contracts.first
-            : null;
+        final firstContract =
+            contracts is List && contracts.isNotEmpty ? contracts.first : null;
         final contract = firstContract is Map ? firstContract : const {};
         final contractType = contract['type']?.toString() ?? 'TRON transaction';
         final ret = row['ret'];
         final result = ret is List && ret.isNotEmpty && ret.first is Map
             ? (ret.first as Map)['contractRet']?.toString()
             : null;
-        final status = result == null || result.toUpperCase() == 'SUCCESS'
+        final status = result == null
             ? 'confirmed'
-            : 'failed';
-        final blockNumber = row['blockNumber'] ?? row['block_number'];
+            : result.toUpperCase() == 'SUCCESS'
+                ? 'confirmed'
+                : 'failed';
         records.add({
           'transactionHash': hash,
           'action': contractType == 'TransferContract'
@@ -426,7 +427,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           'status': status,
           'network': network,
           'createdAt': timestamp(row['block_timestamp'] ?? row['timestamp']),
-          'blockNumber': blockNumber,
+          'blockNumber': row['blockNumber'] ?? row['block_number'],
           'source': 'on-chain',
           'confirmed': status == 'confirmed',
         });
@@ -451,9 +452,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           'network': network,
           'createdAt': timestamp(row['block_timestamp'] ?? row['timestamp']),
           'contractAddress': tokenInfo['address'] ?? row['contract_address'],
-          'amountLabel': amount.isEmpty ? null : '$amount $symbol',
+          'amountLabel': amount.isEmpty ? null : amount + ' ' + symbol,
           'fromAddress': row['from'],
           'toAddress': row['to'],
+          'blockNumber': row['block_number'] ?? row['blockNumber'],
           'source': 'on-chain',
           'confirmed': true,
         });
@@ -464,13 +466,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   Future<void> _refreshTransaction(Map<String, dynamic> item) async {
     final hash = item['transactionHash']?.toString() ?? '';
-    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
-    if (!_verificationEnabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('On-chain verification is not available under the current network capability settings. Refresh permissions and try again.')),
-      );
-      return;
-    }
+    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
     setState(() => _refreshingTxIds.add(hash));
     try {
       final verified = await context
@@ -655,7 +651,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 spacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: refreshing ? null : () => _refreshTransaction(item),
+                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
                     icon: refreshing
                         ? const SizedBox(
                             width: 14,
@@ -663,7 +659,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
                   ),
                   TextButton.icon(
                     onPressed: () async {
