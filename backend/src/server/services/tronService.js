@@ -23,7 +23,8 @@ function stripTrailingSlashes(value) {
 // testnet code paths. Every endpoint, contract, credential and permission is
 // read from the same generic Render variables regardless of the network name.
 export function getNetworkConfig(networkOverride = null) {
-  const selectedNetwork = String(process.env.TRON_NETWORK || "tron").trim();
+  const selectedNetwork = String(process.env.TRON_NETWORK || "").trim();
+  if (!selectedNetwork) throw new Error("Set TRON_NETWORK in Render to identify the one network configured for this deployment");
   if (!/^[a-zA-Z0-9_.-]{2,64}$/.test(selectedNetwork)) {
     throw new Error("TRON_NETWORK must be a simple network label (2-64 letters, numbers, dots, underscores or hyphens)");
   }
