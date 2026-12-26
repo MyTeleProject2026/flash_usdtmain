@@ -140,7 +140,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsWidgets, reason: entry.key);
       expect(find.byType(WalletOperationScreen), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byIcon(Icons.arrow_back).first);
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
     }
   });
