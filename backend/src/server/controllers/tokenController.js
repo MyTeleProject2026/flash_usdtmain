@@ -7,6 +7,27 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+// Short-lived request coalescing prevents dashboard refreshes and token
+// registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
+const providerReadCache = new Map();
+const providerReadInFlight = new Map();
+const PROVIDER_READ_CACHE_TTL_MS = 4000;
+const PROVIDER_READ_CACHE_MAX = 500;
+const cachedProviderRead = async (key, load) => {
+ const now=Date.now(),cached=providerReadCache.get(key);
+ if(cached&&cached.expiresAt>now)return cached.value;
+ if(providerReadInFlight.has(key))return providerReadInFlight.get(key);
+ const pending=Promise.resolve().then(load).then(value=>{
+  if(providerReadCache.size>=PROVIDER_READ_CACHE_MAX){
+   const oldest=providerReadCache.keys().next().value;
+   if(oldest)providerReadCache.delete(oldest);
+  }
+  providerReadCache.set(key,{value,expiresAt:Date.now()+PROVIDER_READ_CACHE_TTL_MS});
+  return value;
+ }).finally(()=>providerReadInFlight.delete(key));
+ providerReadInFlight.set(key,pending);
+ return pending;
+};
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const resolveAccountWallet=(req,web,requestedAddress)=>{
  const registered=String(req.user?.walletAddress||"").trim();
@@ -87,7 +108,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  let raw,dv,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  try{
   [raw,dv,sv,nv]=await Promise.all([
-   contract.balanceOf(address).call(),
+   cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>contract.balanceOf(address).call()),
    readTokenDecimals(contract,config,contractAddress,tokenConfig),
    includeTokenInfo?contract.symbol().call().catch(()=>sv):Promise.resolve(sv),
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
@@ -154,7 +175,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
     includeTokenInfo?contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"):Promise.resolve(tokenConfig?.symbol||"TOKEN"),
     includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token"),
-    includeBalances?contract.balanceOf(walletAddress).call():Promise.resolve(null)
+    includeBalances?cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call()):Promise.resolve(null)
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
@@ -256,7 +277,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  const address=resolveAccountWallet(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
  let sun;
- try { sun=await web.trx.getBalance(address); }
+ try { sun=await cachedProviderRead(`native:${getNetworkConfig(req.query.network).network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address)); }
  catch(cause) {
   const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
   error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
