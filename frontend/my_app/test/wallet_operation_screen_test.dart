@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/wallet_operation_screen.dart';
+import 'package:my_app/transaction_history_screen.dart';
 import 'package:my_app/vexa_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +13,44 @@ class _CapabilitiesAuthProvider extends authprovider {
 
   @override
   Future<Map<String, dynamic>> getWalletCapabilities() async => capabilities;
+}
+
+class _HistoryAuthProvider extends authprovider {
+  @override
+  String? get walletAddress => 'T111111111111111111111111111111111';
+
+  @override
+  Future<Map<String, dynamic>> getWalletCapabilities() async => {
+        'configurationReady': true,
+        'historyRead': true,
+        'transactionVerify': true,
+      };
+
+  @override
+  Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async => [];
+
+  @override
+  Future<Map<String, dynamic>> loadAccountHistory(
+    String address, {
+    int limit = 50,
+  }) async => {
+        'network': 'nile',
+        'transactions': [],
+        'tokenTransactions': [
+          {
+            'transaction_id': List.filled(64, 'a').join(),
+            'block_timestamp': 1798300000000,
+            'token_info': {
+              'address': 'T222222222222222222222222222222222',
+              'symbol': 'USDT',
+              'decimals': 6,
+            },
+            'value': '1250000',
+            'from': 'T333333333333333333333333333333333',
+            'to': 'T444444444444444444444444444444444',
+          },
+        ],
+      };
 }
 
 void main() {
@@ -105,5 +144,21 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  testWidgets('transaction history includes confirmed on-chain token activity', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<authprovider>.value(
+        value: _HistoryAuthProvider(),
+        child: const MaterialApp(home: TransactionHistoryScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('TRC-20 TRANSFER'), findsOneWidget);
+    expect(find.text('Amount: 1.25 USDT'), findsOneWidget);
+    expect(find.textContaining('T333333333333333333333333333333333'), findsOneWidget);
+  });
+
 
 }
