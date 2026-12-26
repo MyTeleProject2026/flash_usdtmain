@@ -1,8 +1,8 @@
 import TronWeb from "tronweb";
 
 // Render environment variables are the only permission authority.
-// Missing or malformed switches fail closed; callers may opt into a safe
-// fallback only for protective controls such as an enabled contract allowlist.
+// Missing or malformed switches use explicit caller defaults. Security-sensitive
+// transaction authorization remains enforced independently of optional feature flags.
 export function envEnabled(name, fallback = false) {
   const value = process.env[name];
   if (value == null || String(value).trim() === "") return fallback;
