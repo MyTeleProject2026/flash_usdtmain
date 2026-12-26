@@ -534,7 +534,7 @@ export function getWalletDappConfig(networkOverride = null) {
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
   assertBalanceWriteEnabled("trx-transfer", network);
   assertNetworkWritesEnabled("trx-transfer", network);
-  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, false)) throw new Error("TRX transfers are disabled by Render environment settings");
+  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, true)) throw new Error("TRX transfers are disabled by Render environment settings");
   const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
