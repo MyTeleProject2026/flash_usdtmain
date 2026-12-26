@@ -121,16 +121,25 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network, false))return res.status(403).json({message:"Token registry and metadata reads are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network);
+ const walletAddress=String(req.query.address||"").trim();
+ const includeBalances=Boolean(walletAddress);
+ if(includeBalances&&!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED",config.network,false)){
+  return res.status(403).json({message:"Token balance reads are disabled by Render environment settings"});
+ }
  const tokens=getConfiguredTokens(config.network);
  const items=[];
  for(const item of tokens){
   try{
-   const {contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network);
+   const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network);
+   if(walletAddress&&!validAddress(tronWeb,walletAddress)){
+    return res.status(400).json({message:"Valid TRON wallet address required"});
+   }
    const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
-   const [chainDecimals,symbol,name]=await Promise.all([
+   const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
     readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
     includeTokenInfo?contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"):Promise.resolve(tokenConfig?.symbol||"TOKEN"),
-    includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token")
+    includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token"),
+    includeBalances?contract.balanceOf(walletAddress).call():Promise.resolve(null)
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
@@ -140,12 +149,18 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     console.warn("Token market-price lookup unavailable:", error.message);
     price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
    }
-   items.push({contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null});
+   const itemResult={contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null};
+   if(includeBalances){
+    itemResult.rawBalance=rawBalance.toString();
+    itemResult.balance=formatUnits(rawBalance,decimals);
+    itemResult.usdValue=formatUsdValue(rawBalance,decimals,price.priceUsd);
+   }
+   items.push(itemResult);
   }catch(error){
-   items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata could not be loaded from the configured network"});
+   items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata or balance could not be loaded from the configured network"});
   }
  }
- res.json({network:config.network,chainId:config.chainId,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true)});
+ res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, true)});
 });
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
