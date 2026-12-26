@@ -4,7 +4,7 @@ import { envEnabled, getNetworkConfig, networkFeatureEnabled, networkMasterFeatu
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL",
-  "TRON_BALANCE_READ_ENABLED","TRON_TRANSFER_ENABLED","TRON_WRITES_ENABLED",
+  "TRON_BALANCE_READ_ENABLED","TRON_TRANSFER_ENABLED","TRON_WRITES_ENABLED","TRON_WALLET_CONNECT_ENABLED",
   "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_CONTRACT_ALLOWLIST_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_TESTNET_ONLY_WRITES",
   "TRON_MAINNET_ONLY_WRITES","TRON_BALANCE_WRITE_ENABLED","TRON_NATIVE_BALANCE_WRITE_ENABLED",
@@ -36,6 +36,12 @@ test("legacy multi-network settings cannot override the active generic profile",
   assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),true);
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),true);
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
+}));
+
+test("third-party wallet connection remains opt-in when its switch is omitted",()=>withEnv({
+  ...base
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_WALLET_CONNECT_ENABLED",null,false),false);
 }));
 
 test("explicit generic false switches disable optional reads and operations",()=>withEnv({
