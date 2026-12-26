@@ -35,7 +35,7 @@ export function getNetworkConfig(networkOverride = null) {
     throw error;
   }
 
-  const rpcValue = String(process.env.TRON_RPC_URL || process.env.SWIFTNODES_TRON_RPC_URL || "").trim();
+  const rpcValue = String(process.env.TRON_RPC_URL || "").trim();
   if (!rpcValue) throw new Error("Set TRON_RPC_URL in Render to the RPC endpoint for the one network assigned to this VexaWallet deployment");
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error("TRON_RPC_URL must be a valid HTTPS URL"); }
@@ -43,9 +43,8 @@ export function getNetworkConfig(networkOverride = null) {
   if (rpcUrl.hostname.toLowerCase() === "public-api.birdeye.io" || rpcUrl.hostname.toLowerCase().endsWith(".birdeye.io")) {
     throw new Error("The configured endpoint is not a TRON JSON-RPC endpoint. Set TRON_RPC_URL to your provider's TRON RPC URL.");
   }
-  const usesSwiftNodes = rpcUrl.hostname.toLowerCase() === "rpc.swiftnodes.io";
-  if (usesSwiftNodes && (rpcUrl.search || rpcUrl.hash)) {
-    throw new Error("Do not put SwiftNodes credentials in TRON_RPC_URL. Set SWIFTNODES_API_KEY separately in Render.");
+  if (rpcUrl.search || rpcUrl.hash) {
+    throw new Error("Keep provider credentials out of TRON_RPC_URL. Configure TRON_API_KEY and TRON_API_KEY_HEADER separately in Render.");
   }
 
   const chainId = String(process.env.TRON_CHAIN_ID || "").trim();
@@ -84,7 +83,6 @@ export function getNetworkConfig(networkOverride = null) {
     useLegacyHistoryApiKey: true,
     isTestnet: false,
     networkKind: "configured",
-    usesSwiftNodes,
     priceSource: String(process.env.TRON_TOKEN_PRICE_SOURCE || "none").trim(),
     priceUsd: process.env.TRON_TOKEN_PRICE_USD ?? null,
     priceEnabled: envEnabled("TRON_TOKEN_PRICE_ENABLED", true),
@@ -180,18 +178,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
-  if (endpointHost === "rpc.swiftnodes.io") {
-    const key = String(process.env.SWIFTNODES_API_KEY || "").trim();
-    if (!key) {
-      const error = new Error("SWIFTNODES_API_KEY is missing in Render. Add the provider key before using the configured SwiftNodes TRON RPC endpoint.");
-      error.status = 503;
-      error.expose = true;
-      throw error;
-    }
-    return { "x-api-key": key };
-  }
-  // Never forward the SwiftNodes credential to a separate history/indexer host.
-  const configuredEnvName = config?.providerApiKeyEnv === "SWIFTNODES_API_KEY" ? "" : (config?.providerApiKeyEnv || "");
+  const configuredEnvName = config?.providerApiKeyEnv || "";
   const isHistoryEndpoint = Boolean(endpointOverride && config?.apiUrl && endpoint === config.apiUrl);
   const apiKey = String(
     (isHistoryEndpoint && config?.historyApiKeyEnv ? process.env[config.historyApiKeyEnv] : "") ||
@@ -469,14 +456,9 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 }
 
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
-  const native = action === "trx-transfer";
-  const flag = native ? "TRON_NATIVE_BALANCE_WRITE_ENABLED" : "TRON_BALANCE_WRITE_ENABLED";
-  const enabled = networkOverride == null ? envEnabled(flag, false) : networkMasterFeatureEnabled(flag, networkOverride, false);
-  if (!enabled) {
-    const error = new Error(`${native ? "Native TRX" : "TRC-20 token"} balance-changing transactions are disabled by Render environment settings (${flag})`);
-    error.status = 403;
-    throw error;
-  }
+  // The action-specific flag plus TRON_WRITES_ENABLED are the only write
+  // permission gates. Legacy balance-write switches are intentionally ignored.
+  getNetworkConfig(networkOverride);
 }
 
 export function getTokenActionFeatureFlag(action) {
@@ -490,7 +472,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   if (!enabledName || !networkFeatureEnabled(enabledName, network, false)) throw new Error(`${action} is disabled by Render environment settings`);
   const config = getNetworkConfig(network);
   if (config.feeLimit == null) {
-    const error = new Error("TRON_FEE_LIMIT must be configured in Render or the selected network profile before preparing TRC-20 write transactions");
+    const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
     error.status = 503;
     error.expose = true;
     throw error;
