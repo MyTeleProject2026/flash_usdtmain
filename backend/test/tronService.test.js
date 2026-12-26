@@ -9,7 +9,8 @@ import {
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID",
   "TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
-  "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_CONTRACT_ADDRESS",
+  "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_HISTORY_API_KEY_HEADER_MAINNET",
+  "TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_CONTRACT_ADDRESS",
   "TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED",
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
@@ -74,11 +75,12 @@ test("generic provider API key and header are used for configured RPC", () => wi
   assert.deepEqual(getProviderHeaders("operator-network", "https://rpc.operator.example"), {"X-Provider-Key":"provider-secret"});
 }));
 
-test("history credentials use their independent generic header", () => withEnv({
+test("history and RPC share the primary Render API key and header", () => withEnv({
   ...base, TRON_API_URL:"https://api.trongrid.io",
-  TRON_HISTORY_API_KEY:"history-secret", TRON_HISTORY_API_KEY_HEADER:"TRON-PRO-API-KEY"
+  TRON_API_KEY:"shared-render-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY",
+  TRON_HISTORY_API_KEY:"stale-history-secret", TRON_HISTORY_API_KEY_HEADER:"X-Old-History-Key"
 }, () => {
-  assert.deepEqual(getProviderHeaders("operator-network", "https://api.trongrid.io"), {"TRON-PRO-API-KEY":"history-secret"});
+  assert.deepEqual(getProviderHeaders("operator-network", "https://api.trongrid.io"), {"TRON-PRO-API-KEY":"shared-render-secret"});
 }));
 
 test("write operations depend on the global Render write switch and their own action switch", () => withEnv({
