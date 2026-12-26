@@ -80,6 +80,7 @@ class _AllowancePageState extends State<AllowancePage> {
   }
 
   Future<void> _check() async {
+    if (_baseUrl.trim().isEmpty) { setState(() => _error = 'API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.'); return; }
     final auth = context.read<authprovider>();
     final token = auth.token;
     if (token == null) {
