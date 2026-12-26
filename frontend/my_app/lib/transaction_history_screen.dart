@@ -44,6 +44,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         });
         return;
       }
+
       final savedItems = await auth.loadTransactionHistory();
       var merged = <Map<String, dynamic>>[...savedItems];
       String? accountHistoryWarning;
@@ -90,14 +91,14 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               return bDate.compareTo(aDate);
             });
         } catch (error) {
-          accountHistoryWarning =
-              'On-chain account activity could not be loaded: ' +
+          accountHistoryWarning = 'On-chain account activity could not be loaded: ' +
               error.toString().replaceFirst('Exception: ', '');
         }
       } else {
         accountHistoryWarning =
             'Import or restore your wallet to include its on-chain account activity.';
       }
+
       if (!mounted) return;
       setState(() {
         _transactions = merged;
@@ -111,7 +112,6 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
-
 
   List<Map<String, dynamic>> _normalizeAccountHistory(
     Map<String, dynamic> response,
@@ -136,262 +136,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       final fraction = (raw % scale)
           .toString()
           .padLeft(decimals, '0')
-          .replaceFirst(RegExp(r'0+
-    final hash = item['transactionHash']?.toString() ?? '';
-    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
-    setState(() => _refreshingTxIds.add(hash));
-    try {
-      final verified = await context
-          .read<authprovider>()
-          .refreshTransactionStatus(hash);
-      if (!mounted) return;
-      setState(() {
-        final index = _transactions.indexWhere(
-          (entry) => entry['transactionHash']?.toString() == hash,
-        );
-        if (index >= 0) {
-          _transactions[index] = {
-            ..._transactions[index],
-            'status': verified['status'] ?? _transactions[index]['status'],
-            'network': verified['network'] ?? _transactions[index]['network'],
-            'blockNumber': verified['blockNumber'],
-            'confirmed': verified['confirmed'] == true,
-            'finality': verified['finality'],
-          };
-        }
-      });
-      final status = verified['status']?.toString() ?? 'pending';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Transaction status: ${status.toUpperCase()}')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _refreshingTxIds.remove(hash));
-    }
-  }
-
-  Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'confirmed':
-        return VexaColors.green;
-      case 'failed':
-      case 'rejected':
-      case 'expired':
-        return Colors.redAccent;
-      case 'submitted':
-        return VexaColors.cyan;
-      default:
-        return Colors.orangeAccent;
-    }
-  }
-
-  String _date(Object? value) {
-    final parsed = DateTime.tryParse(value?.toString() ?? '');
-    if (parsed == null) return 'Date unavailable';
-    final local = parsed.toLocal();
-    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}  ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: VexaColors.navy,
-        appBar: AppBar(
-          title: const Text('Transaction history'),
-          backgroundColor: VexaColors.deep,
-          elevation: 0,
-          leading: const Padding(
-            padding: EdgeInsets.all(10),
-            child: VexaLogo(size: 30),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh history',
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-        body: VexaBackground(
-          child: RefreshIndicator(
-            color: VexaColors.cyan,
-            onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
-              children: [
-                const VexaPageIntro(
-                  icon: Icons.receipt_long_rounded,
-                  title: 'Your transactions',
-                  subtitle: 'Transaction requests and their latest verified network status.',
-                ),
-                const SizedBox(height: 12),
-                if (_error != null)
-                  VexaNotice(
-                    message: _error!,
-                    icon: Icons.warning_amber_rounded,
-                    color: Colors.orangeAccent,
-                  ),
-                if (_loading && _transactions.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                if (!_loading && _transactions.isEmpty && _error == null)
-                  const VexaNotice(
-                    message: 'No transactions have been prepared for this account yet. Completed network activity will appear after you initiate an operation.',
-                    icon: Icons.inbox_outlined,
-                  ),
-                ..._transactions.map(_transactionCard),
-                if (_transactions.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      '${_transactions.length} recent transaction record(s). Refresh to check the latest saved status.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: VexaColors.muted, fontSize: 11),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-
-  Widget _transactionCard(Map<String, dynamic> item) {
-    final status = item['status']?.toString() ?? 'unknown';
-    final hash = item['transactionHash']?.toString() ?? '';
-    final action = item['action']?.toString() ?? 'transaction';
-    final network = item['network']?.toString() ?? 'network unknown';
-    final refreshing = _refreshingTxIds.contains(hash);
-    final isOnChain = item['source'] == 'on-chain';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 11),
-      child: VexaPanel(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    action.replaceAll('-', ' ').toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _statusColor(status).withOpacity(.13),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: _statusColor(status).withOpacity(.4)),
-                  ),
-                  child: Text(
-                    status.toUpperCase(),
-                    style: TextStyle(
-                      color: _statusColor(status),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              network.toUpperCase(),
-              style: const TextStyle(color: VexaColors.cyan, fontSize: 10, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              hash.isEmpty ? 'Transaction ID pending' : hash,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.4),
-            ),
-            if (hash.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                children: [
-                  if (!isOnChain)
-                    TextButton.icon(
-                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
-                    icon: refreshing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: hash));
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Transaction ID copied.')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 14),
-                    label: const Text('Copy ID'),
-                  ),
-                ],
-              ),
-            const Divider(color: Colors.white12, height: 16),
-            Text(
-              'Created: ${_date(item['createdAt'])}',
-              style: const TextStyle(color: VexaColors.muted, fontSize: 10),
-            ),
-            if (item['contractAddress'] != null)
-              Text(
-                'Contract: ${item['contractAddress']}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: VexaColors.muted, fontSize: 10),
-              ),
-            if (item['amountLabel'] != null)
-              Text(
-                'Amount: ${item['amountLabel']}',
-                style: const TextStyle(color: Colors.white70, fontSize: 10),
-              ),
-            if (item['fromAddress'] != null || item['toAddress'] != null)
-              Text(
-                'From: ${item['fromAddress'] ?? '—'}  To: ${item['toAddress'] ?? '—'}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: VexaColors.muted, fontSize: 9),
-              ),
-            if (item['blockNumber'] != null)
-              Text(
-                'Solidified block: ${item['blockNumber']}',
-                style: const TextStyle(color: VexaColors.green, fontSize: 10),
-              ),
-            if (status == 'submitted' || status == 'signing' || status == 'prepared' || status == 'pending')
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Not confirmed yet. Verify again after the transaction is included in a solidified TRON block.',
-                  style: TextStyle(color: Colors.orangeAccent, fontSize: 10, height: 1.35),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}), '');
+          .replaceFirst(RegExp(r'0+$'), '');
       return fraction.isEmpty ? whole.toString() : whole.toString() + '.' + fraction;
     }
 
@@ -466,7 +211,17 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   Future<void> _refreshTransaction(Map<String, dynamic> item) async {
     final hash = item['transactionHash']?.toString() ?? '';
-    if (!_verificationEnabled || hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    if (!_verificationEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'On-chain verification is not available under the current network capability settings. Refresh permissions and try again.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() => _refreshingTxIds.add(hash));
     try {
       final verified = await context
@@ -490,7 +245,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       });
       final status = verified['status']?.toString() ?? 'pending';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Transaction status: ${status.toUpperCase()}')),
+        SnackBar(content: Text('Transaction status: ' + status.toUpperCase())),
       );
     } catch (error) {
       if (!mounted) return;
@@ -524,7 +279,11 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final parsed = DateTime.tryParse(value?.toString() ?? '');
     if (parsed == null) return 'Date unavailable';
     final local = parsed.toLocal();
-    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}  ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return local.year.toString() + '-' +
+        local.month.toString().padLeft(2, '0') + '-' +
+        local.day.toString().padLeft(2, '0') + '  ' +
+        local.hour.toString().padLeft(2, '0') + ':' +
+        local.minute.toString().padLeft(2, '0');
   }
 
   @override
@@ -556,7 +315,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 const VexaPageIntro(
                   icon: Icons.receipt_long_rounded,
                   title: 'Your transactions',
-                  subtitle: 'Transaction requests and their latest verified network status.',
+                  subtitle: 'Your VexaWallet requests and confirmed TRON account activity.',
                 ),
                 const SizedBox(height: 12),
                 if (_error != null)
@@ -572,7 +331,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   ),
                 if (!_loading && _transactions.isEmpty && _error == null)
                   const VexaNotice(
-                    message: 'No transactions have been prepared for this account yet. Completed network activity will appear after you initiate an operation.',
+                    message: 'No transaction records or confirmed on-chain activity were found for this wallet.',
                     icon: Icons.inbox_outlined,
                   ),
                 ..._transactions.map(_transactionCard),
@@ -580,7 +339,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      '${_transactions.length} recent transaction record(s). Refresh to check the latest saved status.',
+                      _transactions.length.toString() +
+                          ' recent transaction record(s). Refresh to check the latest saved status.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: VexaColors.muted, fontSize: 11),
                     ),
@@ -597,6 +357,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final action = item['action']?.toString() ?? 'transaction';
     final network = item['network']?.toString() ?? 'network unknown';
     final refreshing = _refreshingTxIds.contains(hash);
+    final isOnChain = item['source'] == 'on-chain';
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: VexaPanel(
@@ -650,17 +411,18 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton.icon(
-                    onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
-                    icon: refreshing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.verified_outlined, size: 15),
-                    label: Text(!_verificationEnabled ? 'Verification disabled' : refreshing ? 'Checking network…' : 'Verify on-chain status'),
-                  ),
+                  if (!isOnChain)
+                    TextButton.icon(
+                      onPressed: refreshing || !_verificationEnabled ? null : () => _refreshTransaction(item),
+                      icon: refreshing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.verified_outlined, size: 15),
+                      label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    ),
                   TextButton.icon(
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: hash));
@@ -677,19 +439,32 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               ),
             const Divider(color: Colors.white12, height: 16),
             Text(
-              'Created: ${_date(item['createdAt'])}',
+              'Created: ' + _date(item['createdAt']),
               style: const TextStyle(color: VexaColors.muted, fontSize: 10),
             ),
             if (item['contractAddress'] != null)
               Text(
-                'Contract: ${item['contractAddress']}',
+                'Contract: ' + item['contractAddress'].toString(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: VexaColors.muted, fontSize: 10),
               ),
+            if (item['amountLabel'] != null)
+              Text(
+                'Amount: ' + item['amountLabel'].toString(),
+                style: const TextStyle(color: Colors.white70, fontSize: 10),
+              ),
+            if (item['fromAddress'] != null || item['toAddress'] != null)
+              Text(
+                'From: ' + (item['fromAddress']?.toString() ?? '—') +
+                    '  To: ' + (item['toAddress']?.toString() ?? '—'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: VexaColors.muted, fontSize: 9),
+              ),
             if (item['blockNumber'] != null)
               Text(
-                'Solidified block: ${item['blockNumber']}',
+                'Solidified block: ' + item['blockNumber'].toString(),
                 style: const TextStyle(color: VexaColors.green, fontSize: 10),
               ),
             if (status == 'submitted' || status == 'signing' || status == 'prepared' || status == 'pending')
