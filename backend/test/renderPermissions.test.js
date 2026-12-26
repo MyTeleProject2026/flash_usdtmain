@@ -53,6 +53,17 @@ test("generic Render permission switches control the active network",()=>withEnv
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
 }));
 
+test("contract allowlisting is opt-in and explicit false permits configured token contracts",()=>withEnv({
+  ...base
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",null,false),false);
+}));
+test("an explicitly enabled contract allowlist is enforced",()=>withEnv({
+  ...base,TRON_CONTRACT_ALLOWLIST_ENABLED:"true"
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",null,false),true);
+}));
+
 test("generic allowlist value is used without network suffixes",()=>withEnv({
   ...base,TRON_ALLOWED_CONTRACT_ADDRESSES:"TOne,TTwo"
 },()=>{
