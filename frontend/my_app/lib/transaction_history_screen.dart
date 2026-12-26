@@ -311,7 +311,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.4),
             ),
-            if (hash.isNotEmpty)
+            if (hash.isNotEmpty && item['source'] != 'on-chain')
               Wrap(
                 spacing: 8,
                 children: [
