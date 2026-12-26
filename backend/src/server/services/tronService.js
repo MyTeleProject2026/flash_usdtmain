@@ -388,14 +388,21 @@ async function readHistoryJson(response, source) {
   }
 }
 
+const historyCache = new Map();
+const HISTORY_CACHE_TTL_MS = 20_000;
+const HISTORY_CACHE_MAX_ENTRIES = 250;
+
 export async function getAccountHistory(address, limit = 20, networkOverride = null) {
-  const config = getNetworkConfig(networkOverride), tronWeb = getTronWeb(config.network);
+  const config = getNetworkConfig(), tronWeb = getTronWeb();
   if (!tronWeb.isAddress(address)) {
     const error = new Error("Valid TRON address required");
     error.status = 400;
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
+  const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
+  const cached = historyCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
   const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl) };
   if (!config.apiUrl) {
     const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
@@ -430,11 +437,17 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.retryAfter = rateLimited?.retryAfter || null;
     throw error;
   }
-  return {
+  const value = {
     transactions: Array.isArray(native?.data) ? native.data : [],
     tokenTransactions: Array.isArray(trc20?.data) ? trc20.data : [],
     warnings
   };
+  if (historyCache.size >= HISTORY_CACHE_MAX_ENTRIES) {
+    const oldestKey = historyCache.keys().next().value;
+    if (oldestKey) historyCache.delete(oldestKey);
+  }
+  historyCache.set(cacheKey, { at: Date.now(), value });
+  return value;
 }
 
 
