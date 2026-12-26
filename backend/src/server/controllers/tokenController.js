@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, networkRestrictionEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, networkRestrictionEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -80,7 +80,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   ]);
  }catch(cause){
   const error=new Error("TRC-20 balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint, provider credentials, and token contract deployment.");
-  error.status=502;error.expose=true;error.cause=cause;throw error;
+  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"trc20_balance");throw error;
  }
  const decimals=Number(dv);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
@@ -237,7 +237,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  try { sun=await web.trx.getBalance(address); }
  catch(cause) {
   const error=new Error("Native TRX balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint and provider credentials in Render.");
-  error.status=502;error.expose=true;error.cause=cause;throw error;
+  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig(req.query.network).fullHost,"native_balance");throw error;
  }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){

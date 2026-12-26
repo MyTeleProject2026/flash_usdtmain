@@ -17,5 +17,5 @@ export function errorHandler(error,_req,res,_next){
     status
   });
   if(status===429&&error.retryAfter)res.set("Retry-After",String(error.retryAfter));
-  res.status(status).json({message:status<500||error.expose===true?error.message:"Internal server error"});
+  res.status(status).json({message:status<500||error.expose===true?error.message:"Internal server error",...(error.providerDiagnostic?{providerDiagnostic:error.providerDiagnostic}:{})});
 }
