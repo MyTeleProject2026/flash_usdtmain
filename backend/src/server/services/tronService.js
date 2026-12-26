@@ -72,9 +72,10 @@ function getConfiguredNetworkProfiles() {
       displayName: existing.displayName || existing.label || definition.displayName,
       networkType: existing.networkType || existing.type || definition.networkType,
       enabled: envEnabled(definition.enabledEnv, false),
+      // Chain identity must come from operator configuration. Never invent a
+      // chain ID from a profile label or silently substitute a default.
       chainId: existing.chainId || process.env[definition.chainIdEnv] ||
-        (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : null) ||
-        (definition.network === "nile" ? "nile" : definition.network === "shasta" ? "shasta" : "tron-mainnet"),
+        (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : null) || null,
       rpcUrl: existing.rpcUrl || process.env[definition.rpcEnv] ||
         (legacyDefaultMatches ? process.env[definition.fallbackRpcEnv] : "") || "",
       apiUrl: existing.apiUrl || process.env[definition.apiEnv] ||
@@ -193,8 +194,7 @@ export function getNetworkConfig(networkOverride = null) {
       throw new Error("The SwiftNodes TRON RPC path must match the selected profile: mainnet=/rpc/tron, Nile=/rpc/tron-nile, Shasta=/rpc/tron-shasta.");
     }
   }
-  const standardChainId = networkName === "nile" ? "nile" : networkName === "shasta" ? "shasta" : networkName === "mainnet" ? "tron-mainnet" : "";
-  const chainId = String(profile?.chainId || (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : "") || standardChainId).trim();
+  const chainId = String(profile?.chainId || (legacyDefaultMatches ? process.env.TRON_CHAIN_ID : "") || "").trim();
   if (!chainId) throw new Error("The selected network requires chainId in TRON_NETWORKS_JSON or TRON_CHAIN_ID in Render");
   const decimalsRaw = profile?.decimals ?? (legacyDefaultMatches ? process.env.TRON_TOKEN_DECIMALS : null);
   const decimals = decimalsRaw == null || String(decimalsRaw).trim() === "" ? null : Number(decimalsRaw);
