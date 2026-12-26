@@ -23,6 +23,7 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;}
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
+  if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
   var uri=Uri.parse('$_baseUrl$path');
   final r=await http.get(uri,headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
   Map<String,dynamic> data={};
