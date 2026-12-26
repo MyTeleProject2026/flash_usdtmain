@@ -79,7 +79,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
    includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
   ]);
  }catch(cause){
-  const error=new Error("TRC-20 balance could not be read from the selected TRON RPC. Verify the configured RPC endpoint, provider credentials, and token contract deployment.");
+  const error=new Error("TRC-20 balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or contract errors.");
   error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"trc20_balance");throw error;
  }
  const decimals=Number(dv);
@@ -153,13 +153,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  let config;
  try {
   availableNetworks=getAvailableNetworkProfiles();
-  const requested=String(req.query.network||"").trim();
-  const activeProfile=availableNetworks.find(item=>item.enabled&&item.selected) ||
-   availableNetworks.find(item=>item.enabled) || null;
-  const defaultNetwork=String(process.env.TRON_NETWORK||"").trim();
-  const selected=requested||(activeProfile?.network||(
-   availableNetworks.some(item=>item.network===defaultNetwork&&item.enabled)?defaultNetwork:""
-  ));
+  const activeProfile=availableNetworks.find(item=>item.selected) || availableNetworks[0] || null;
+  const selected=activeProfile?.network || "";
   if(!selected) {
    const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";
    return res.status(200).json({
@@ -233,8 +228,8 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  let sun;
  try { sun=await web.trx.getBalance(address); }
  catch(cause) {
-  const error=new Error("Native TRX balance could not be read from the selected TRON RPC. Verify the network-specific RPC endpoint and provider credentials in Render.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig(req.query.network).fullHost,"native_balance");throw error;
+  const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
+  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
  }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
