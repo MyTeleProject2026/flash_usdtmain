@@ -222,6 +222,17 @@ class _HomeScreenState extends State<HomeScreen>{
   final whole=parts.first.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+',');
   return r'$'+whole+'.'+fraction;
  }
+ int? _usdCents(Object? value) {
+  if (value == null) return null;
+  final raw = value.toString().trim().replaceFirst(r'$', '');
+  if (!RegExp(r'^\d+(?:\.\d+)?$').hasMatch(raw)) return null;
+  final parts = raw.split('.');
+  final whole = int.tryParse(parts.first);
+  if (whole == null) return null;
+  final fraction = (parts.length > 1 ? parts[1] : '').padRight(3, '0');
+  final cents = int.tryParse(fraction.substring(0, 2)) ?? 0;
+  return whole * 100 + cents + ((int.tryParse(fraction[2]) ?? 0) >= 5 ? 1 : 0);
+ }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
   final tokenOptions=<String,Map<String,dynamic>>{};
@@ -237,6 +248,14 @@ class _HomeScreenState extends State<HomeScreen>{
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
+  final pricedTokenCents = _tokenBalances
+    .where((item) => item['available'] != false)
+    .map((item) => _usdCents(item['usdValue']))
+    .whereType<int>()
+    .toList(growable: false);
+  final combinedUsdCents = pricedTokenCents.isEmpty
+    ? null
+    : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
   return Scaffold(
     backgroundColor: VexaColors.navy,
     body: VexaBackground(child: SafeArea(child: RefreshIndicator(
@@ -405,7 +424,21 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
           ]),
         ),
-if (_tokenBalances.isNotEmpty) ...[
+if (combinedUsdCents != null) ...[
+          const SizedBox(height: 12),
+          VexaPanel(child: Row(children: [
+            const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(_formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text('${pricedTokenCents.length} quoted token balance(s). Estimate only; not a redeemable USD or USDT balance.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+            ])),
+          ])),
+        ],
+        if (_tokenBalances.isNotEmpty) ...[
           const SizedBox(height: 18),
           const VexaSectionTitle('All token balances', subtitle: 'On-chain balances for every configured and added TRC-20 contract'),
           VexaPanel(child: Column(children: [
@@ -426,7 +459,15 @@ if (_tokenBalances.isNotEmpty) ...[
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
                   ])),
                   const SizedBox(width:8),
-                  Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
+                    if(item['marketPriceUsd']!=null)
+                      Text('${_formatPrice(item['marketPriceUsd'])} / token',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['usdValue']!=null)
+                      Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
+                    if(item['marketPriceUsd']==null && error==null)
+                      const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
+                  ]),
                 ]),
               );
             }),
