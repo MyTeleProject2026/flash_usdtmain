@@ -8,6 +8,9 @@ import tokenRoutes from "./routes/tokenRoutes.js";
 import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
+import User from "./models/User.js";
+import WalletRequest from "./models/WalletRequest.js";
+import WalletBackup from "./models/WalletBackup.js";
 import { getNetworkConfig } from "./services/tronService.js";
 
 const app = express();
@@ -83,8 +86,18 @@ async function initializeApplication() {
     }
   }
 
-  console.log("Startup: ensuring transaction indexes exist");
-  await PreparedTransaction.createIndexes();
+  console.log("Startup: ensuring application database indexes exist");
+  // Explicitly create indexes for every persisted feature, rather than relying
+  // on background autoIndex behavior in a production deployment. This enforces
+  // unique accounts, one backup per account, expiring wallet requests, and
+  // transaction lookup/expiry indexes before the API is marked ready.
+  await Promise.all([
+    User.createIndexes(),
+    WalletBackup.createIndexes(),
+    WalletRequest.createIndexes(),
+    PreparedTransaction.createIndexes()
+  ]);
+  console.log("Startup: all application database indexes are ready");
   isReady = true;
   console.log("Startup complete; API is ready");
 }
