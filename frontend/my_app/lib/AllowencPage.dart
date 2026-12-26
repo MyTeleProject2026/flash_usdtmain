@@ -332,7 +332,7 @@ class _AllowancePageState extends State<AllowancePage> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: _loading || _policyLoading || !_allowanceReadEnabled ? null : _check,
+              onPressed: _loading || _policyLoading ? null : _check,
               child: const Text('Check on-chain allowance'),
             ),
             const Divider(color: Colors.white24, height: 28),
@@ -346,7 +346,7 @@ class _AllowancePageState extends State<AllowancePage> {
               ),
             ),
             FilledButton(
-              onPressed: _loading || _policyLoading || !_approveEnabled ? null : _approve,
+              onPressed: _loading || _policyLoading ? null : _approve,
               child: const Text('Approve with VexaWallet'),
             ),
             if (_loading)
