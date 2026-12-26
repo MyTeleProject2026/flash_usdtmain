@@ -291,6 +291,7 @@ test("testnet profile never inherits a mainnet REST API URL",()=>{
   TRON_NETWORK:"mainnet",TRON_NETWORK_ENABLED:"true",TRON_MAINNET_ENABLED:"true",TRON_TESTNET_ENABLED:"true",
   TRON_NETWORK_MAINNET_ENABLED:"false",TRON_NETWORK_NILE_ENABLED:"true",TRON_NETWORK_SHASTA_ENABLED:"false",
   TRON_NETWORKS_JSON:"[]",TRON_API_URL:"https://api.trongrid.io",
+  TRON_CHAIN_ID_NILE:"nile-chain",
   SWIFTNODES_TRON_NILE_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron-nile"
  },()=>{
   const config=getNetworkConfig();
