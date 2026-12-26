@@ -215,7 +215,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   ).trim();
   if (!/^[A-Za-z0-9-]+$/.test(headerName)) throw new Error("TRON_API_KEY_HEADER must be a valid HTTP header name");
   if (endpointHost === "api.trongrid.io" && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_HISTORY_API_KEY_HEADER (or TRON_HISTORY_API_KEY_HEADER_MAINNET) to that header name; keep the credential in TRON_HISTORY_API_KEY.");
+    const error = new Error("TRON Grid requires the header name TRON-PRO-API-KEY. Set TRON_HISTORY_API_KEY_HEADER to that header name; keep the credential in TRON_HISTORY_API_KEY.");
     error.status = 503;
     error.expose = true;
     throw error;
@@ -465,23 +465,6 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  const testnetOnly = networkRestrictionEnabled("TRON_TESTNET_ONLY_WRITES", networkOverride);
-  const mainnetOnly = networkRestrictionEnabled("TRON_MAINNET_ONLY_WRITES", networkOverride);
-  if (testnetOnly && mainnetOnly) {
-    const error = new Error("Conflicting Render write restrictions: only one of TRON_TESTNET_ONLY_WRITES and TRON_MAINNET_ONLY_WRITES may be enabled");
-    error.status = 403;
-    throw error;
-  }
-  if (testnetOnly && config.networkKind !== "testnet") {
-    const error = new Error(`${action || "This"} write operation is restricted to testnet profiles by TRON_TESTNET_ONLY_WRITES`);
-    error.status = 403;
-    throw error;
-  }
-  if (mainnetOnly && config.networkKind !== "mainnet") {
-    const error = new Error(`${action || "This"} write operation is restricted to mainnet profiles by TRON_MAINNET_ONLY_WRITES`);
-    error.status = 403;
-    throw error;
-  }
   if (!networkMasterFeatureEnabled("TRON_WRITES_ENABLED", networkOverride, false)) {
     const error = new Error(`${action || "This"} write operation is disabled by Render settings (TRON_WRITES_ENABLED)`);
     error.status = 403;
