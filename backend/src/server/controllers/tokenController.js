@@ -284,6 +284,11 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : await buildUnsignedTokenTransaction({...req.body,action,network:req.body?.network});
+  const walletWeb=getTronWeb(result.network);
+  const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
+  if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
+    return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
+  }
   const expiresAt=new Date(Date.now()+5*60*1000);
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,expiresAt});
   res.status(200).json(result);
