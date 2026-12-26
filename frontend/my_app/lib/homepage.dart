@@ -159,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen>{
     }
     _capabilities=capabilityResult;
     _customTokens=savedCustomTokens;
+    _tokenBalances=tokenBalanceResults;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
      final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
      final first=options.isEmpty?null:options.first;
