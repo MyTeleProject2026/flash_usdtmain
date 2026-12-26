@@ -29,5 +29,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: npm ci --prefix token_dev
-      - run: npm run check:contracts --prefix token_dev
+      - run: npm ci --prefix ../token_dev
+      - run: npm run check:contracts --prefix ../token_dev
