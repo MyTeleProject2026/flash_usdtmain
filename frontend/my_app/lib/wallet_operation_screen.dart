@@ -349,6 +349,8 @@ class WalletOperationHub extends StatefulWidget {
 
 class _WalletOperationHubState extends State<WalletOperationHub> {
   Map<String,dynamic>? _capabilities;
+  bool _capabilitiesLoading = true;
+  String? _capabilitiesError;
 
   @override
   void initState() {
@@ -357,10 +359,22 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
   }
 
   Future<void> _loadCapabilities() async {
+    if (!mounted) return;
+    setState(() {
+      _capabilitiesLoading = true;
+      _capabilitiesError = null;
+    });
     try {
       final result=await context.read<authprovider>().getWalletCapabilities();
       if(mounted)setState(()=>_capabilities=result);
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) {
+        setState(() => _capabilitiesError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _capabilitiesLoading = false);
+    }
   }
 
   bool _enabled(String action) {
@@ -400,6 +414,25 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       const VexaPageIntro(icon: Icons.grid_view_rounded, title: 'Choose an operation',
         subtitle: 'Each action opens its own screen with its own inputs, validation and signing flow.'),
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
+      if (_capabilitiesLoading)
+        const VexaNotice(
+          message: 'Checking the active Render network and operator permissions…',
+          icon: Icons.hourglass_top_rounded,
+        ),
+      if (_capabilitiesError != null) ...[
+        VexaNotice(
+          message: 'Could not load operator permissions: $_capabilitiesError',
+          icon: Icons.warning_amber_rounded,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _capabilitiesLoading ? null : _loadCapabilities,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Retry permission check'),
+          ),
+        ),
+      ],
       if(_capabilities!=null&&_capabilities!['configurationReady']==false)
         VexaNotice(
           message:(_capabilities!['configurationError']??_capabilities!['message']??'The selected TRON network is not configured. Check the operator settings in Render.').toString(),
@@ -420,7 +453,18 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item.$2, style: TextStyle(color: enabled?Colors.white:VexaColors.muted, fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              Text(enabled?item.$3:'Disabled by operator settings', style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
+              Text(
+                enabled
+                    ? item.$3
+                    : _capabilitiesLoading
+                        ? 'Checking operator permissions…'
+                        : _capabilitiesError != null
+                            ? 'Permission status unavailable'
+                            : _capabilities?['configurationReady'] != true
+                                ? 'Network configuration unavailable'
+                                : 'Disabled by operator settings',
+                style: const TextStyle(color: VexaColors.muted, fontSize: 11),
+              ),
             ])),
             Icon(enabled?Icons.chevron_right_rounded:Icons.lock_outline_rounded, color: VexaColors.muted),
           ])),
