@@ -168,7 +168,7 @@ test("does not fabricate a market price when the provider has no exact contract 
       TRON_TOKEN_PRICE_NETWORK: "tron"
     }, async () => {
       const result = await getTokenMarketPrice({
-        contractAddress: "TExactContract",
+        contractAddress: "TNoQuoteContract",
         tokenConfig: { network: "", priceSource: "coingecko", priceNetwork: "tron" }
       });
       assert.equal(result.priceUsd, null);
