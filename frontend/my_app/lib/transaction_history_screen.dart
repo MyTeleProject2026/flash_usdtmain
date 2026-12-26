@@ -369,7 +369,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    action.replaceAll('-', ' ').toUpperCase(),
+                    action == 'TRC-20 transfer'
+                        ? 'TRC-20 TRANSFER'
+                        : action.replaceAll('-', ' ').toUpperCase(),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w700,
