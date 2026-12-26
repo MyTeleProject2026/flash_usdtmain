@@ -1,1 +1,1 @@
-export const FRONTEND_URL=process.env.FRONTEND_URL||"http://localhost:3000";
+export const FRONTEND_URL=String(process.env.FRONTEND_URL||"").split(",").map(value=>value.trim()).filter(Boolean).join(",");
