@@ -92,7 +92,7 @@ TRON_BURN_ENABLED=false
 TRON_FEE_LIMIT=<fee limit in SUN, selected for your contract and provider>
 ```
 
-After successful read and signing tests, enable only the operations you intend to expose. To enable all existing write actions, set the global switch and each relevant operation switch to `true`. Mint and burn still require the configured contract to implement the corresponding methods and the signing wallet to hold the necessary contract privileges.
+After successful read and signing tests, enable only the operations you intend to expose. Setting `TRON_WRITES_ENABLED=true` enables each action unless its individual switch is explicitly set to `false`; omitted action switches inherit the global decision. Set an individual switch to `true` only when you want to override a separate configuration default, and set it to `false` to keep that action blocked. Mint and burn still require the configured contract to implement the corresponding methods and the signing wallet to hold the necessary contract privileges.
 
 The old `TRON_BALANCE_WRITE_ENABLED` and `TRON_NATIVE_BALANCE_WRITE_ENABLED` switches are not required. Token and native transfers use their action-specific switches above.
 
@@ -105,6 +105,8 @@ TRON_DAPP_NAME=VexaWallet
 TRON_MINT_FUNCTION=mint(address,uint256)
 TRON_BURN_FUNCTION=burn(uint256)
 ```
+
+Third-party wallet-connect/deep-link integration is opt-in and remains disabled by default (`TRON_WALLET_CONNECT_ENABLED=false`). VexaWallet's local-wallet signing flow does not require that integration. The callback settings above are needed only if an operator deliberately enables the separate third-party connection flow.
 
 The backend never receives or stores a user's private key for transaction signing. Prepared transactions must be signed by the user's local wallet and are validated before broadcast.
 
