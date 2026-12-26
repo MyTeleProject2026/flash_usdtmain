@@ -95,7 +95,10 @@ class authprovider with ChangeNotifier {
   }
   Future<void> restoreSession() async {
     final prefs=await SharedPreferences.getInstance();
-    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');_selectedNetwork=prefs.getString('selectedTronNetwork');
+    _token=prefs.getString('token');_userId=prefs.getString('userId');_name=prefs.getString('name');_email=prefs.getString('email');_walletAddress=prefs.getString('tronWalletAddress');_selectedTokenContract=prefs.getString('selectedTronTokenContract');
+    // A locally cached network is never authoritative; Render owns network selection.
+    _selectedNetwork=null;
+    await prefs.remove('selectedTronNetwork');
     if(_token!=null){
       try {
         final session=await _request('GET','/api/auth/me');
