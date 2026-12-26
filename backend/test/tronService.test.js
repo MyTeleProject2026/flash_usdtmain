@@ -107,7 +107,7 @@ test("maps each existing token write action to its independent Render switch", (
 
 test("standard TRC-20 fallback exposes required read and write methods", () => {
   const methods = new Set(STANDARD_TRC20_ABI.map(entry => entry.name));
-  for (const method of ["balanceOf","allowance","decimals","symbol","name","totalSupply","transfer","approve","transferFrom"]) {
+  for (const method of ["balanceOf","allowance","decimals","symbol","name","totalSupply","transfer","approve","transferFrom","owner","mint","burn","transferOwnership"]) {
     assert.ok(methods.has(method), `missing standard TRC-20 method: ${method}`);
   }
 });
