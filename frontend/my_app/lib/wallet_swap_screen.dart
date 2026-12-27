@@ -18,6 +18,7 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
   bool _loading = false, _approving = false, _swapping = false, _allowanceReady = false;
   String? _error, _message;
   int _slippageBps = 50;
+  BigInt _currentAllowance = BigInt.zero;
 
   @override
   void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => _loadTokens()); }
@@ -129,7 +130,7 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
       final result = await context.read<authprovider>().getTokenAllowance(wallet, quote['routerAddress'].toString(), contractAddress: quote['tokenIn'].toString());
       final allowance = BigInt.tryParse(result['rawAllowance']?.toString() ?? '') ?? BigInt.zero;
       final required = BigInt.parse(quote['amountInRaw'].toString());
-      if (mounted) setState(() => _allowanceReady = allowance >= required);
+      if (mounted) setState(() { _currentAllowance = allowance; _allowanceReady = allowance >= required; });
     } catch (_) { if (mounted) setState(() => _allowanceReady = false); }
   }
 
@@ -138,7 +139,18 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
     if (quote == null || wallet == null) return;
     setState(() { _approving = true; _error = null; _message = null; });
     try {
-      final result = await context.read<authprovider>().executeTokenAction('approve', {
+      final auth = context.read<authprovider>();
+      final required = BigInt.parse(quote['amountInRaw'].toString());
+      if (_currentAllowance > BigInt.zero && _currentAllowance < required) {
+        final reset = await auth.executeTokenAction('approve', {
+          'contractAddress': quote['tokenIn'], 'ownerAddress': wallet,
+          'spenderAddress': quote['routerAddress'], 'amountRaw': '0', 'network': quote['network'],
+        });
+        if (reset['confirmed'] != true) {
+          throw Exception(reset['message']?.toString() ?? 'Existing allowance reset is not confirmed yet. Check History before continuing.');
+        }
+      }
+      final result = await auth.executeTokenAction('approve', {
         'contractAddress': quote['tokenIn'], 'ownerAddress': wallet,
         'spenderAddress': quote['routerAddress'], 'amountRaw': quote['amountInRaw'], 'network': quote['network'],
       });
