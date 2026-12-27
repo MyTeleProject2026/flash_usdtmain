@@ -33,15 +33,15 @@ The backend verifies that the selected network is `mainnet` and that the configu
 
 1. Import/register the input token for the authenticated wallet.
 2. Request a quote: `GET /api/token/swap/quote?contractAddress=...&amountRaw=...&slippageBips=50`.
-3. If the token's allowance to canonical Permit2 is insufficient, prepare a standard approval using the existing `POST /api/token/prepare/approve` endpoint with:
+3. If the time-limited Permit2 allowance for the canonical Router is insufficient, prepare it first: `POST /api/token/swap/prepare-permit2-approval` with input `contractAddress`, exact `amountRaw`, and `network=mainnet`. This approval is stored in Permit2 and expires after ten minutes; it does not yet grant Permit2 access to the token contract.
+4. Sign locally, broadcast once, and wait for the confirmed receipt. The backend verifies the Permit2 amount and expiration for the canonical Universal Router.
+5. If the token's underlying allowance to canonical Permit2 is insufficient, prepare a standard approval using the existing `POST /api/token/prepare/approve` endpoint with:
    - `contractAddress`: input token contract
    - `ownerAddress`: registered wallet
    - `signerAddress`: registered wallet
    - `spenderAddress`: `TTJxU3P8rHycAyFY4kVtGNfmnMH4ezcuM9`
    - `amountRaw`: exact input amount, not unlimited
-4. Sign locally, broadcast once, and wait for the confirmed receipt. The backend verifies the actual token allowance.
-5. Prepare the time-limited Permit2 allowance: `POST /api/token/swap/prepare-permit2-approval` with input `contractAddress`, exact `amountRaw`, and `network=mainnet`.
-6. Sign locally, broadcast once, and wait for the confirmed receipt. The backend verifies the Permit2 amount and expiration for the canonical Universal Router.
+6. Sign locally, broadcast once, and wait for the confirmed receipt. The backend verifies the actual token allowance. The token approval is deliberately the last authorization step to reduce the window in which Permit2 can access the approved amount.
 7. Prepare the swap: `POST /api/token/swap/prepare` with `contractAddress`, exact `amountRaw`, `slippageBips`, and `network=mainnet`.
 8. Review the input amount, expected USDT, minimum USDT, route, and deadline. Sign locally, then broadcast through the existing prepared-transaction endpoint.
 9. Poll `GET /api/token/transactions/:txID`. A swap is only marked confirmed after a solidified SUCCESS receipt includes a USDT Transfer event to the registered wallet with at least the quoted minimum output.
