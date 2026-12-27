@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
+import 'package:my_app/wallet_swap_screen.dart';
+import 'package:my_app/operation_manager_screen.dart';
 import 'package:provider/provider.dart';
 
 class WalletOperationScreen extends StatefulWidget {
@@ -379,6 +381,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
 
   bool _enabled(String action) {
     if(_capabilities==null||_capabilities!['configurationReady']!=true)return false;
+    if(action=='swap') return _capabilities!['writes']==true&&_capabilities!['tokenWrite']==true;
     final flag=switch(action){
       'send'||'transfer'=>'transfer',
       'withdraw'=>'tokenWithdraw',
@@ -403,6 +406,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
     ('burn', 'Burn', 'Burn tokens you hold', Icons.local_fire_department_outlined),
     ('approve', 'Approve', 'Set spender allowance', Icons.verified_user_outlined),
     ('withdraw', 'Withdraw', 'Withdraw TRC-20 tokens', Icons.account_balance_wallet_outlined),
+    ('swap', 'Swap', 'Exchange tokens through SunSwap V2 liquidity', Icons.swap_horizontal_circle_rounded),
   ];
 
   @override
@@ -416,12 +420,12 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       const VexaNotice(message: 'All operations are prepared by the backend and must be approved by your connected wallet. Minting requires contract-level permission; approvals grant spending authority.', icon: Icons.shield_outlined),
       if (_capabilitiesLoading)
         const VexaNotice(
-          message: 'Checking the active Render network and operator permissions…',
+          message: 'Checking the active TRON network and wallet features…',
           icon: Icons.hourglass_top_rounded,
         ),
       if (_capabilitiesError != null) ...[
         VexaNotice(
-          message: 'Could not load operator permissions: $_capabilitiesError',
+          message: 'Could not load wallet capabilities: $_capabilitiesError',
           icon: Icons.warning_amber_rounded,
         ),
         Align(
@@ -439,7 +443,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           icon:Icons.warning_amber_rounded,
         ),
       if(_capabilities!=null&&_capabilities!['configurationReady']!=false&&_capabilities!['writes']!=true)
-        const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
+        const VexaNotice(message:'Transaction preparation is unavailable until the selected network fee configuration is ready.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
       ..._operations.map((item) {
         final canSubmit = _enabled(item.$1);
@@ -455,12 +459,12 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
                                 _capabilities?['tokenWrite'] != true &&
                                 _capabilities?['tokenWriteReason'] != null
                             ? _capabilities!['tokenWriteReason'].toString()
-                            : 'Screen available; transaction submission is restricted by current settings';
+                            : 'Screen available; check the network configuration and wallet readiness';
         return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
           borderRadius: BorderRadius.circular(16),
           // Navigation is always available. The operation screen explains
           // backend permission/configuration errors when the user submits.
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => item.$1 == 'swap' ? const WalletSwapScreen() : WalletOperationScreen(action: item.$1))),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
               child: Icon(item.$4, color: VexaColors.cyan)),
@@ -474,6 +478,19 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           ])),
         ));
       }),
+      const SizedBox(height: 18),
+      VexaPanel(child: Row(children: [
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
+          child: const Icon(Icons.settings_suggest_rounded, color: VexaColors.cyan)),
+        const SizedBox(width: 13),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Operations manager', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+          SizedBox(height: 3),
+          Text('Owner-authenticated Render settings and market-price provider controls', style: TextStyle(color: VexaColors.muted, fontSize: 11)),
+        ])),
+        IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OperationManagerScreen())),
+          icon: const Icon(Icons.chevron_right_rounded, color: VexaColors.cyan)),
+      ])),
     ])),
   );
 }

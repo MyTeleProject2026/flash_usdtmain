@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
 import 'package:my_app/vexa_ui.dart';
+import 'package:my_app/wallet_swap_screen.dart';
+import 'package:my_app/operation_manager_screen.dart';
 
 class HomeScreen extends StatefulWidget {
  const HomeScreen({super.key, this.onNavigate, this.onOpenOperation});
@@ -461,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen>{
           ))
         else
           const Align(alignment: Alignment.centerRight, child: Text(
-            'Custom token registration is restricted by the operator.',
+            'Custom token registration is unavailable for the selected network.',
             style: TextStyle(color: VexaColors.muted,fontSize:10),
           )),
         const SizedBox(height: 18),
@@ -557,7 +559,7 @@ if (_tokenBalances.isNotEmpty) ...[
         ],
         if (_capabilities != null && _capabilities!['writes'] != true)
           const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
-            message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
+            message: 'Transaction preparation is unavailable until the selected network fee configuration is ready.',
             icon: Icons.lock_outline_rounded,
           )),
         if (_error != null) Padding(
@@ -592,6 +594,16 @@ if (_tokenBalances.isNotEmpty) ...[
           _actionTile(Icons.receipt_long_outlined, 'History', 'Records', () => widget.onNavigate?.call(4)),
           const SizedBox(width: 10),
           _actionTile(Icons.lock_outline_rounded, 'Backup', 'Wallet', () => widget.onNavigate?.call(3)),
+          const SizedBox(width: 10),
+          _actionTile(Icons.swap_horizontal_circle_rounded, 'Swap', 'Tokens', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletSwapScreen()))),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          _actionTile(Icons.settings_suggest_rounded, 'Manager', 'Settings', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OperationManagerScreen()))),
+          const SizedBox(width: 10),
+          const Expanded(child: SizedBox()),
+          const SizedBox(width: 10),
+          const Expanded(child: SizedBox()),
           const SizedBox(width: 10),
           const Expanded(child: SizedBox()),
         ]),
