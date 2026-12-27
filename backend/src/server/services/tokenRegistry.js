@@ -2,6 +2,21 @@ import { getNetworkProfile, getNetworkEnvValue } from "./tronService.js";
 
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
+const MARKET_PRICE_SUCCESS_TTL_MS = 30_000;
+const MARKET_PRICE_NEGATIVE_TTL_MS = 5_000;
+const MARKET_PRICE_RATE_LIMIT_FALLBACK_MS = 30_000;
+const MARKET_PRICE_MAX_BACKOFF_MS = 120_000;
+
+function retryAfterMs(value, now = Date.now()) {
+  const raw = String(value || "").trim();
+  if (!raw) return MARKET_PRICE_RATE_LIMIT_FALLBACK_MS;
+  const seconds = Number(raw);
+  const parsed = Number.isFinite(seconds) && seconds >= 0
+    ? seconds * 1000
+    : Date.parse(raw) - now;
+  if (!Number.isFinite(parsed) || parsed <= 0) return MARKET_PRICE_RATE_LIMIT_FALLBACK_MS;
+  return Math.min(MARKET_PRICE_MAX_BACKOFF_MS, Math.max(5_000, parsed));
+}
 
 // A custom token is eligible for this user's transaction flow only after it
 // has been validated and persisted on the authenticated user's token list.
@@ -169,15 +184,16 @@ export async function getTokenMarketPrices(tokens = []) {
     const pending = [];
     for (const address of uniqueAddresses) {
       const key = address;
-      const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
+      const cacheKey = [group.source, group.priceNetwork.toLowerCase(), group.template, group.apiKeyHeader, group.apiKey, key].join(":");
       const cached = priceCache.get(cacheKey);
-      if (cached && now - cached.cachedAt < 30000) results.set(key, cached.value);
+      if (cached && cached.expiresAt > now) results.set(key, cached.value);
       else pending.push(address);
     }
     for (let offset = 0; offset < pending.length; offset += 30) {
       const chunk = pending.slice(offset, offset + 30);
       let valueByAddress = new Map();
       let unavailableReason = null;
+      let cacheTtlMs = MARKET_PRICE_NEGATIVE_TTL_MS;
       let url;
       try {
         const endpoint = group.template
@@ -198,8 +214,14 @@ export async function getTokenMarketPrices(tokens = []) {
         if (!unavailableReason) {
           try {
             const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
-            if (!response.ok) unavailableReason = "The market-price provider returned HTTP " + response.status;
-            else {
+            if (!response.ok) {
+              unavailableReason = "The market-price provider returned HTTP " + response.status;
+              cacheTtlMs = response.status === 429
+                ? retryAfterMs(response.headers?.get?.("retry-after"))
+                : response.status >= 500 ? MARKET_PRICE_NEGATIVE_TTL_MS : 15_000;
+              if (response.status === 429) unavailableReason += "; retry is deferred according to the provider Retry-After response";
+            } else {
+              cacheTtlMs = MARKET_PRICE_SUCCESS_TTL_MS;
               const payload = await response.json();
               const data = payload?.data;
               const attrs = data?.attributes || {};
@@ -219,6 +241,7 @@ export async function getTokenMarketPrices(tokens = []) {
               }
             }
           } catch {
+            cacheTtlMs = MARKET_PRICE_NEGATIVE_TTL_MS;
             unavailableReason = "The market-price provider could not be reached or returned invalid JSON";
           }
         }
@@ -226,12 +249,13 @@ export async function getTokenMarketPrices(tokens = []) {
       for (const address of chunk) {
         const key = address;
         const price = valueByAddress.get(key);
-        const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
+        const cacheKey = [group.source, group.priceNetwork.toLowerCase(), group.template, group.apiKeyHeader, group.apiKey, key].join(":");
         const value = price == null
           ? { priceUsd: null, source: group.source, updatedAt: null, unavailableReason: unavailableReason || "No market price was returned for this exact network and contract address" }
           : { priceUsd: price, source: group.source, updatedAt: new Date().toISOString(), quoteType: "external_market_quote" };
         results.set(key, value);
-        priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+        const ttl = price == null ? cacheTtlMs : MARKET_PRICE_SUCCESS_TTL_MS;
+        priceCache.set(cacheKey, { expiresAt: Date.now() + ttl, value });
       }
     }
   }
