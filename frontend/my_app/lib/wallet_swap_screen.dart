@@ -106,7 +106,12 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
     }
     try {
       final amountRaw = authprovider.parseUnits(_amount.text, _decimals(input));
-      if (BigInt.parse(amountRaw) <= BigInt.zero) throw Exception('Enter an amount greater than zero.');
+      final amount = BigInt.parse(amountRaw);
+      if (amount <= BigInt.zero) throw Exception('Enter an amount greater than zero.');
+      final availableRaw = BigInt.tryParse(input['rawBalance']?.toString() ?? '');
+      if (availableRaw != null && amount > availableRaw) {
+        throw Exception('The input amount is greater than this wallet token balance.');
+      }
       setState(() { _loading = true; _error = null; _message = null; _quote = null; _allowanceReady = false; });
       final quote = await auth.getSwapQuote(tokenIn: _tokenIn!, tokenOut: _tokenOut!, amountInRaw: amountRaw, slippageBps: _slippageBps);
       if (!mounted) return;
