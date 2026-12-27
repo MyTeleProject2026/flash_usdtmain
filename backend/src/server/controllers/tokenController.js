@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, getTokenWriteReadiness, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
@@ -207,7 +207,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata or balance could not be loaded from the configured network"});
   }
  }
- res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false)});
+ res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:true});
 });
 export const registerCustomToken=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig();
@@ -264,6 +264,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  }
  const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
  const writesEnabled=networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false);
+ const feeLimitConfigured=config.feeLimit!=null;
+ const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled,feeLimitConfigured});
+ const tokenActionReady=name=>getTokenWriteReadiness({writesEnabled,feeLimitConfigured,actionEnabled:enabled(name)}).enabled;
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -274,7 +277,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   rpcConfigured:true,
   historyApiConfigured:Boolean(config.apiUrl),
   contractConfigured:Boolean(config.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
-  feeLimitConfigured:config.feeLimit!=null,
+  feeLimitConfigured,
   tokenPriceSource:config.priceSource,
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
@@ -292,15 +295,16 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
   customTokenRegistration:true,
   writes:writesEnabled,
-  tokenWrite:writesEnabled,
+  tokenWrite:tokenWriteReadiness.enabled,
+  tokenWriteReason:tokenWriteReadiness.reason,
   nativeWrite:writesEnabled,
-  transfer:writesEnabled&&enabled("TRON_TRANSFER_ENABLED"),
-  tokenWithdraw:writesEnabled&&enabled("TRON_TOKEN_WITHDRAW_ENABLED"),
+  transfer:tokenActionReady("TRON_TRANSFER_ENABLED"),
+  tokenWithdraw:tokenActionReady("TRON_TOKEN_WITHDRAW_ENABLED"),
   trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED"),
-  approve:writesEnabled&&enabled("TRON_APPROVE_ENABLED"),
-  transferFrom:writesEnabled&&enabled("TRON_TRANSFER_FROM_ENABLED"),
-  mint:writesEnabled&&enabled("TRON_MINT_ENABLED"),
-  burn:writesEnabled&&enabled("TRON_BURN_ENABLED"),
+  approve:tokenActionReady("TRON_APPROVE_ENABLED"),
+  transferFrom:tokenActionReady("TRON_TRANSFER_FROM_ENABLED"),
+  mint:tokenActionReady("TRON_MINT_ENABLED"),
+  burn:tokenActionReady("TRON_BURN_ENABLED"),
   permissionSource:"render-environment",
   singleNetworkPerDeployment:true
  });
