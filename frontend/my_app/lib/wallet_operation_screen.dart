@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
+import 'package:my_app/swap_to_usdt_screen.dart';
 import 'package:provider/provider.dart';
 
 class WalletOperationScreen extends StatefulWidget {
@@ -395,6 +396,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
   }
 
   static const _operations = <(String, String, String, IconData)>[
+    ('swap-usdt', 'Swap to USDT', 'Convert supported tokens when liquidity is available', Icons.currency_exchange_rounded),
     ('send', 'Send', 'Send TRC-20 tokens', Icons.send_rounded),
     ('trx-transfer', 'Send TRX', 'Native TRX transfer', Icons.currency_exchange_rounded),
     ('transfer', 'Transfer', 'Transfer owned tokens', Icons.swap_horiz_rounded),
@@ -460,7 +462,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           borderRadius: BorderRadius.circular(16),
           // Navigation is always available. The operation screen explains
           // backend permission/configuration errors when the user submits.
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => item.$1 == 'swap-usdt' ? const SwapToUsdtScreen() : WalletOperationScreen(action: item.$1))),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
               child: Icon(item.$4, color: VexaColors.cyan)),
