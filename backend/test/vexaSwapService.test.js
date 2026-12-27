@@ -28,7 +28,7 @@ test("VexaSwap receipt verification counts only output-token transfers to the pr
       fromHex:value=>String(value).toLowerCase()
     }
   };
-  const operation={tokenOut:"TOutput",minAmountOutRaw:"900"};
+  const operation={tokenOut:"TOutput",poolAddresses:["Tpool"],minAmountOutRaw:"900"};
   const wallet="TWallet";
   const topic0="ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
   const topic=(value)=>String(value).toLowerCase().padStart(64,"0");
@@ -45,7 +45,7 @@ test("VexaSwap receipt verification counts only output-token transfers to the pr
 test("VexaSwap receipt verification never accepts a missing or insufficient output transfer",()=>{
   const addressHex={TOutput:"41"+"a".repeat(40),TWallet:"41"+"b".repeat(40)};
   const web={address:{toHex:value=>addressHex[value]||String(value).toLowerCase(),fromHex:value=>String(value).toLowerCase()}};
-  const operation={tokenOut:"TOutput",minAmountOutRaw:"1000"};
+  const operation={tokenOut:"TOutput",poolAddresses:["Tpool"],minAmountOutRaw:"1000"};
   const topic0="ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
   const topic=(value)=>String(value).toLowerCase().padStart(64,"0");
   const logs=[{address:"41"+"a".repeat(40),topics:[topic0,topic("Tpool"),topic("b".repeat(40))],data:"0x3e7"}];
