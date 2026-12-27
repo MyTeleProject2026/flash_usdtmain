@@ -265,7 +265,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
     body: VexaBackground(child: ListView(padding: const EdgeInsets.fromLTRB(18,18,18,32), children: [
       const VexaPageIntro(icon: Icons.currency_exchange_rounded, title: 'Swap TRC-20 to USDT',
         subtitle: 'Convert supported tokens through SUN.io liquidity. Only confirmed USDT received on-chain is counted as redeemed.'),
-      const VexaNotice(message: 'This is a market swap, not guaranteed 1:1 redemption. Tokens without a valid liquidity route cannot be converted. Your private key remains on this device.', icon: Icons.shield_outlined),
+      const VexaNotice(message: 'This is a market swap, not guaranteed 1:1 redemption. Tokens without a valid liquidity route cannot be converted. Approvals are limited to the entered amount; the Permit2 router allowance expires after ten minutes. Your private key remains on this device.', icon: Icons.shield_outlined),
       if (_policyLoading) const VexaNotice(message: 'Checking Render swap permissions…', icon: Icons.hourglass_top_rounded),
       if (!_policyLoading && !_quotesEnabled) const VexaNotice(message: 'Swap quotes are disabled by Render. Enable TRON_SWAP_QUOTES_ENABLED after verifying the Mainnet RPC and USDT contract.', icon: Icons.lock_outline_rounded),
       if (!_policyLoading && _quotesEnabled && !_swapsEnabled) const VexaNotice(message: 'Quote lookup is available, but swap transactions are disabled by Render. Transaction signing and broadcast remain locked.', icon: Icons.lock_outline_rounded),
@@ -295,6 +295,10 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         const SizedBox(height: 14),
         VexaPanel(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const VexaSectionTitle('SUN.io route preview', subtitle: 'Estimated output from current pool liquidity'),
+          VexaInfoRow(label: 'Input amount', value: _amount.text.trim(), icon: Icons.input_rounded),
+          const Divider(color: Colors.white12, height: 18),
+          VexaInfoRow(label: 'Input contract', value: _contract.text.trim(), icon: Icons.token_outlined),
+          const Divider(color: Colors.white12, height: 18),
           VexaInfoRow(label: 'Expected USDT', value: '${_quote!['amountOut'] ?? _quote!['expectedOutput'] ?? _quote!['expectedOutputRaw'] ?? 'Unavailable'}', icon: Icons.account_balance_wallet_outlined),
           const Divider(color: Colors.white12, height: 18),
           VexaInfoRow(label: 'Minimum USDT', value: '${_quote!['amountOutMinimum'] ?? _quote!['minimumOutput'] ?? _quote!['minimumOutputRaw'] ?? 'Unavailable'}', icon: Icons.verified_outlined),
@@ -316,7 +320,22 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       ],
       if (_prepared != null) ...[
         const SizedBox(height: 12),
-        const VexaNotice(message: 'The route has been refreshed. The minimum USDT amount is encoded in the transaction. Check the contract, input amount, slippage and output before signing.', icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
+        VexaPanel(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const VexaSectionTitle('Final transaction review', subtitle: 'Unsigned transaction prepared for local signing'),
+          VexaInfoRow(label: 'Network', value: 'TRON Mainnet', icon: Icons.hub_outlined),
+          const Divider(color: Colors.white12, height: 18),
+          VexaInfoRow(label: 'Recipient', value: context.watch<authprovider>().walletAddress ?? 'Unavailable', icon: Icons.account_balance_wallet_outlined),
+          const Divider(color: Colors.white12, height: 18),
+          VexaInfoRow(label: 'Router', value: _prepared!['contractAddress']?.toString() ?? 'Unavailable', icon: Icons.route_outlined),
+          const Divider(color: Colors.white12, height: 18),
+          VexaInfoRow(label: 'Fee limit', value: () {
+            final tx = _prepared!['transaction'];
+            final raw = tx is Map ? tx['raw_data'] : null;
+            final fee = raw is Map ? raw['fee_limit'] : null;
+            return fee is num ? '${(fee / 1000000).toStringAsFixed(3)} TRX maximum' : 'Configured by Render';
+          }(), icon: Icons.local_gas_station_outlined),
+        ])),
+        const VexaNotice(message: 'The route has been refreshed. The minimum USDT amount is encoded in the transaction. Check the contract, input amount, recipient, router and fee limit before signing.', icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
         FilledButton.icon(onPressed: _busy ? null : _signSwap,
           icon: _busy ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.lock_outline_rounded),
           label: Text(_busy ? 'Signing and verifying…' : 'Sign and execute swap')),
