@@ -480,7 +480,11 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     return res.status(502).json({message:"TRON node returned an incomplete unsigned transaction; no signing authorization was stored"});
   }
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
-    operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:null,
+    operation:action==="approve"
+      ?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}
+      :action==="swap"
+        ?{tokenIn:String(req.body?.tokenIn||""),tokenOut:String(req.body?.tokenOut||""),amountInRaw:String(req.body?.amountInRaw||""),slippageBps:Number(req.body?.slippageBps??50)}
+        :null,
     unsignedRawDataHex:String(result.transaction.raw_data_hex).toLowerCase(),
     unsignedRawData:result.transaction.raw_data,
     expiresAt});
