@@ -110,6 +110,33 @@ void main() {
     expect(find.text(message), findsOneWidget);
     expect(find.text('Transaction writing is disabled by the operator. Enabled read features remain available.'), findsNothing);
   });
+  testWidgets('wallet operations explain when TRC-20 writes need a fee limit', (tester) async {
+    const reason = 'TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions';
+    final provider = _CapabilitiesAuthProvider({
+      'configurationReady': true,
+      'writes': true,
+      'nativeWrite': true,
+      'trxTransfer': true,
+      'tokenWrite': false,
+      'tokenWriteReason': reason,
+      'transfer': false,
+      'tokenWithdraw': false,
+      'transferFrom': false,
+      'approve': false,
+      'mint': false,
+      'burn': false,
+    });
+    await tester.pumpWidget(
+      ChangeNotifierProvider<authprovider>.value(
+        value: provider,
+        child: const MaterialApp(home: WalletOperationHub()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining(reason), findsWidgets);
+  });
+
   testWidgets('all wallet operation screens remain navigable when backend policy is unavailable', (tester) async {
     final provider = _CapabilitiesAuthProvider({
       'configurationReady': false,
