@@ -723,7 +723,7 @@ export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, acti
   return { enabled: true, reason: null };
 }
 
-export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network, allowRegisteredCustomToken = false }) {
+export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
   // Transaction construction is available to the authenticated wallet owner.
   // The user must still sign the exact payload and the contract enforces its own rules.
   const config = getNetworkConfig(network);
