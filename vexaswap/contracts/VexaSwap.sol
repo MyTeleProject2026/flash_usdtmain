@@ -37,9 +37,9 @@ contract VexaSwapPool {
     uint256 public constant FEE_NUMERATOR = 9970;
     uint256 public constant FEE_DENOMINATOR = 10000;
 
-    address public immutable factory;
-    address public immutable token0;
-    address public immutable token1;
+    address public factory;
+    address public token0;
+    address public token1;
     uint112 private reserve0;
     uint112 private reserve1;
     uint256 public totalSupply;
@@ -277,7 +277,7 @@ interface IVexaSwapPoolRouter {
 contract VexaSwapRouter {
     using VexaSwapSafeTransfer for address;
 
-    address public immutable factory;
+    address public factory;
     uint256 private unlocked = 1;
 
     modifier lock() {
