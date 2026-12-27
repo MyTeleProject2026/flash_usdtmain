@@ -269,6 +269,9 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         if (confirmed) {
           _prepared = null;
           _pendingSwapTxID = null;
+          _quote = null;
+          _amountRaw = null;
+          _authorizationReady = false;
         } else {
           _prepared = null;
           _pendingSwapTxID = result['transactionHash']?.toString();
@@ -300,7 +303,12 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
             : status == 'failed' || status == 'expired'
                 ? 'The swap transaction failed or expired. Transaction: $txID'
                 : 'Swap receipt is still pending. No second broadcast was attempted. Transaction: $txID';
-        if (confirmed || status == 'failed' || status == 'expired') _pendingSwapTxID = null;
+        if (confirmed || status == 'failed' || status == 'expired') {
+          _pendingSwapTxID = null;
+          _quote = null;
+          _amountRaw = null;
+          _authorizationReady = false;
+        }
       });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
