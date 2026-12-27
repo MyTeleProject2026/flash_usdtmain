@@ -5,6 +5,7 @@ import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
 import 'package:my_app/vexa_ui.dart';
 import 'package:my_app/wallet_swap_screen.dart';
+import 'package:my_app/operation_manager_screen.dart';
 
 class HomeScreen extends StatefulWidget {
  const HomeScreen({super.key, this.onNavigate, this.onOpenOperation});
@@ -595,6 +596,16 @@ if (_tokenBalances.isNotEmpty) ...[
           _actionTile(Icons.lock_outline_rounded, 'Backup', 'Wallet', () => widget.onNavigate?.call(3)),
           const SizedBox(width: 10),
           _actionTile(Icons.swap_horizontal_circle_rounded, 'Swap', 'Tokens', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletSwapScreen()))),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          _actionTile(Icons.settings_suggest_rounded, 'Manager', 'Settings', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OperationManagerScreen()))),
+          const SizedBox(width: 10),
+          const Expanded(child: SizedBox()),
+          const SizedBox(width: 10),
+          const Expanded(child: SizedBox()),
+          const SizedBox(width: 10),
+          const Expanded(child: SizedBox()),
         ]),
         const SizedBox(height: 20),
         const VexaSectionTitle('Wallet resources', subtitle: 'Live TRON account resources'),
