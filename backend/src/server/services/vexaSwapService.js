@@ -190,6 +190,50 @@ export async function buildUnsignedVexaPoolCreation({tokenA,tokenB,signerAddress
     operation:{tokenA:a,tokenB:b,factoryAddress:config.factoryAddress},
     signingRequired:true,broadcastByServer:false};
 }
+
+export async function buildUnsignedVexaRemoveLiquidity({tokenA,tokenB,liquidityRaw,slippageBps=100,signerAddress,network=null}){
+  const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
+  if(config.feeLimit==null)throw Object.assign(new Error("TRON_FEE_LIMIT must be configured before preparing liquidity withdrawal."),{status:503,expose:true});
+  if(!networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED",config.network,false)){
+    const error=new Error("VexaSwap liquidity withdrawals are disabled by TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED.");
+    error.status=403;error.expose=true;throw error;
+  }
+  const signer=normalizeAddress(web,signerAddress);
+  const info=await getVexaSwapPoolInfo({tokenA,tokenB,signerAddress:signer,network:config.network});
+  if(!info.exists)throw Object.assign(new Error("No VexaSwap pool exists for this token pair."),{status:404,expose:true});
+  const liquidity=asBigInt(liquidityRaw,"liquidityRaw");
+  const balance=BigInt(info.lpBalanceRaw||"0");
+  const supply=BigInt(info.totalSupplyRaw),reserve0=BigInt(info.reserve0Raw),reserve1=BigInt(info.reserve1Raw);
+  if(liquidity<=0n||liquidity>balance||liquidity>=supply){
+    const error=new Error("LP withdrawal amount must be positive, no greater than your LP balance, and less than total pool supply.");
+    error.status=400;error.expose=true;throw error;
+  }
+  const amount0=liquidity*reserve0/supply,amount1=liquidity*reserve1/supply;
+  const bps=Number(slippageBps);
+  if(!Number.isInteger(bps)||bps<1||bps>5000)throw Object.assign(new Error("Slippage tolerance must be between 1 and 5000 basis points."),{status:400,expose:true});
+  const minAmount0=amount0*BigInt(10000-bps)/10000n;
+  const minAmount1=amount1*BigInt(10000-bps)/10000n;
+  const built=await web.transactionBuilder.triggerSmartContract(
+    info.poolAddress,"removeLiquidity(uint256,uint256,uint256,address)",
+    {feeLimit:config.feeLimit,callValue:0,shouldPollResponse:false},
+    [
+      {type:"uint256",value:liquidity.toString()},
+      {type:"uint256",value:minAmount0.toString()},
+      {type:"uint256",value:minAmount1.toString()},
+      {type:"address",value:signer}
+    ],signer
+  );
+  if(!built?.result?.result||!built.transaction?.txID||!built.transaction?.raw_data_hex){
+    const error=new Error("The TRON RPC did not return a complete unsigned liquidity withdrawal transaction.");
+    error.status=502;error.expose=true;throw error;
+  }
+  return {network:config.network,chainId:config.chainId,action:"vexaswap-remove-liquidity",
+    contractAddress:info.poolAddress,signerAddress:signer,transaction:built.transaction,
+    operation:{...info,liquidityRaw:liquidity.toString(),expectedAmount0Raw:amount0.toString(),
+      expectedAmount1Raw:amount1.toString(),minAmount0Raw:minAmount0.toString(),minAmount1Raw:minAmount1.toString()},
+    signingRequired:true,broadcastByServer:false};
+}
+
 export async function buildUnsignedVexaAddLiquidity({tokenA,tokenB,amount0Raw,amount1Raw,slippageBps=100,signerAddress,network=null}){
   const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
   if(config.feeLimit==null)throw Object.assign(new Error("TRON_FEE_LIMIT must be configured before preparing liquidity transactions."),{status:503,expose:true});
