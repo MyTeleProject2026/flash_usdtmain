@@ -192,7 +192,7 @@ test("generic history credentials override the shared RPC credential for history
   );
 }));
 
-test("legacy provider-specific and network-scoped key variables are ignored", () => withEnv({
+test("legacy provider-specific keys stay ignored while suffixed profile credentials are supported", () => withEnv({
   ...base, TRON_NETWORK:"mainnet",
   TRONGRID_API_KEY:"legacy-provider-secret",
   "TRON-PRO-API-KEY":"legacy-provider-secret",
@@ -200,7 +200,7 @@ test("legacy provider-specific and network-scoped key variables are ignored", ()
   TRON_HISTORY_API_KEY_HEADER_MAINNET:"TRON-PRO-API-KEY"
 }, () => {
   assert.deepEqual(getProviderHeaders("mainnet", "https://rpc.operator.example"), {});
-  assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {});
+  assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {"TRON-PRO-API-KEY":"legacy-history-secret"});
 }));
 
 test("provider diagnostics classify HTTP 405 as an incompatible endpoint method", () => {
