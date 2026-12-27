@@ -10,20 +10,18 @@ const rawDataHex = "0a0b0c";
 const txID = createHash("sha256").update(Buffer.from(rawDataHex, "hex")).digest("hex");
 
 function fixture(overrides = {}) {
-  const transaction = {
-    txID,
-    raw_data_hex: rawDataHex,
-    raw_data: {
-      expiration: now + 60_000,
-      contract: [{
-        type: "TriggerSmartContract",
-        parameter: { value: { owner_address: ownerAddressHex, contract_address: "41" + "b".repeat(40) } },
-      }],
-    },
+  const rawData = {
+    expiration: now + 60_000,
+    contract: [{
+      type: "TriggerSmartContract",
+      parameter: { value: { owner_address: ownerAddressHex, contract_address: "41" + "b".repeat(40) } },
+    }],
   };
+  const transaction = { txID, raw_data_hex: rawDataHex, raw_data: rawData };
   const prepared = {
     txID, status: "prepared", action: "transfer", signerAddress: loginAddress,
     network: "operator-network", chainId: "operator-chain", expiresAt: new Date(now + 120_000),
+    unsignedRawDataHex: rawDataHex, unsignedRawData: structuredClone(rawData),
   };
   return {
     transaction, loginAddress, network: "operator-network", chainId: "operator-chain",
@@ -105,4 +103,18 @@ test("rejects missing, malformed and unsupported contract structures", () => {
   const malformed = fixture();
   malformed.transaction.raw_data.contract[0].parameter.value.owner_address = "not-an-address";
   assert.throws(() => validatePreparedWalletAuthorization(malformed), /owner does not match/);
+});
+
+
+test("rejects altered raw_data metadata even when the supplied txID and raw_data_hex are unchanged", () => {
+  const input = fixture();
+  input.transaction.raw_data.contract[0].parameter.value.contract_address = "41" + "d".repeat(40);
+  assert.throws(() => validatePreparedWalletAuthorization(input), /immutable preparation/);
+});
+
+test("rejects legacy preparation records without a persisted unsigned payload", () => {
+  const input = fixture();
+  delete input.prepared.unsignedRawDataHex;
+  delete input.prepared.unsignedRawData;
+  assert.throws(() => validatePreparedWalletAuthorization(input), /immutable preparation/);
 });
