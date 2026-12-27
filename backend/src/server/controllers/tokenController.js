@@ -6,7 +6,7 @@ import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -339,7 +339,20 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
-    : await buildUnsignedTokenTransaction({...req.body,action,network:req.body?.network});
+    : await (async()=>{
+      const config=getNetworkConfig(req.body?.network);
+      const web=getTronWeb(config.network);
+      const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
+      const allowRegisteredCustomToken=isUserRegisteredCustomToken({
+        customTokens:req.user?.customTokens,
+        contractAddress,
+        network:config.network,
+        tronWeb:web
+      });
+      return buildUnsignedTokenTransaction({
+        ...req.body,action,network:config.network,allowRegisteredCustomToken
+      });
+    })();
   const walletWeb=getTronWeb(result.network);
   const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
   if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
