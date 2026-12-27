@@ -548,6 +548,15 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
   }
   const expiresAt=new Date(Date.now()+5*60*1000);
+  if(action==="approve"&&String(req.body?.spenderAddress||"").trim()===SUN_TRON_MAINNET_PERMIT2){
+    const pendingApproval=await PreparedTransaction.findOne({
+      userId:req.user._id,action:"approve",network:result.network,signerAddress:result.signerAddress,
+      contractAddress:result.contractAddress,"operation.spenderAddress":SUN_TRON_MAINNET_PERMIT2,
+      status:{$in:["prepared","signing","signed","broadcasting","broadcast_unknown","submitted"]},
+      $or:[{expiresAt:{$gt:new Date()}},{status:{$in:["broadcasting","broadcast_unknown","submitted"]}}]
+    }).sort({createdAt:-1});
+    if(pendingApproval)return res.status(409).json({message:"A token-to-Permit2 approval is already prepared or awaiting confirmation. Check the existing transaction instead of creating another.",txID:pendingApproval.txID,status:pendingApproval.status});
+  }
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:null,
     expiresAt});
