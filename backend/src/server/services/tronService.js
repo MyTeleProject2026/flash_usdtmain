@@ -363,17 +363,18 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   const registryToken = configuredTokens.find(item =>
     item && item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
   );
-  // Always attach the selected network to registry entries. Without this,
-  // market-price lookup could accidentally read the default TRON_NETWORK
-  // settings when the user selected a different enabled profile in the app.
+  const isPrimaryContract = Boolean(config.contractAddress && normalize(config.contractAddress) === normalize(contractAddress));
+  // Always attach the selected network to registry entries. The deployment's
+  // default price is inherited only by its primary contract, never by unrelated
+  // contracts that happen to be listed in TRON_TOKENS_JSON.
   const tokenConfig = registryToken ? {
     ...registryToken,
     network: config.network,
-    priceSource: registryToken.priceSource ?? config.priceSource ?? "none",
+    priceSource: registryToken.priceSource ?? (isPrimaryContract ? config.priceSource : "none"),
     priceNetwork: registryToken.priceNetwork ?? config.priceNetwork ?? "",
-    priceUsd: registryToken.priceUsd ?? config.priceUsd ?? null,
+    priceUsd: registryToken.priceUsd ?? (isPrimaryContract ? config.priceUsd : null),
     priceEnabled: config.priceEnabled !== false && registryToken.priceEnabled !== false
-  } : (normalize(config.contractAddress) === normalize(contractAddress) ? {
+  } : (isPrimaryContract ? {
     network: config.network,
     contractAddress,
     decimals: config.decimals,

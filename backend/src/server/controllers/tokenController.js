@@ -124,10 +124,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
   error.status=409;throw error;
  }
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig:tokenConfig||{priceNetwork:config.priceNetwork}}); }
+ try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
-  price={priceUsd:null,source:tokenConfig?.priceSource||process.env.TRON_TOKEN_PRICE_SOURCE||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
+  price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
  const balance=formatUnits(raw,decimals);
  res.json({
@@ -191,7 +191,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
    let price;
-   try { price=await getTokenMarketPrice({contractAddress,tokenConfig:tokenConfig||{priceNetwork:config.priceNetwork}}); }
+   try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
    catch(error) {
     console.warn("Token market-price lookup unavailable:", error.message);
     price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};

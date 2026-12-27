@@ -35,3 +35,32 @@ test("only the authenticated user's registered custom token receives the scoped 
   assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"TUnregistered",network:"nile",tronWeb}),false);
   assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"invalid",network:"nile",tronWeb}),false);
 });
+
+test("deployment-wide operator price applies only to the primary configured contract",()=>withEnv({
+  TRON_NETWORK:"active-network",
+  TRON_CONTRACT_ADDRESS:"TPrimary",
+  TRON_TOKEN_PRICE_SOURCE:"operator-configured",
+  TRON_TOKEN_PRICE_USD:"1",
+  TRON_TOKENS_JSON:JSON.stringify([
+    {contractAddress:"TPrimary",symbol:"MAIN"},
+    {contractAddress:"TCustom",symbol:"CUSTOM"}
+  ])
+},()=>{
+  const tokens=getConfiguredTokens();
+  const primary=tokens.find(token=>token.contractAddress==="TPrimary");
+  const custom=tokens.find(token=>token.contractAddress==="TCustom");
+  assert.equal(primary.priceSource,"operator-configured");
+  assert.equal(primary.priceUsd,"1");
+  assert.equal(custom.priceSource,"none");
+  assert.equal(custom.priceUsd,null);
+}));
+
+test("unregistered custom tokens never inherit the deployment-wide operator price",async()=>withEnv({
+  TRON_TOKEN_PRICE_SOURCE:"operator-configured",
+  TRON_TOKEN_PRICE_USD:"1"
+},async()=>{
+  const result=await getTokenMarketPrice({contractAddress:"TUserAdded"});
+  assert.equal(result.priceUsd,null);
+  assert.equal(result.source,null);
+  assert.match(result.unavailableReason,/No price is configured/);
+}));
