@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
-import 'package:my_app/wallet_swap_screen.dart';
 import 'package:my_app/operation_manager_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -381,7 +380,6 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
 
   bool _enabled(String action) {
     if(_capabilities==null||_capabilities!['configurationReady']!=true)return false;
-    if(action=='swap') return _capabilities!['writes']==true&&_capabilities!['tokenWrite']==true;
     final flag=switch(action){
       'send'||'transfer'=>'transfer',
       'withdraw'=>'tokenWithdraw',
@@ -406,7 +404,6 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
     ('burn', 'Burn', 'Burn tokens you hold', Icons.local_fire_department_outlined),
     ('approve', 'Approve', 'Set spender allowance', Icons.verified_user_outlined),
     ('withdraw', 'Withdraw', 'Withdraw TRC-20 tokens', Icons.account_balance_wallet_outlined),
-    ('swap', 'Swap', 'Exchange tokens through SunSwap V2 liquidity', Icons.swap_horizontal_circle_rounded),
   ];
 
   @override
@@ -464,7 +461,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           borderRadius: BorderRadius.circular(16),
           // Navigation is always available. The operation screen explains
           // backend permission/configuration errors when the user submits.
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => item.$1 == 'swap' ? const WalletSwapScreen() : WalletOperationScreen(action: item.$1))),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
               child: Icon(item.$4, color: VexaColors.cyan)),
