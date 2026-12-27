@@ -595,8 +595,9 @@ export function assertNetworkWritesEnabled(action, networkOverride = null) {
 }
 
 export function assertBalanceWriteEnabled(action, networkOverride = null) {
-  // The action-specific flag plus TRON_WRITES_ENABLED are the only write
-  // permission gates. Legacy balance-write switches are intentionally ignored.
+  // Validate that the selected network profile is usable. The operation-specific
+  // permission is enforced by assertNetworkWritesEnabled; there is no global
+  // TRON_WRITES_ENABLED gate. Legacy balance-write switches are ignored.
   getNetworkConfig(networkOverride);
 }
 

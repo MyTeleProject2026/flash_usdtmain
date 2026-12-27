@@ -2,13 +2,15 @@
 
 The backend does not select a particular chain or provider in source code. Render environment variables are the operator-controlled source of truth.
 
-## Switch standard TRON profiles using booleans
+## Configure and select TRON network profiles
 
-You may leave your current `TRON_NETWORKS_JSON` value in place. Configure `TRON_NETWORK_MAINNET_ENABLED`, `TRON_NETWORK_NILE_ENABLED`, and `TRON_NETWORK_SHASTA_ENABLED`; exactly one must be `true`. The backend automatically chooses that profile and merges it with any existing JSON profile data. You do not need to change `TRON_NETWORK` or edit the JSON when switching among these standard profiles. Keep `TRON_NETWORK_ENABLED=true` and the relevant class gate(s) enabled. Set both class gates true if you want future mainnet/testnet switching to require changing only the three profile booleans.
+For multiple networks, define `TRON_NETWORKS_JSON` as a non-empty JSON array. Every entry must have a unique `network` label, its own `enabled: true` setting, an HTTPS `rpcUrl`, and a `chainId`. The selected profile is the value of `TRON_NETWORK`, or the explicit `network` supplied to an API request. A profile marked `enabled: false` is unavailable. The backend does not infer or automatically choose a network from separate Mainnet/Nile/Shasta boolean switches.
 
-For example, Nile active: mainnet=false, Nile=true, Shasta=false. To switch to mainnet, set mainnet=true and Nile/Shasta=false. If none or more than one profile switch is true, the backend rejects selection rather than guessing. These switches do not enable transactions; keep `TRON_WRITES_ENABLED` and every operation-specific write flag false unless separately authorized.
+Each profile can supply its own REST/history URLs, contract address, decimals, fee limit, token pricing settings, and fallback `permissions` map. Per-profile Render variables use names such as `TRON_MAINNET_RPC_URL` and `TRON_NILE_TRANSFER_ENABLED`; the suffix form, such as `TRON_TRANSFER_ENABLED_NILE`, is also supported. Network-specific permission variables take precedence over generic Render variables, which take precedence over the profile JSON permission map.
 
-Per-profile RPCs use the existing `SWIFTNODES_TRON_RPC_URL`, `SWIFTNODES_TRON_NILE_RPC_URL`, and `SWIFTNODES_TRON_SHASTA_RPC_URL` variables (with the documented dedicated fallback for Nile). Optional `TRON_CHAIN_ID_MAINNET/NILE/SHASTA`, `TRON_API_URL_MAINNET/NILE/SHASTA`, and `TRON_CONTRACT_ADDRESS_MAINNET/NILE/SHASTA` keep chain metadata and contracts isolated. Do not reuse a mainnet token contract on testnet.
+If `TRON_NETWORKS_JSON` is not set, the backend uses the legacy single-network variables (`TRON_NETWORK`, `TRON_NETWORK_ENABLED`, `TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, and `TRON_CONTRACT_ADDRESS`). In this legacy mode, `TRON_NETWORK_ENABLED=true` is required. The multi-profile mode instead relies on each profile's `enabled` property and does not use the legacy global network switch.
+
+Do not reuse a Mainnet token contract on a test network. Keep provider credentials in Render secrets, not in profile JSON or URLs.
 
 ## Select an active network profile
 
@@ -45,7 +47,7 @@ Set `TRON_NETWORK_ENABLED=true`, enable the matching `TRON_MAINNET_ENABLED` or `
 ]
 ```
 
-The app can select any profile marked `enabled: true` in `TRON_NETWORKS_JSON`; the selected profile is sent with each read and transaction request. `TRON_NETWORK` is the optional default profile used when a user has not selected one. `TRON_NETWORK_ENABLED=true` is the global operator gate; setting it to false disables every profile. A profile with `enabled: false` is unavailable even when the global gate is enabled. Each profile supplies its own RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract, decimals, price-network identifier and fee limit. Provider keys remain separate Render secrets; the JSON stores only environment-variable names. If `TRON_NETWORKS_JSON` is empty, the existing single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported and only the configured `TRON_NETWORK` can be used.
+The app can select any profile marked `enabled: true` in `TRON_NETWORKS_JSON`; the selected profile is sent with each read and transaction request. `TRON_NETWORK` is the default profile when a request does not specify one. In multi-profile mode, each profile's `enabled` property controls its availability; `TRON_NETWORK_ENABLED` is not a global gate for this mode. Each profile supplies its own RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract, decimals, price-network identifier and fee limit. Provider keys remain separate Render secrets; the JSON stores only environment-variable names. If `TRON_NETWORKS_JSON` is unset, the legacy single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported and `TRON_NETWORK_ENABLED=true` is required.
 
 RPC and REST endpoints must use HTTPS. The REST endpoint is required for account history; the RPC endpoint is required for contract reads and transactions.
 
@@ -95,7 +97,7 @@ A contract without returned market data keeps its real on-chain balance, but its
 
 ## Permissions
 
-Network access requires `TRON_NETWORK_ENABLED=true`. Read features are controlled separately by `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED`, `TRON_TRANSACTION_HISTORY_ENABLED`, and `TRON_TRANSACTION_VERIFY_ENABLED`.
+In multi-profile mode, network access requires the selected profile's `enabled: true`; in legacy single-network mode, `TRON_NETWORK_ENABLED=true` is required. Read features are controlled separately by `TRON_BALANCE_READ_ENABLED`, `TRON_NATIVE_BALANCE_READ_ENABLED`, `TRON_ALLOWANCE_ENABLED`, `TRON_TOKEN_INFO_ENABLED`, `TRON_TRANSACTION_HISTORY_ENABLED`, and `TRON_TRANSACTION_VERIFY_ENABLED`.
 
 Transaction preparation is controlled by the matching operation switch (`TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, or `TRON_BURN_ENABLED`) for the selected profile. There is no mandatory global `TRON_WRITES_ENABLED` gate, and legacy balance-write switches do not gate these operations. An explicit network-specific Render switch takes precedence over a generic Render switch; generic Render switches take precedence over the profile JSON `permissions` fallback. In legacy single-network mode, `TRON_NETWORK_ENABLED=true` is still required. The connected wallet must still sign. Contract owner/minter roles, balances, allowances, network fees and contract method support remain authoritative.
 
