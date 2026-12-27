@@ -153,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen>{
         final contractAddress=item['contractAddress']?.toString()??'';
         try {
          final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
-         return <String,dynamic>{...item,...balance,'available':true};
+         return <String,dynamic>{...item,...balance,'available':balance['balanceAvailable']==true,'balanceError':balance['balanceAvailable']==true?null:(balance['balanceUnavailableReason']?.toString()??'On-chain balance could not be read')};
         } catch(error) {
          return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
         }
@@ -219,8 +219,12 @@ class _HomeScreenState extends State<HomeScreen>{
   final whole=parts.first.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+',');
   return parts.length>1?whole+'.'+parts[1]:whole;
  }
- String _formatUsd(Object? value) {
-  if(value==null)return 'Not configured';
+ String _formatUsd(Object? value, {bool balanceAvailable=true, bool priceAvailable=true}) {
+  if(value==null){
+   if(!balanceAvailable&&priceAvailable)return 'Balance unavailable';
+   if(!priceAvailable)return 'Price not configured';
+   return 'USD value unavailable';
+  }
   final raw=value.toString().replaceFirst(r'$', '');
   final parts=raw.split('.');
   final whole=parts.first.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+',');
@@ -262,6 +266,9 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenBalance=_token?['balance']?.toString() ?? '—';
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
+  final estimatedUsdLabel=_token==null
+    ?'Waiting for balance'
+    :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final pricedTokenCents = _tokenBalances
@@ -426,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen>{
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('ESTIMATED USD VALUE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(_formatUsd(usdValue), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text(estimatedUsdLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -444,7 +451,7 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
           ]),
         ),
-if (combinedUsdCents != null) ...[
+if (_tokenBalances.isNotEmpty) ...[
           const SizedBox(height: 12),
           VexaPanel(child: Row(children: [
             const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
@@ -452,9 +459,9 @@ if (combinedUsdCents != null) ...[
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text(_formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              Text(combinedUsdCents == null ? 'Unavailable' : _formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
-              Text('${pricedTokenCents.length} quoted token balance(s). Estimate only; not a redeemable USD or USDT balance.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or price is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
@@ -485,6 +492,8 @@ if (combinedUsdCents != null) ...[
                       Text('${_formatPrice(item['marketPriceUsd'])} / token',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
+                    if(item['usdValue']==null && item['balanceAvailable']!=true && item['marketPriceUsd']!=null)
+                      const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                   ]),
