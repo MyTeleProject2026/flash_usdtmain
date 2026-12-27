@@ -395,6 +395,13 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   trxTransfer:true,
   approve:tokenActionReady,
   transferFrom:tokenActionReady,
+  vexaswapEnabled:vexaswapConfigured,
+  vexaswapSwap,
+  vexaswapPoolCreate,
+  vexaswapLiquidity,
+  vexaswapLiquidityWithdraw,
+  vexaswapFactoryAddress:vexaswapConfigured?vexaswapFactoryAddress:null,
+  vexaswapRouterAddress:vexaswapConfigured?vexaswapRouterAddress:null,
   mint:tokenActionReady,
   burn:tokenActionReady,
   permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
@@ -707,6 +714,54 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"").toUpperCase();
   let status=classifyConfirmedReceipt(receiptResult);
   let effectVerification=null;
+  let vexaSwapEffect=null;
+  if(status==="confirmed"&&prepared.action.startsWith("vexaswap")){
+    try{
+      if(prepared.action==="vexaswap"){
+        vexaSwapEffect=verifyVexaSwapOutput({
+          logs:info.log||[],web,operation:prepared.operation,
+          signerAddress:prepared.signerAddress
+        });
+      }else if(prepared.action==="vexaswap-create-pool"){
+        const pool=await getVexaSwapPoolInfo({
+          tokenA:prepared.operation?.tokenA,tokenB:prepared.operation?.tokenB,
+          signerAddress:prepared.signerAddress,network:prepared.network
+        });
+        vexaSwapEffect={verified:pool.exists===true,poolAddress:pool.poolAddress||null,reason:pool.exists?null:"Factory has not exposed the created pool yet"};
+      }else if(prepared.action==="vexaswap-add-liquidity"){
+        const previous=prepared.operation||{};
+        const pool=await getVexaSwapPoolInfo({
+          tokenA:previous.tokenA,tokenB:previous.tokenB,
+          signerAddress:prepared.signerAddress,network:prepared.network
+        });
+        const increased=pool.exists===true&&
+          BigInt(pool.reserve0Raw)>BigInt(previous.reserve0Raw||"0")&&
+          BigInt(pool.reserve1Raw)>BigInt(previous.reserve1Raw||"0")&&
+          BigInt(pool.totalSupplyRaw)>BigInt(previous.totalSupplyRaw||"0");
+        vexaSwapEffect={verified:increased,poolAddress:pool.poolAddress||null,
+          reserve0Raw:pool.reserve0Raw||null,reserve1Raw:pool.reserve1Raw||null,
+          liquiditySupplyRaw:pool.totalSupplyRaw||null,
+          reason:increased?null:"Pool reserves and LP supply have not yet reflected the confirmed liquidity deposit"};
+      }else if(prepared.action==="vexaswap-remove-liquidity"){
+        const previous=prepared.operation||{};
+        const pool=await getVexaSwapPoolInfo({
+          tokenA:previous.tokenA,tokenB:previous.tokenB,
+          signerAddress:prepared.signerAddress,network:prepared.network
+        });
+        const decreased=pool.exists===true&&
+          BigInt(pool.reserve0Raw)<BigInt(previous.reserve0Raw||"0")&&
+          BigInt(pool.reserve1Raw)<BigInt(previous.reserve1Raw||"0")&&
+          BigInt(pool.totalSupplyRaw)<BigInt(previous.totalSupplyRaw||"0");
+        vexaSwapEffect={verified:decreased,poolAddress:pool.poolAddress||null,
+          reserve0Raw:pool.reserve0Raw||null,reserve1Raw:pool.reserve1Raw||null,
+          liquiditySupplyRaw:pool.totalSupplyRaw||null,
+          reason:decreased?null:"Pool reserves and LP supply have not yet reflected the confirmed LP withdrawal"};
+      }
+    }catch(error){
+      vexaSwapEffect={verified:false,reason:error.message||"VexaSwap effect could not be verified"};
+    }
+    if(!vexaSwapEffect?.verified)status="pending";
+  }
   // A successful solidified APPROVE receipt is not enough by itself: verify
   // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
@@ -720,14 +775,32 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
-    await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
+    const transactionUpdate={$set:{
+      status,blockNumber:info.blockNumber??null,
+      blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,
+      failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null
+    }};
+    if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
+      transactionUpdate.$set["operation.actualAmountOutRaw"]=vexaSwapEffect.amountOutRaw;
+      transactionUpdate.$set["operation.actualOutputVerifiedAt"]=new Date();
+    }
+    if(status==="confirmed"&&prepared.action==="vexaswap-create-pool"&&vexaSwapEffect?.verified){
+      transactionUpdate.$set["operation.poolAddress"]=vexaSwapEffect.poolAddress;
+    }
+    if(status==="confirmed"&&(prepared.action==="vexaswap-add-liquidity"||prepared.action==="vexaswap-remove-liquidity")&&vexaSwapEffect?.verified){
+      transactionUpdate.$set["operation.verifiedReserve0Raw"]=vexaSwapEffect.reserve0Raw;
+      transactionUpdate.$set["operation.verifiedReserve1Raw"]=vexaSwapEffect.reserve1Raw;
+      transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
+    }
+    await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
     if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",
     receiptStatus:classifyConfirmedReceipt(receiptResult),
     finality:status==="pending"?(effectVerification?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
-    effectVerification,
+    effectVerification,vexaSwapEffect,
+    actualAmountOutRaw:vexaSwapEffect?.verified?vexaSwapEffect.amountOutRaw:null,
     broadcastSeen:true,receiptResult:receiptResult||null,
     blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null
   });
