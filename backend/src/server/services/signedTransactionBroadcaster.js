@@ -12,7 +12,15 @@ function fail(status, message) {
  * verification when sendRawTransaction is called; the server never receives a
  * private key.
  */
-export function validateSignedTransaction({ transaction, prepared, web, network, chainId, now = Date.now() }) {
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalJson(value[key])]));
+  }
+  return value;
+}
+
+export function validateSignedTransaction({ transaction, prepared, web, network, chainId, expectedTransaction = null, now = Date.now() }) {
   if (!transaction || typeof transaction !== "object" ||
       !/^[0-9a-f]{64}$/i.test(String(transaction.txID || "")) ||
       typeof transaction.raw_data_hex !== "string" ||
@@ -21,6 +29,16 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   }
   const txID = createHash("sha256").update(Buffer.from(transaction.raw_data_hex, "hex")).digest("hex");
   if (txID !== String(transaction.txID).toLowerCase()) fail(400, "Signed transaction data does not match its transaction ID");
+  if (!transaction.raw_data || typeof transaction.raw_data !== "object" || Array.isArray(transaction.raw_data)) {
+    fail(400, "Signed transaction raw data is missing or malformed");
+  }
+  if (expectedTransaction) {
+    if (String(expectedTransaction.txID || "").toLowerCase() !== txID ||
+        String(expectedTransaction.raw_data_hex || "").toLowerCase() !== transaction.raw_data_hex.toLowerCase() ||
+        JSON.stringify(canonicalJson(expectedTransaction.raw_data)) !== JSON.stringify(canonicalJson(transaction.raw_data))) {
+      fail(400, "Signed transaction changed the exact unsigned transaction approved by the wallet");
+    }
+  }
   if (!Array.isArray(transaction.signature) || transaction.signature.length !== 1 ||
       !/^[0-9a-f]{130}$/i.test(String(transaction.signature[0] || ""))) {
     fail(400, "Exactly one valid 65-byte TRON transaction signature is required");
