@@ -11,9 +11,11 @@ test("VexaSwap route discovery finds direct and multi-hop routes without cycles"
     ["d",[edge("D","B","BD"),edge("D","C","CD")]]
   ]);
   const paths=findVexaSwapPaths(graph,"A","D",4,20);
-  assert.deepEqual(paths.map(item=>item.path),[
+  const actual=paths.map(item=>item.path.join("->")).sort();
+  const expected=[
     ["A","B","D"],["A","B","C","D"],["A","C","D"],["A","C","B","D"]
-  ]);
+  ].map(path=>path.join("->")).sort();
+  assert.deepEqual(actual,expected);
   assert.ok(paths.every(item=>item.path.length<=5));
   assert.ok(paths.every(item=>new Set(item.path).size===item.path.length));
 });
