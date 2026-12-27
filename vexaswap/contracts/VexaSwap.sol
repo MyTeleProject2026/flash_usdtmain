@@ -257,3 +257,90 @@ contract VexaSwapFactory {
         emit PoolCreated(token0, token1, pool, allPools.length);
     }
 }
+
+
+interface IVexaSwapPoolRouter {
+    function getAmountOut(address tokenIn, uint256 amountIn) external view returns (uint256);
+    function swapExactInput(address tokenIn, uint256 amountIn, uint256 minAmountOut, address recipient) external returns (uint256);
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+}
+
+/// @notice Stateless multi-hop router. Users approve this router for the exact
+/// input amount; it grants each pool only the exact amount needed for that hop.
+contract VexaSwapRouter {
+    using VexaSwapSafeTransfer for address;
+
+    address public immutable factory;
+    uint256 private unlocked = 1;
+
+    modifier lock() {
+        require(unlocked == 1, "VexaSwap: ROUTER_LOCKED");
+        unlocked = 0;
+        _;
+        unlocked = 1;
+    }
+
+    constructor(address factoryAddress) {
+        require(factoryAddress != address(0), "VexaSwap: ZERO_FACTORY");
+        factory = factoryAddress;
+    }
+
+    function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts) {
+        require(path.length >= 2 && path.length <= 5, "VexaSwap: INVALID_PATH");
+        amounts = new uint256[](path.length);
+        amounts[0] = amountIn;
+        for (uint256 i = 0; i + 1 < path.length; i++) {
+            address pool = IVexaSwapFactoryRouter(factory).getPool(path[i], path[i + 1]);
+            require(pool != address(0), "VexaSwap: POOL_NOT_FOUND");
+            amounts[i + 1] = IVexaSwapPoolRouter(pool).getAmountOut(path[i], amounts[i]);
+        }
+    }
+
+    function swapExactTokensForTokens(
+        uint256 amountIn,
+        uint256 minAmountOut,
+        address[] calldata path,
+        address recipient,
+        uint256 deadline
+    ) external lock returns (uint256 amountOut) {
+        require(block.timestamp <= deadline, "VexaSwap: EXPIRED");
+        require(path.length >= 2 && path.length <= 5, "VexaSwap: INVALID_PATH");
+        require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
+        require(amountIn > 0, "VexaSwap: ZERO_INPUT");
+
+        uint256 beforeInput = IVexaSwapTRC20(path[0]).balanceOf(address(this));
+        path[0].safeTransferFrom(msg.sender, address(this), amountIn);
+        uint256 currentAmount = IVexaSwapTRC20(path[0]).balanceOf(address(this)) - beforeInput;
+        require(currentAmount > 0, "VexaSwap: ZERO_RECEIVED");
+
+        for (uint256 i = 0; i + 1 < path.length; i++) {
+            address pool = IVexaSwapFactoryRouter(factory).getPool(path[i], path[i + 1]);
+            require(pool != address(0), "VexaSwap: POOL_NOT_FOUND");
+            _approveExact(path[i], pool, currentAmount);
+            address hopRecipient = i + 2 == path.length ? recipient : address(this);
+            uint256 hopMinimum = i + 2 == path.length ? minAmountOut : 0;
+            currentAmount = IVexaSwapPoolRouter(pool).swapExactInput(
+                path[i], currentAmount, hopMinimum, hopRecipient
+            );
+            _approveExact(path[i], pool, 0);
+        }
+        require(currentAmount >= minAmountOut, "VexaSwap: SLIPPAGE");
+        amountOut = currentAmount;
+    }
+
+    function _approveExact(address token, address spender, uint256 amount) private {
+        (bool resetSuccess, bytes memory resetData) = token.call(
+            abi.encodeWithSignature("approve(address,uint256)", spender, 0)
+        );
+        require(resetSuccess && (resetData.length == 0 || abi.decode(resetData, (bool))), "VexaSwap: APPROVE_RESET_FAILED");
+        (bool success, bytes memory data) = token.call(
+            abi.encodeWithSignature("approve(address,uint256)", spender, amount)
+        );
+        require(success && (data.length == 0 || abi.decode(data, (bool))), "VexaSwap: APPROVE_FAILED");
+    }
+}
+
+interface IVexaSwapFactoryRouter {
+    function getPool(address tokenA, address tokenB) external view returns (address);
+}
