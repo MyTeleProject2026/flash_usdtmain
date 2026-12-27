@@ -48,7 +48,7 @@ test("registered custom tokens inherit a live market source but never a fixed op
   assert.equal(config.priceSource, "coingecko");
   assert.equal(config.priceNetwork, "tron");
   assert.equal(config.priceApiUrl, "https://prices.example/{network}/{addresses}");
-  assert.equal(config.priceUsd, undefined);
+  assert.equal(config.priceUsd, null);
 });
 
 test("registered custom tokens inherit the explicitly configured operator valuation", () => {
