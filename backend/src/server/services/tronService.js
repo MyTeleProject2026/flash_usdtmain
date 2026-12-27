@@ -1,4 +1,28 @@
 import TronWeb from "tronweb";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const serviceDirectory = path.dirname(fileURLToPath(import.meta.url));
+const tokenDevArtifactsDirectory = path.resolve(serviceDirectory, "../../../../token_dev/build/contracts");
+function readTokenDevArtifact(name) {
+  const artifactPath = path.join(tokenDevArtifactsDirectory, `${name}.json`);
+  const artifact = JSON.parse(readFileSync(artifactPath, "utf8"));
+  if (!artifact.contractName || !Array.isArray(artifact.abi) || typeof artifact.bytecode !== "string") {
+    throw new Error(`Invalid existing token_dev build artifact: ${name}.json`);
+  }
+  return artifact;
+}
+
+// Use the checked-in build outputs as-is. This deliberately does not invoke
+// TronBox, solc, migrations, or alter any file under token_dev.
+export const TOKEN_DEV_COMPILED_ARTIFACTS = Object.freeze({
+  FlashUSDT: readTokenDevArtifact("FlashUSDT"),
+  TRC20: readTokenDevArtifact("TRC20"),
+  ITRC20: readTokenDevArtifact("ITRC20"),
+  TRC20Detailed: readTokenDevArtifact("TRC20Detailed")
+});
+export const FLASHUSDT_ARTIFACT_ABI = TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.abi;
 
 // Render environment variables are the only permission authority.
 // Missing or malformed switches use explicit caller defaults. Security-sensitive
@@ -178,6 +202,21 @@ export const STANDARD_TRC20_ABI = [
   { constant: false, inputs: [{ name: 'newOwner', type: 'address' }], name: 'transferOwnership', outputs: [], payable: false, stateMutability: 'nonpayable', type: 'function' }
 ];
 
+function abiEntryKey(entry) {
+  return `${entry.type || "function"}:${entry.name || ""}(${(entry.inputs || []).map(input => input.type).join(",")})`;
+}
+
+// Prefer the checked-in compiled contract ABIs, then fill any missing
+// standard interface entries from the existing fallback. Duplicate signatures
+// are removed so TronWeb receives one unambiguous interface.
+export const TOKEN_DEV_TRC20_ABI = [...new Map([
+  ...TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.abi,
+  ...TOKEN_DEV_COMPILED_ARTIFACTS.TRC20.abi,
+  ...TOKEN_DEV_COMPILED_ARTIFACTS.ITRC20.abi,
+  ...TOKEN_DEV_COMPILED_ARTIFACTS.TRC20Detailed.abi,
+  ...STANDARD_TRC20_ABI
+].map(entry => [abiEntryKey(entry), entry])).values()];
+
 export function getProviderHeaders(networkOverride = null, endpointOverride = null, credentialScope = "rpc") {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
@@ -348,7 +387,7 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     let contract = null;
     try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
-      contract = await tronWeb.contract(STANDARD_TRC20_ABI, contractAddress);
+      contract = await tronWeb.contract(TOKEN_DEV_TRC20_ABI, contractAddress);
     }
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
