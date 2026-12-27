@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
   getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, getTokenContract,
-  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI
+  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
 const keys = [
@@ -144,6 +144,26 @@ test("maps each existing token write action to its independent Render switch", (
   assert.equal(getTokenActionFeatureFlag("mint"), "TRON_MINT_ENABLED");
   assert.equal(getTokenActionFeatureFlag("burn"), "TRON_BURN_ENABLED");
   assert.equal(getTokenActionFeatureFlag("unknown"), null);
+});
+
+test("existing token_dev build artifacts are loaded and merged into the runtime TRC-20 ABI without recompilation", () => {
+  assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.contractName, "FlashUSDT");
+  assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20.contractName, "TRC20");
+  assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.ITRC20.contractName, "ITRC20");
+  assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20Detailed.contractName, "TRC20Detailed");
+  assert.ok(TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.bytecode.length > 2);
+  const signatures = new Set(TOKEN_DEV_TRC20_ABI.map(entry =>
+    `${entry.name}(${(entry.inputs || []).map(input => input.type).join(",")})`
+  ));
+  for (const signature of [
+    "balanceOf(address)", "allowance(address,address)", "decimals()", "symbol()", "name()",
+    "totalSupply()", "transfer(address,uint256)", "approve(address,uint256)",
+    "transferFrom(address,address,uint256)", "mint(address,uint256)", "burn(uint256)",
+    "owner()", "transferOwnership(address)"
+  ]) {
+    assert.ok(signatures.has(signature), `missing compiled TRC-20 artifact method: ${signature}`);
+  }
+  assert.ok(FLASHUSDT_ARTIFACT_ABI.some(entry => entry.name === "mint"));
 });
 
 test("standard TRC-20 fallback exposes required read and write methods", () => {
