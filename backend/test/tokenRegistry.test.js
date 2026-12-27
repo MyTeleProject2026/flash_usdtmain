@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokens, getTokenMarketPrice } from "../src/server/services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../src/server/services/tokenRegistry.js";
 
 const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_TOKENS_JSON","TRON_TOKEN_PRICE_SOURCE","TRON_TOKEN_PRICE_USD","TRON_TOKEN_PRICE_NETWORK","TRON_TOKEN_PRICE_API_URL","TRON_TOKEN_PRICE_API_KEY","TRON_TOKEN_PRICE_API_KEY_HEADER","TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_ALLOWED_CONTRACT_ADDRESSES"];
 function withEnv(values,run){const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));for(const key of keys)delete process.env[key];Object.assign(process.env,values);try{return run();}finally{for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}}
@@ -18,3 +18,20 @@ test("reads an address-specific USD quote from a GeckoTerminal token response",a
 test("does not substitute another contract's USDT quote for the requested token",async()=>{const oldFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({data:{attributes:{token_prices:{TUsdt:"1.0000"}}}})});try{await withEnv({TRON_TOKEN_PRICE_SOURCE:"geckoterminal",TRON_TOKEN_PRICE_API_URL:"https://prices.example/{network}/{addresses}",TRON_TOKEN_PRICE_NETWORK:"tron"},async()=>{const result=await getTokenMarketPrice({contractAddress:"TCustom",tokenConfig:{network:"",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}"}});assert.equal(result.priceUsd,null);assert.match(result.unavailableReason,/exact network and contract address/);});}finally{globalThis.fetch=oldFetch;}});
 
 test("rejects an unscoped top-level price even when the response contains a USD value",async()=>{const oldFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({price_usd:"1.0000"})});try{await withEnv({TRON_TOKEN_PRICE_SOURCE:"geckoterminal",TRON_TOKEN_PRICE_API_URL:"https://prices.example/{network}/{addresses}",TRON_TOKEN_PRICE_NETWORK:"tron"},async()=>{const result=await getTokenMarketPrice({contractAddress:"TGeckoUnscoped",tokenConfig:{network:"",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}"}});assert.equal(result.priceUsd,null);assert.match(result.unavailableReason,/exact network and contract address/);});}finally{globalThis.fetch=oldFetch;}});
+
+
+test("only the authenticated user's registered custom token receives the scoped write-allowlist exception",()=>{
+  const addresses=new Map([
+    ["TRegistered","410000000000000000000000000000000000000001"],
+    ["TUnregistered","410000000000000000000000000000000000000002"]
+  ]);
+  const tronWeb={
+    isAddress:value=>addresses.has(value),
+    address:{toHex:value=>addresses.get(value)}
+  };
+  const customTokens=[{network:"nile",contractAddress:"TRegistered"}];
+  assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"TRegistered",network:"nile",tronWeb}),true);
+  assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"TRegistered",network:"mainnet",tronWeb}),false);
+  assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"TUnregistered",network:"nile",tronWeb}),false);
+  assert.equal(isUserRegisteredCustomToken({customTokens,contractAddress:"invalid",network:"nile",tronWeb}),false);
+});
