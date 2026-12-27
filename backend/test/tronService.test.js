@@ -182,12 +182,12 @@ test("rejects multiple fields mistakenly placed in the header-name setting", () 
   );
 }));
 
-test("history and RPC share the primary Render API key and header", () => withEnv({
+test("history and RPC share the primary Render API key and header on the same provider", () => withEnv({
   ...base, TRON_RPC_URL:"https://api.trongrid.io", TRON_API_URL:"https://api.trongrid.io",
-  TRON_API_KEY:"shared-render-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY",
-  TRON_HISTORY_API_KEY:"stale-history-secret", TRON_HISTORY_API_KEY_HEADER:"X-Old-History-Key"
+  TRON_API_KEY:"shared-render-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY"
 }, () => {
   assert.deepEqual(getProviderHeaders("operator-network", "https://api.trongrid.io"), {"TRON-PRO-API-KEY":"shared-render-secret"});
+  assert.deepEqual(getProviderHeaders("operator-network", "https://api.trongrid.io", "history"), {"TRON-PRO-API-KEY":"shared-render-secret"});
 }));
 
 
