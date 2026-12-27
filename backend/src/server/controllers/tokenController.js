@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, getSunSwapV2Quote, buildUnsignedSwapTransaction } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -399,6 +399,16 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   multiNetworkProfiles:true
  });
 });
+export const getSwapQuote=asyncHandler(async(req,res)=>{
+ const quote=await getSunSwapV2Quote({
+  tokenIn:String(req.query.tokenIn||"").trim(),
+  tokenOut:String(req.query.tokenOut||"").trim(),
+  amountInRaw:String(req.query.amountInRaw||"").trim(),
+  slippageBps:req.query.slippageBps==null?50:Number(req.query.slippageBps),
+  network:req.query.network||null
+ });
+ res.json(quote);
+});
 export const getAllowance=asyncHandler(async(req,res)=>{const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.query.network);
@@ -449,14 +459,16 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   // action after a TronLink initiator method.
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
-  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"];
+  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","swap"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
-    : await (async()=>{
-      const config=getNetworkConfig(req.body?.network);
-      return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
-    })();
+    : action==="swap"
+      ? await buildUnsignedSwapTransaction({...req.body,network:req.body?.network})
+      : await (async()=>{
+        const config=getNetworkConfig(req.body?.network);
+        return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
+      })();
   const walletWeb=getTronWeb(result.network);
   const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
   if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
