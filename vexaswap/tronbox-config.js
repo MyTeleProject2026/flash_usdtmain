@@ -28,9 +28,8 @@ module.exports = {
   },
   compilers: {
     solc: {
-      version: "0.8.0",
+      version: "0.8.31",
       optimizer: { enabled: true, runs: 200 },
-      evmVersion: "petersburg"
     }
   }
 };
