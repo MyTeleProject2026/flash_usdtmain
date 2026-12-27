@@ -489,10 +489,13 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.historyApiUrl, "history") };
+  // Provider URL and credential scope are part of the cache identity. Rotating
+  // Render credentials or changing history vendors must never reuse old data.
+  const credentialScope = Object.keys(headers).sort().map(name => `${name}:${headers[name]}`).join("|");
+  const cacheKey = `${config.network}:${config.historyApiUrl}:${credentialScope}:${address.toLowerCase()}:${safeLimit}`;
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.historyApiUrl, "history") };
   if (!config.historyApiUrl) {
     const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
     error.status = 503;
@@ -535,7 +538,9 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     const oldestKey = historyCache.keys().next().value;
     if (oldestKey) historyCache.delete(oldestKey);
   }
-  historyCache.set(cacheKey, { at: Date.now(), value });
+  // Partial provider responses are returned with warnings but not cached, so
+  // a failed endpoint is retried on the next refresh instead of being hidden.
+  if (warnings.length === 0) historyCache.set(cacheKey, { at: Date.now(), value });
   return value;
 }
 
