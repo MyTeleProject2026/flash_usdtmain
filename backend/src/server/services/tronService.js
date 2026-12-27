@@ -188,49 +188,6 @@ export function getNetworkEnvValue(name, networkOverride = null, fallback = "") 
   return process.env[name] == null ? fallback : process.env[name];
 }
 
-export function getNetworkProfile(network) {
-  let active;
-  try { active = getNetworkConfig(network); } catch { return null; }
-  return {
-    network: active.network,
-    displayName: String(process.env.TRON_NETWORK_DISPLAY_NAME || active.network),
-    chainId: active.chainId,
-    contractAddress: active.contractAddress,
-    decimals: active.decimals,
-    feeLimit: active.feeLimit,
-    priceSource: active.priceSource,
-    priceUsd: active.priceUsd,
-    priceNetwork: active.priceNetwork,
-    priceEnabled: active.priceEnabled,
-    allowedContractAddresses: active.allowedContractAddresses
-  };
-}
-
-export function getAvailableNetworkProfiles() {
-  let config;
-  try { config = getNetworkConfig(); }
-  catch (error) {
-    const network = String(process.env.TRON_NETWORK || "tron").trim();
-    return [{
-      network,
-      displayName: String(process.env.TRON_NETWORK_DISPLAY_NAME || network),
-      networkType: "configured",
-      chainId: String(process.env.TRON_CHAIN_ID || "").trim() || null,
-      selected: true,
-      enabled: envEnabled("TRON_NETWORK_ENABLED", false),
-      configurationError: error.message
-    }];
-  }
-  return [{
-    network: config.network,
-    displayName: String(process.env.TRON_NETWORK_DISPLAY_NAME || config.network),
-    networkType: "configured",
-    chainId: config.chainId,
-    selected: true,
-    enabled: true
-  }];
-}
-
 // Minimal standard TRC-20 ABI fallback for nodes that do not publish verified ABIs.
 export const STANDARD_TRC20_ABI = [
   { constant: true, inputs: [{ name: 'owner', type: 'address' }], name: 'balanceOf', outputs: [{ name: '', type: 'uint256' }], payable: false, stateMutability: 'view', type: 'function' },
