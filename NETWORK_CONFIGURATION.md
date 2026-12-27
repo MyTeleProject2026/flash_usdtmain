@@ -116,7 +116,7 @@ TRON_MINT_ENABLED=false
 TRON_BURN_ENABLED=false
 ```
 
-A write operation requires the global `TRON_WRITES_ENABLED=true` switch, the matching operation-specific switch, and a locally signed transaction from the registered wallet. TRC-20 contract calls also require a valid `TRON_FEE_LIMIT`; native TRX transfers use the network's native transaction fee. Enabling an environment switch does not grant contract owner/minter permissions or create token balances. The contract and chain remain authoritative.
+A write operation requires the global `TRON_WRITES_ENABLED=true` switch, the matching operation-specific switch, and a locally signed transaction from the registered wallet. TRC-20 contract calls use a source-code default `TRON_FEE_LIMIT` of `70000000` SUN (70 TRX maximum execution-fee cap); set the optional Render `TRON_FEE_LIMIT` variable to override it. This is a cap, not an up-front charge, and the actual network fee depends on execution and available resources. Native TRX transfers use the network's native transaction fee. Enabling an environment switch does not grant contract owner/minter permissions or create token balances. The contract and chain remain authoritative.
 
 Only after live read checks and a successful test-network prepare → local sign → broadcast → transaction lookup → solidified receipt verification should the relevant write switches be enabled. Do not enable mint or burn unless the selected contract supports the configured method and the signer has the required on-chain role.
 
