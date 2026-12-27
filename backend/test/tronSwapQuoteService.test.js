@@ -63,7 +63,7 @@ test("requires an explicit quote API URL and never falls back to a provider", as
 test("rejects non-HTTPS quote API URLs", async () => {
   await assert.rejects(
     getUniversalRouterQuote({ fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "http://open.sun.io" }),
-    /must use HTTPS/
+    /official HTTPS SUN.io endpoint/
   );
 });
 
