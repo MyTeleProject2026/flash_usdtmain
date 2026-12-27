@@ -26,6 +26,12 @@ test("rejects wrong token endpoints, stale input and unverified hooks", () => {
   ] }, { fromToken: from, toToken: to, amountIn: "1000000" }), /no usable route/);
 });
 
+test("rejects a minimum output that ignores the requested slippage floor", () => {
+  assert.throws(() => validateUniversalRouterQuote({ code: 0, data: [route({ amountOutMinimumRaw: "980000" })] }, {
+    fromToken: from, toToken: to, amountIn: "1000000", slippageBips: 50
+  }), /no usable route/);
+});
+
 test("rejects minimum output greater than quoted output", () => {
   assert.throws(() => validateUniversalRouterQuote({ code: 0, data: [route({ amountOutMinimumRaw: "995001" })] }, {
     fromToken: from, toToken: to, amountIn: "1000000"
