@@ -93,8 +93,6 @@ export function getNetworkConfig(networkOverride = null) {
     if (parsed.protocol !== "https:") throw new Error(`${name} must use HTTPS`);
     if (parsed.search || parsed.hash) throw new Error(`Keep provider credentials out of ${name}. Configure API keys in their dedicated Render variables.`);
   }
-  const providerApiKeyEnv = String(process.env.TRON_API_KEY ? "TRON_API_KEY" : "").trim();
-  const providerApiKeyHeader = String(process.env.TRON_API_KEY_HEADER || "").trim();
   const historyApiKeyHeader = String(process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
   return {
     network: selectedNetwork,
@@ -105,8 +103,6 @@ export function getNetworkConfig(networkOverride = null) {
     contractAddress: String(process.env.TRON_CONTRACT_ADDRESS || "").trim(),
     decimals,
     feeLimit,
-    providerApiKeyEnv,
-    providerApiKeyHeader,
     historyApiKeyEnv: "TRON_HISTORY_API_KEY",
     historyApiKeyHeader,
     useLegacyHistoryApiKey: true,
@@ -227,23 +223,14 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const endpoint = String(endpointOverride || config?.fullHost || "").trim();
   let endpointHost = "";
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
-  const networkSuffix = String(config?.network || networkOverride || process.env.TRON_NETWORK || "")
-    .toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  const scopedHistoryKey = networkSuffix ? process.env[`TRON_HISTORY_API_KEY_${networkSuffix}`] : "";
-  const scopedHistoryHeader = networkSuffix ? process.env[`TRON_HISTORY_API_KEY_HEADER_${networkSuffix}`] : "";
   const isHistory = credentialScope === "history";
 
-  // History providers may use a dedicated credential/header, including a
-  // network-scoped pair. Prefer the active network's pair, then generic
-  // history settings, then the shared RPC credential. Never log these values.
+  // Only generic Render credentials are supported. Network-suffixed and
+  // provider-specific legacy environment names are deliberately ignored so
+  // this single-network deployment has one unambiguous credential source.
   const apiKey = String(isHistory
-    ? (scopedHistoryKey || process.env.TRON_HISTORY_API_KEY || process.env.TRON_API_KEY ||
-       (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
-       process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || "")
-    : (process.env.TRON_API_KEY ||
-       (config?.providerApiKeyEnv ? process.env[config.providerApiKeyEnv] : "") ||
-       process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] ||
-       process.env.TRON_HISTORY_API_KEY || "")
+    ? (process.env.TRON_HISTORY_API_KEY || process.env.TRON_API_KEY || "")
+    : (process.env.TRON_API_KEY || "")
   ).trim();
   if (!apiKey) return {};
 
@@ -252,10 +239,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // those harmless presentation characters, but never accept a value that
   // contains whitespace, a secret, or multiple header fields.
   const configuredHeaderName = String(isHistory
-    ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
-       process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
-    : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
-       process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
+    ? (process.env.TRON_HISTORY_API_KEY_HEADER || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
+    : (process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
   // Accept common dashboard copy/paste forms without ever forwarding a
   // complete "Header: value" line as a field name. The credential itself must
