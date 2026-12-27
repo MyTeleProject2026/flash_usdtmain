@@ -218,47 +218,74 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }));
  const priceByAddress=await getTokenMarketPrices(priceConfigs);
  for(const item of tokens){
+  const contractAddress=String(item.contractAddress||"");
+  const price=priceByAddress.get(contractAddress)||{
+   priceUsd:null,source:null,updatedAt:null,
+   unavailableReason:"No market quote is available for this exact contract"
+  };
   try{
-   const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
+   const {tronWeb,contract,contractAddress:verifiedAddress,tokenConfig}=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
    if(walletAddress&&!validAddress(tronWeb,walletAddress)){
     return res.status(400).json({message:"Valid TRON wallet address required"});
    }
-   const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
-   const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
-    readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
-    includeTokenInfo?contract.symbol().call().catch(()=>tokenConfig?.symbol||"TOKEN"):Promise.resolve(tokenConfig?.symbol||"TOKEN"),
-    includeTokenInfo?contract.name().call().catch(()=>tokenConfig?.name||"Token"):Promise.resolve(tokenConfig?.name||"Token"),
-    includeBalances?cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call()):Promise.resolve(null)
+   const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED",req.query.network);
+   const [decimalsResult,symbolResult,nameResult,balanceResult]=await Promise.allSettled([
+    readTokenDecimals(contract,config,verifiedAddress,tokenConfig,item.decimals),
+    includeTokenInfo?contract.symbol().call():Promise.resolve(tokenConfig?.symbol||item.symbol||"TOKEN"),
+    includeTokenInfo?contract.name().call():Promise.resolve(tokenConfig?.name||item.name||"Token"),
+    includeBalances?cachedProviderRead(`trc20:${config.network}:${verifiedAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call()):Promise.resolve(null)
    ]);
-   const decimals=Number(chainDecimals);
-   const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
-   const price=priceByAddress.get(contractAddress)||{
-    priceUsd:null,source:null,updatedAt:null,
-    unavailableReason:"No market quote is available for this exact contract"
-   };
+   const decimals=decimalsResult.status==="fulfilled"?Number(decimalsResult.value):Number(item.decimals);
+   const decimalsAvailable=Number.isInteger(decimals)&&decimals>=0&&decimals<=30;
+   const symbol=symbolResult.status==="fulfilled"&&symbolResult.value?symbolResult.value:(tokenConfig?.symbol||item.symbol||"TOKEN");
+   const name=nameResult.status==="fulfilled"&&nameResult.value?nameResult.value:(tokenConfig?.name||item.name||"Token");
+   const mismatch=tokenConfig?.decimals!=null&&decimalsAvailable&&Number(tokenConfig.decimals)!==decimals;
+   const balanceAvailable=balanceResult.status==="fulfilled"&&balanceResult.value!=null&&decimalsAvailable&&!mismatch;
+   const rawBalance=balanceAvailable?balanceResult.value:null;
+   const balanceDiagnostic=balanceResult.status==="rejected"
+    ?getProviderFailureDiagnostic(balanceResult.reason,config.fullHost,"trc20_registry_balance")
+    :null;
    const itemResult={
-    contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
-    decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+    contractAddress:verifiedAddress,name,symbol,decimals:decimalsAvailable?decimals:null,
+    configuredDecimals:tokenConfig?.decimals??item.decimals??null,
+    decimalsMatch:!mismatch,available:decimalsAvailable&&!mismatch,balanceAvailable,
+    priceSource:price.source,marketPriceUsd:price.priceUsd,
     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
     isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false
    };
-   if(includeBalances){
+   if(balanceAvailable){
     itemResult.rawBalance=rawBalance.toString();
     itemResult.balance=formatUnits(rawBalance,decimals);
     itemResult.usdValue=formatUsdValue(rawBalance,decimals,price.priceUsd);
+   }else{
+    itemResult.rawBalance=null;itemResult.balance=null;itemResult.usdValue=null;
+    itemResult.balanceError=balanceDiagnostic?.summary||
+     (decimalsResult.status==="rejected"?decimalsResult.reason?.message:
+      mismatch?"Configured decimals do not match the on-chain decimals":
+      "The configured network did not return this token balance");
+    itemResult.providerDiagnostic=balanceDiagnostic;
+   }
+   if(!decimalsAvailable||mismatch){
+    itemResult.error=decimalsResult.status==="rejected"
+     ?decimalsResult.reason?.message||"Token decimals could not be verified"
+     :"Configured token decimals do not match the on-chain decimals";
    }
    items.push(itemResult);
   }catch(error){
    const diagnostic=error.providerDiagnostic||(
     error.cause||error.response||error.code
-      ?getProviderFailureDiagnostic(error.cause||error,config.fullHost,"token_registry_read")
-      :null
+     ?getProviderFailureDiagnostic(error.cause||error,config.fullHost,"token_registry_read")
+     :null
    );
    items.push({
-    contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
-    decimals:item.decimals,available:false,balanceAvailable:false,
+    contractAddress,name:item.name||null,symbol:item.symbol||null,
+    decimals:item.decimals??null,available:false,balanceAvailable:false,
+    balance:null,rawBalance:null,usdValue:null,
+    marketPriceUsd:price.priceUsd,priceSource:price.source,
+    priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+    isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false,
     error:error.status===403||error.status===409||error.status===400||error.expose===true
-      ?error.message:"Token metadata or on-chain balance could not be loaded from the configured TRON network",
+     ?error.message:"Token metadata or balance could not be loaded from the configured TRON network",
     balanceError:diagnostic?.summary||error.message||"Token read failed",
     providerDiagnostic:diagnostic
    });
