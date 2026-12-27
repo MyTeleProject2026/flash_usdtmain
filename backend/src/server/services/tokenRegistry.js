@@ -124,7 +124,7 @@ export async function getTokenMarketPrices(tokens = []) {
     const key = address.toLowerCase();
     const config = item?.tokenConfig || null;
     if (!config) {
-      setUnavailable(address, null, "No market-price configuration is available for this token");
+      setUnavailable(address, null, "No price is configured for this token");
       continue;
     }
     const source = String(config.priceSource || "none").trim().toLowerCase();
@@ -149,7 +149,7 @@ export async function getTokenMarketPrices(tokens = []) {
     const priceNetwork = String(config.priceNetwork || process.env.TRON_CUSTOM_TOKEN_PRICE_NETWORK ||
       process.env.TRON_TOKEN_PRICE_NETWORK || "").trim();
     if (!template || !priceNetwork || !template.includes("{network}") || !template.includes("{addresses}")) {
-      setUnavailable(address, source, "Configure a market-price URL template containing {network} and {addresses}, plus the GeckoTerminal TRON network ID");
+      setUnavailable(address, source, "Market-price URL template must contain placeholders {network} and {addresses}, plus the GeckoTerminal TRON network ID");
       continue;
     }
     const apiKey = String(config.priceApiKey || process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY ||
@@ -228,7 +228,7 @@ export async function getTokenMarketPrices(tokens = []) {
         const price = valueByAddress.get(key);
         const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
         const value = price == null
-          ? { priceUsd: null, source: group.source, updatedAt: null, unavailableReason: unavailableReason || "No market price was returned for this exact TRON contract address" }
+          ? { priceUsd: null, source: group.source, updatedAt: null, unavailableReason: unavailableReason || "No market price was returned for this exact network and contract address" }
           : { priceUsd: price, source: group.source, updatedAt: new Date().toISOString(), quoteType: "external_market_quote" };
         results.set(key, value);
         priceCache.set(cacheKey, { cachedAt: Date.now(), value });
