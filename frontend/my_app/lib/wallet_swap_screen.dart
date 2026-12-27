@@ -55,11 +55,15 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
       final items = await auth.getConfiguredTokens();
       if (!mounted) return;
       final valid = items.where((item) => (item['contractAddress']?.toString() ?? '').isNotEmpty && _decimals(item) >= 0).toList(growable: false);
+      final addresses = valid.map((item) => item['contractAddress']?.toString() ?? '').toSet();
+      final nextIn = addresses.contains(_tokenIn) ? _tokenIn : (valid.isNotEmpty ? valid.first['contractAddress']?.toString() : null);
+      final nextOut = addresses.contains(_tokenOut) && _tokenOut != nextIn
+          ? _tokenOut
+          : valid.firstWhere((item) => item['contractAddress']?.toString() != nextIn, orElse: () => <String, dynamic>{})['contractAddress']?.toString();
       setState(() {
         _tokens = valid;
-        _tokenIn ??= valid.isNotEmpty ? valid.first['contractAddress']?.toString() : null;
-        _tokenOut ??= valid.length > 1 ? valid[1]['contractAddress']?.toString() : null;
-        if (_tokenIn == _tokenOut) _tokenOut = valid.length > 1 ? valid[1]['contractAddress']?.toString() : null;
+        _tokenIn = nextIn;
+        _tokenOut = nextOut;
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
@@ -193,6 +197,10 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
             VexaInfoRow(label: 'Route', value: (quote['path'] as List? ?? const []).map((value) => value.toString()).join(' → '), icon: Icons.alt_route_rounded),
             const SizedBox(height: 10),
             VexaInfoRow(label: 'Slippage', value: '${_slippageBps / 100}%', icon: Icons.tune_rounded),
+            const SizedBox(height: 10),
+            VexaInfoRow(label: 'Input indicative USD price', value: input?['marketPriceUsd'] == null ? 'Unavailable' : '${input!['marketPriceUsd']}', icon: Icons.show_chart_rounded),
+            const SizedBox(height: 10),
+            VexaInfoRow(label: 'Output indicative USD price', value: output?['marketPriceUsd'] == null ? 'Unavailable' : '${output!['marketPriceUsd']}', icon: Icons.show_chart_rounded),
             const SizedBox(height: 12),
             if (!_allowanceReady) FilledButton.icon(onPressed: _approving || _swapping ? null : _approve,
               icon: const Icon(Icons.verified_user_outlined), label: Text(_approving ? 'Approving…' : 'Approve ${_symbol(input)} for SunSwap')),
