@@ -375,15 +375,28 @@ test("current FlashUSDT source interface is used instead of stale checked-in ABI
     "transferFrom(address,address,uint256)", "mint(address,uint256)", "burn(uint256)",
     "owner()", "transferOwnership(address)"
   ]) {
-    assert.ok(signatures.has(signature), `missing compiled TRC-20 artifact method: ${signature}`);
+    assert.ok(signatures.has(signature), `missing FlashUSDT source method: ${signature}`);
   }
   assert.ok(FLASHUSDT_ARTIFACT_ABI.some(entry => entry.name === "mint"));
   assert.ok(TOKEN_DEV_FLASHUSDT_SOURCE_ABI.some(entry => entry.name === "mint"));
-  const sourceEvents = new Set(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
+
+  const sourceEvents = new Map(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
     .filter(entry => entry.type === "event")
-    .map(entry => entry.name));
-  for (const eventName of ["Transfer", "Approval", "OwnershipTransferred"]) {
-    assert.ok(sourceEvents.has(eventName), `missing FlashUSDT source event: ${eventName}`);
+    .map(entry => [entry.name, entry]));
+  const expectedEvents = {
+    Transfer: [["from", "address", true], ["to", "address", true], ["value", "uint256", false]],
+    Approval: [["tokenOwner", "address", true], ["spender", "address", true], ["value", "uint256", false]],
+    OwnershipTransferred: [["previousOwner", "address", true], ["newOwner", "address", true]]
+  };
+  for (const [eventName, expectedInputs] of Object.entries(expectedEvents)) {
+    const event = sourceEvents.get(eventName);
+    assert.ok(event, `missing FlashUSDT source event: ${eventName}`);
+    assert.equal(event.anonymous, false, `${eventName} must be a non-anonymous Solidity event`);
+    assert.deepEqual(
+      event.inputs.map(input => [input.name, input.type, input.indexed]),
+      expectedInputs,
+      `${eventName} ABI must match FlashUSDT.sol`
+    );
   }
 });
 
