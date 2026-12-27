@@ -249,9 +249,11 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    });
   }
   config=getNetworkConfig(selected);
-  // Validate required RPC credentials during capability discovery so the app
-  // can show a configuration warning before a user starts a balance request.
-  getProviderHeaders(config.network, config.fullHost);
+  // Capability discovery must describe feature policy, not perform provider
+  // authentication validation. A malformed/expired API header must not stop
+  // Flutter from issuing balance/metadata requests or hide their real upstream
+  // diagnostic behind configurationReady=false. Provider headers are validated
+  // by the actual RPC/history operation and reported on that operation.
  } catch(error) {
   // Capabilities discovery must remain readable even when the operator's
   // profile JSON is malformed or incomplete. Never expose provider secrets.
