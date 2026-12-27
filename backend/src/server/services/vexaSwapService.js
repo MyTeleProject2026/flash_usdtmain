@@ -2,12 +2,17 @@ import { getNetworkConfig, getTronWeb, getTokenContract, networkFeatureEnabled }
 
 const FACTORY_ABI = [
   { constant:true, inputs:[{name:"",type:"address"},{name:"",type:"address"}], name:"getPool", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
+  { constant:false, inputs:[{name:"tokenA",type:"address"},{name:"tokenB",type:"address"}], name:"createPool", outputs:[{name:"pool",type:"address"}], stateMutability:"nonpayable", type:"function" },
   { constant:true, inputs:[], name:"allPoolsLength", outputs:[{name:"",type:"uint256"}], stateMutability:"view", type:"function" },
   { constant:true, inputs:[{name:"",type:"uint256"}], name:"allPools", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" }
 ];
 const POOL_ABI = [
   { constant:true, inputs:[], name:"token0", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
   { constant:true, inputs:[], name:"token1", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
+  { constant:true, inputs:[], name:"getReserves", outputs:[{name:"reserve0",type:"uint112"},{name:"reserve1",type:"uint112"}], stateMutability:"view", type:"function" },
+  { constant:true, inputs:[], name:"totalSupply", outputs:[{name:"",type:"uint256"}], stateMutability:"view", type:"function" },
+  { constant:true, inputs:[{name:"account",type:"address"}], name:"balanceOf", outputs:[{name:"",type:"uint256"}], stateMutability:"view", type:"function" },
+  { constant:false, inputs:[{name:"amount0Desired",type:"uint256"},{name:"amount1Desired",type:"uint256"},{name:"minLiquidity",type:"uint256"},{name:"recipient",type:"address"}], name:"addLiquidity", outputs:[{name:"amount0",type:"uint256"},{name:"amount1",type:"uint256"},{name:"liquidity",type:"uint256"}], stateMutability:"nonpayable", type:"function" },
   { constant:true, inputs:[{name:"tokenIn",type:"address"},{name:"amountIn",type:"uint256"}], name:"getAmountOut", outputs:[{name:"",type:"uint256"}], stateMutability:"view", type:"function" }
 ];
 const ROUTER_ABI = [
@@ -123,6 +128,111 @@ async function quotePath(web,route,amountIn) {
   }
   return {amountOut:amount,amounts};
 }
+
+function sqrtBigInt(value){
+  if(value<0n)throw new Error("Cannot square-root a negative liquidity amount");
+  if(value<2n)return value;
+  let x=value,y=(x+1n)>>1n;
+  while(y<x){x=y;y=(x+value/x)>>1n;}
+  return x;
+}
+async function getPoolAddress(web,config,tokenA,tokenB){
+  const factory=await web.contract(FACTORY_ABI,config.factoryAddress);
+  const value=await factory.getPool(tokenA,tokenB).call();
+  const hex=String(web.address.toHex(value)).toLowerCase().replace(/^0x/,"");
+  if(hex.endsWith("0".repeat(40)))return null;
+  return normalizeAddress(web,value);
+}
+export async function getVexaSwapPoolInfo({tokenA,tokenB,signerAddress=null,network=null}){
+  const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
+  const a=normalizeAddress(web,tokenA),b=normalizeAddress(web,tokenB);
+  if(a.toLowerCase()===b.toLowerCase()){
+    const error=new Error("Choose two different token contracts.");
+    error.status=400;error.expose=true;throw error;
+  }
+  const poolAddress=await getPoolAddress(web,config,a,b);
+  if(!poolAddress)return {network:config.network,exists:false,tokenA:a,tokenB:b,poolAddress:null};
+  const pool=await web.contract(POOL_ABI,poolAddress);
+  const [token0,token1,reserves,totalSupply,lpBalance]=await Promise.all([
+    pool.token0().call(),pool.token1().call(),pool.getReserves().call(),
+    pool.totalSupply().call(),
+    signerAddress?pool.balanceOf(normalizeAddress(web,signerAddress)).call():Promise.resolve(null)
+  ]);
+  return {
+    network:config.network,exists:true,poolAddress,
+    token0:normalizeAddress(web,token0),token1:normalizeAddress(web,token1),
+    reserve0Raw:String(reserves[0]),reserve1Raw:String(reserves[1]),
+    totalSupplyRaw:String(totalSupply),lpBalanceRaw:lpBalance==null?null:String(lpBalance)
+  };
+}
+export async function buildUnsignedVexaPoolCreation({tokenA,tokenB,signerAddress,network=null}){
+  const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
+  if(!networkFeatureEnabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",config.network,false)){
+    const error=new Error("VexaSwap pool creation is disabled by TRON_VEXASWAP_POOL_CREATE_ENABLED.");
+    error.status=403;error.expose=true;throw error;
+  }
+  const signer=normalizeAddress(web,signerAddress),a=normalizeAddress(web,tokenA),b=normalizeAddress(web,tokenB);
+  if(a.toLowerCase()===b.toLowerCase())throw Object.assign(new Error("Choose two different token contracts."),{status:400,expose:true});
+  const existing=await getPoolAddress(web,config,a,b);
+  if(existing)throw Object.assign(new Error("A VexaSwap pool already exists for this token pair."),{status:409,expose:true});
+  const built=await web.transactionBuilder.triggerSmartContract(
+    config.factoryAddress,"createPool(address,address)",
+    {feeLimit:config.feeLimit,callValue:0,shouldPollResponse:false},
+    [{type:"address",value:a},{type:"address",value:b}],signer
+  );
+  if(!built?.result?.result||!built.transaction?.txID||!built.transaction?.raw_data_hex){
+    const error=new Error("The TRON RPC did not return a complete unsigned pool-creation transaction.");
+    error.status=502;error.expose=true;throw error;
+  }
+  return {network:config.network,chainId:config.chainId,action:"vexaswap-create-pool",
+    contractAddress:config.factoryAddress,signerAddress:signer,transaction:built.transaction,
+    operation:{tokenA:a,tokenB:b,factoryAddress:config.factoryAddress},
+    signingRequired:true,broadcastByServer:false};
+}
+export async function buildUnsignedVexaAddLiquidity({tokenA,tokenB,amount0Raw,amount1Raw,slippageBps=100,signerAddress,network=null}){
+  const config=getVexaSwapConfig(network,{requireSwap:true}),web=getTronWeb(config.network);
+  if(!networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",config.network,false)){
+    const error=new Error("VexaSwap liquidity deposits are disabled by TRON_VEXASWAP_LIQUIDITY_ENABLED.");
+    error.status=403;error.expose=true;throw error;
+  }
+  const signer=normalizeAddress(web,signerAddress),info=await getVexaSwapPoolInfo({tokenA,tokenB,signerAddress:signer,network:config.network});
+  if(!info.exists)throw Object.assign(new Error("Create this token pair's pool before adding liquidity."),{status:404,expose:true});
+  const amount0=asBigInt(amount0Raw,"amount0Raw"),amount1=asBigInt(amount1Raw,"amount1Raw");
+  if(amount0<=0n||amount1<=0n)throw Object.assign(new Error("Both liquidity amounts must be positive."),{status:400,expose:true});
+  const reserve0=BigInt(info.reserve0Raw),reserve1=BigInt(info.reserve1Raw),supply=BigInt(info.totalSupplyRaw);
+  let expected;
+  if(supply===0n)expected=sqrtBigInt(amount0*amount1)-1000n;
+  else{
+    if(reserve0===0n||reserve1===0n)throw Object.assign(new Error("Pool reserve state is invalid."),{status:409,expose:true});
+    const l0=amount0*supply/reserve0,l1=amount1*supply/reserve1;
+    expected=l0<l1?l0:l1;
+  }
+  if(expected<=0n)throw Object.assign(new Error("Liquidity deposit is too small to mint LP shares."),{status:400,expose:true});
+  const bps=Number(slippageBps);
+  if(!Number.isInteger(bps)||bps<1||bps>5000)throw Object.assign(new Error("Slippage tolerance must be between 1 and 5000 basis points."),{status:400,expose:true});
+  const minLiquidity=expected*BigInt(10000-bps)/10000n;
+  const pool=await web.contract(POOL_ABI,info.poolAddress);
+  const built=await web.transactionBuilder.triggerSmartContract(
+    info.poolAddress,"addLiquidity(uint256,uint256,uint256,address)",
+    {feeLimit:config.feeLimit,callValue:0,shouldPollResponse:false},
+    [
+      {type:"uint256",value:amount0.toString()},
+      {type:"uint256",value:amount1.toString()},
+      {type:"uint256",value:minLiquidity.toString()},
+      {type:"address",value:signer}
+    ],signer
+  );
+  if(!built?.result?.result||!built.transaction?.txID||!built.transaction?.raw_data_hex){
+    const error=new Error("The TRON RPC did not return a complete unsigned liquidity transaction.");
+    error.status=502;error.expose=true;throw error;
+  }
+  return {network:config.network,chainId:config.chainId,action:"vexaswap-add-liquidity",
+    contractAddress:info.poolAddress,signerAddress:signer,transaction:built.transaction,
+    operation:{...info,amount0Raw:amount0.toString(),amount1Raw:amount1.toString(),
+      minLiquidityRaw:minLiquidity.toString(),expectedLiquidityRaw:expected.toString()},
+    signingRequired:true,broadcastByServer:false};
+}
+
 export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,signerAddress=null}) {
   const config=getVexaSwapConfig(network);
   const web=getTronWeb(config.network);
