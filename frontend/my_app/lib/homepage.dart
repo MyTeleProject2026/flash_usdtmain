@@ -317,14 +317,18 @@ class _HomeScreenState extends State<HomeScreen>{
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: VexaNotice(
-              message: 'The Render-selected network is disabled. Enable TRON_NETWORK_ENABLED in Render.',
+              message: 'No enabled TRON profile is available. Set enabled: true on the intended profile in TRON_NETWORKS_JSON, or set TRON_NETWORK_ENABLED=true in legacy single-network mode.',
               icon: Icons.info_outline_rounded,
               color: Colors.orangeAccent,
             ),
           ),
         if (_networks.any((item)=>item['enabled']==true)) ...[
           Builder(builder:(context){
-            final active=_networks.firstWhere((item)=>item['enabled']==true);
+            final enabledNetworks=_networks.where((item)=>item['enabled']==true).toList(growable:false);
+            final active=enabledNetworks.firstWhere(
+              (item)=>item['selected']==true,
+              orElse:()=>enabledNetworks.first,
+            );
             final label=active['displayName']?.toString();
             final network=active['network']?.toString()??'Configured network';
             final chain=active['chainId']?.toString();
