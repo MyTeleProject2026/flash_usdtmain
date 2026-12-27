@@ -160,14 +160,14 @@ test("history and RPC share the primary Render API key and header", () => withEn
 
 
 test("generic history credentials override the shared RPC credential for history only", () => withEnv({
-  ...base, TRON_NETWORK:"mainnet", TRON_API_URL:"https://api.trongrid.io",
+  ...base, TRON_NETWORK:"mainnet", TRON_API_URL:"https://history.operator.example",
   TRON_API_KEY:"shared-rpc-secret", TRON_API_KEY_HEADER:"X-RPC-Key",
   TRON_HISTORY_API_KEY:"generic-history-secret", TRON_HISTORY_API_KEY_HEADER:"X-Generic-History",
   TRON_HISTORY_API_KEY_MAINNET:"ignored-legacy-secret",
   TRON_HISTORY_API_KEY_HEADER_MAINNET:"TRON-PRO-API-KEY"
 }, () => {
   assert.deepEqual(
-    getProviderHeaders("mainnet", "https://api.trongrid.io", "history"),
+    getProviderHeaders("mainnet", "https://history.operator.example", "history"),
     {"X-Generic-History":"generic-history-secret"}
   );
   assert.deepEqual(
@@ -184,7 +184,7 @@ test("legacy provider-specific and network-scoped key variables are ignored", ()
   TRON_HISTORY_API_KEY_HEADER_MAINNET:"TRON-PRO-API-KEY"
 }, () => {
   assert.deepEqual(getProviderHeaders("mainnet", "https://rpc.operator.example"), {});
-  assert.deepEqual(getProviderHeaders("mainnet", "https://api.trongrid.io", "history"), {});
+  assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {});
 }));
 
 test("provider diagnostics classify HTTP 405 as an incompatible endpoint method", () => {
