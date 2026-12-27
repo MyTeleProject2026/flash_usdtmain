@@ -514,8 +514,16 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   const warnings = [];
   const native = results[0].status === "fulfilled" ? results[0].value : null;
   const trc20 = results[1].status === "fulfilled" ? results[1].value : null;
-  if (!native) warnings.push({ source: "native", message: results[0].reason?.message || "Native history is unavailable" });
-  if (!trc20) warnings.push({ source: "trc20", message: results[1].reason?.message || "TRC-20 history is unavailable" });
+  if (!native) warnings.push({
+    source: "native",
+    message: results[0].reason?.message || "Native history is unavailable",
+    providerDiagnostic: getProviderFailureDiagnostic(results[0].reason, config.apiUrl, "native_history")
+  });
+  if (!trc20) warnings.push({
+    source: "trc20",
+    message: results[1].reason?.message || "TRC-20 history is unavailable",
+    providerDiagnostic: getProviderFailureDiagnostic(results[1].reason, config.apiUrl, "trc20_history")
+  });
   if (!native && !trc20) {
     const rateLimited = results
       .map(result => result.status === "rejected" ? result.reason : null)
@@ -526,6 +534,9 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.status = rateLimited ? 429 : 502;
     error.expose = true;
     error.retryAfter = rateLimited?.retryAfter || null;
+    const firstFailure=results.find(result=>result.status==="rejected")?.reason;
+    error.providerDiagnostic=getProviderFailureDiagnostic(firstFailure,config.apiUrl,"account_history");
+    error.upstreamStatus=error.providerDiagnostic.upstreamStatus;
     throw error;
   }
   const value = {
