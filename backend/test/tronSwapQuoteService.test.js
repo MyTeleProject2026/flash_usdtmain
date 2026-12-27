@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateUniversalRouterQuote, getUniversalRouterQuote } from "../src/server/services/tronSwapQuoteService.js";
+
+const from = "TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR";
+const to = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const route = (overrides = {}) => ({
+  tokens: [from, to], amountInRaw: "1000000", amountOutRaw: "995000",
+  amountOutMinimumRaw: "990025", amountOut: "0.995", inUsd: "1",
+  outUsd: "0.995", impact: "-0.005", fee: "0.003",
+  poolVersions: ["v2"], symbols: ["WTRX", "USDT"],
+  containsUnverifiedHook: false, ...overrides
+});
+
+test("accepts only exact token route and exact input amount", () => {
+  const result = validateUniversalRouterQuote({ code: 0, data: [route()] }, { fromToken: from, toToken: to, amountIn: "1000000" });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].amountOutRaw, "995000");
+});
+
+test("rejects wrong token endpoints, stale input and unverified hooks", () => {
+  const result = validateUniversalRouterQuote({ code: 0, data: [
+    route({ tokens: [to, from] }),
+    route({ amountInRaw: "1000001" }),
+    route({ containsUnverifiedHook: true })
+  ] }, { fromToken: from, toToken: to, amountIn: "1000000" });
+  assert.equal(result.length, 0);
+});
+
+test("rejects minimum output greater than quoted output", () => {
+  assert.throws(() => validateUniversalRouterQuote({ code: 0, data: [route({ amountOutMinimumRaw: "995001" })] }, {
+    fromToken: from, toToken: to, amountIn: "1000000"
+  }), /no usable route/);
+});
+
+test("requests a read-only quote and validates the response", async () => {
+  let requested;
+  const result = await getUniversalRouterQuote({
+    fromToken: from, toToken: to, amountIn: "1000000",
+    fetchImpl: async url => {
+      requested = new URL(url);
+      return { ok: true, json: async () => ({ code: 0, data: [route()] }) };
+    }
+  });
+  assert.equal(requested.pathname, "/apiv2/quote/swap/routerUniversal");
+  assert.equal(requested.searchParams.get("slippageBips"), "50");
+  assert.equal(requested.searchParams.get("includeUnverifiedV4Hook"), "false");
+  assert.equal(result[0].amountOutRaw, "995000");
+});
