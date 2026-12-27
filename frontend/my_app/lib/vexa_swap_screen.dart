@@ -65,7 +65,6 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       final info=await auth.getVexaSwapPoolInfo(
         tokenA:addr(a),tokenB:addr(b),signerAddress:auth.walletAddress!,
       );
-      if(mounted)setState(()=>{});
       if(mounted)setState(()=>_poolInfo=info);
     }catch(e){
       if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
