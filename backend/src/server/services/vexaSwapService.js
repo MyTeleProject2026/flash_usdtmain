@@ -313,9 +313,14 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,s
     const error=new Error("No VexaSwap liquidity route exists between these contracts. A pool path with real reserves must be created and funded first.");
     error.status=404;error.expose=true;throw error;
   }
-  const quoted=await Promise.all(routes.map(async route=>{
-    try{return {...route,...await quotePath(web,route,amountIn)};}catch{return null;}
-  }));
+  const quoted=[];
+  // Bound provider concurrency while still evaluating every enumerated route.
+  for(let offset=0;offset<routes.length;offset+=20) {
+    const batch=await Promise.all(routes.slice(offset,offset+20).map(async route=>{
+      try{return {...route,...await quotePath(web,route,amountIn)};}catch{return null;}
+    }));
+    quoted.push(...batch);
+  }
   const viable=quoted.filter(item=>item&&item.amountOut>0n).sort((a,b)=>a.amountOut===b.amountOut?0:a.amountOut>b.amountOut?-1:1);
   if(!viable.length) {
     const error=new Error("VexaSwap routes exist, but their reserves cannot satisfy this amount. Check pool liquidity and token transfer restrictions.");
