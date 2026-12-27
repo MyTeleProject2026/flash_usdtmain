@@ -540,10 +540,12 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     const registeredCustomToken=isUserRegisteredCustomToken({
       customTokens:req.user?.customTokens,contractAddress:target,network:prepared.network,tronWeb:web
     });
-    const discoveredAccountToken=registeredCustomToken?false:
-      await hasAccountTokenHolding(prepared.signerAddress,target,prepared.network,web);
-    if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&
-      !allow.includes(web.address.toHex(target).toLowerCase())&&!registeredCustomToken&&!discoveredAccountToken){
+    const contractAllowlistEnabled=networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",prepared.network,false);
+    const discoveredAccountToken=contractAllowlistEnabled&&!registeredCustomToken
+      ?await hasAccountTokenHolding(prepared.signerAddress,target,prepared.network,web)
+      :false;
+    if(contractAllowlistEnabled&&!allow.includes(web.address.toHex(target).toLowerCase())&&
+      !registeredCustomToken&&!discoveredAccountToken){
       return res.status(403).json({message:"Transaction contract is not configured or held by this wallet on the selected network"});
     }
   }
