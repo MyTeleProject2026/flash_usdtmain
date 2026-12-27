@@ -390,6 +390,9 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       'swap-usdt'=>'swapTransactions',
       _=>null,
     };
+    if(action=='swap-usdt'){
+      return _capabilities!['writes']==true&&_capabilities!['tokenWrite']==true&&_capabilities!['swapTransactions']==true&&_capabilities!['swapQuotes']==true;
+    }
     if(action=='trx-transfer'){
       return _capabilities!['writes']==true&&_capabilities!['nativeWrite']==true&&_capabilities!['trxTransfer']==true;
     }
