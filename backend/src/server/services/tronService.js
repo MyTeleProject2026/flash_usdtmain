@@ -566,7 +566,7 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
     return cached.value;
   }
 
-  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
   const endpoint = `${base}/v1/accounts/${encodeURIComponent(address)}/trc20/balance`;
   const seen = new Set();
   const tokens = [];
