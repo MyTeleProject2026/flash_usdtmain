@@ -260,12 +260,24 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
  if(existing)return res.status(200).json({message:"Token is already registered",token:existing});
- const {contract,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
- const [decimalsRaw,symbol,name]=await Promise.all([
-  contract.decimals().call(),
-  typeof contract.symbol==="function"?contract.symbol().call().catch(()=>""):Promise.resolve(""),
-  typeof contract.name==="function"?contract.name().call().catch(()=>""):Promise.resolve("")
- ]);
+ let verifiedAddress,decimalsRaw,symbol,name;
+ try{
+  const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
+  verifiedAddress=loaded.contractAddress;
+  [decimalsRaw,symbol,name]=await Promise.all([
+   loaded.contract.decimals().call(),
+   typeof loaded.contract.symbol==="function"?loaded.contract.symbol().call().catch(()=>""):Promise.resolve(""),
+   typeof loaded.contract.name==="function"?loaded.contract.name().call().catch(()=>""):Promise.resolve("")
+  ]);
+ }catch(cause){
+  if(cause.status===400||cause.status===403||cause.status===404)throw cause;
+  const error=new Error("Custom TRC-20 registration could not verify contract metadata on the configured network.");
+  error.status=Number(cause.status)===429?429:502;
+  error.expose=true;error.cause=cause;
+  error.providerDiagnostic=cause.providerDiagnostic||getProviderFailureDiagnostic(cause,config.fullHost,"custom_token_registration");
+  if(cause.retryAfter)error.retryAfter=cause.retryAfter;
+  throw error;
+ }
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
  const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,addedAt:new Date()};
