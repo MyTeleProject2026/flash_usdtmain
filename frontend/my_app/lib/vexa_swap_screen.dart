@@ -63,8 +63,10 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
     setState(()=>_poolBusy=true);
     try{
       final auth=context.read<authprovider>();
+      final signer=auth.walletAddress;
+      if(signer==null)throw Exception('Import or restore your wallet before checking your LP share balance.');
       final info=await auth.getVexaSwapPoolInfo(
-        tokenA:addr(a),tokenB:addr(b),signerAddress:auth.walletAddress!,
+        tokenA:addr(a),tokenB:addr(b),signerAddress:signer,
       );
       if(mounted)setState(()=>_poolInfo=info);
     }catch(e){
