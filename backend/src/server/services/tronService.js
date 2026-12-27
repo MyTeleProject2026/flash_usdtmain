@@ -261,6 +261,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // complete "Header: value" line as a field name. The credential itself must
   // still come from the dedicated API-key variable above.
   let normalizedHeaderName = configuredHeaderName.trim();
+  // Strip a trailing colon before quote handling (for '"Header-Name":').
+  if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
   const hasMatchingQuotes = (normalizedHeaderName.startsWith('"') && normalizedHeaderName.endsWith('"')) ||
     (normalizedHeaderName.startsWith("'") && normalizedHeaderName.endsWith("'"));
   if (hasMatchingQuotes) normalizedHeaderName = normalizedHeaderName.slice(1, -1).trim();
