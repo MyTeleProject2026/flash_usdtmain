@@ -63,9 +63,13 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       if(wallet==null)throw Exception('Import or restore your wallet first.');
       final d=await tokenDecimals(a),raw=authprovider.parseUnits(_amount.text.trim(),d);
       if(BigInt.parse(raw)<=BigInt.zero)throw Exception('Enter an amount greater than zero.');
-      final balance=await auth.getTokenBalance(wallet,contractAddress:addr(a));
-      final available=BigInt.tryParse(balance['rawBalance']?.toString()??'');
-      if(available==null||available<BigInt.parse(raw))throw Exception('The input-token balance is unavailable or insufficient.');
+      BigInt? available=BigInt.tryParse(a['rawBalance']?.toString()??'');
+      if(available==null){
+        final balance=await auth.getTokenBalance(wallet,contractAddress:addr(a));
+        available=BigInt.tryParse(balance['rawBalance']?.toString()??'');
+      }
+      if(available==null)throw Exception('The input-token balance is unavailable. Refresh the token registry before swapping.');
+      if(available<BigInt.parse(raw))throw Exception('Insufficient '+symbol(a)+' balance.');
       final q=await auth.getVexaSwapQuote(tokenIn:addr(a),tokenOut:addr(b),amountInRaw:raw,signerAddress:wallet);
       if(!mounted)return;
       setState(() {
