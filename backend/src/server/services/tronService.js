@@ -567,42 +567,64 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
   }
 
   const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
-  const url = `${base}/v1/accounts/${encodeURIComponent(address)}?only_confirmed=true`;
-  const response = await fetch(url, {
-    headers: { Accept: "application/json", ...headersFromProvider },
-    signal: AbortSignal.timeout(15000)
-  });
-  const payload = await readHistoryJson(response, "TRC-20 account holdings");
-  const account = Array.isArray(payload?.data) ? payload.data[0] : payload?.data;
-  const rawHoldings = account?.trc20;
-  const entries = Array.isArray(rawHoldings)
-    ? rawHoldings.flatMap(row => row && typeof row === "object" ? Object.entries(row) : [])
-    : rawHoldings && typeof rawHoldings === "object"
-      ? Object.entries(rawHoldings)
-      : [];
+  const endpoint = `${base}/v1/accounts/${encodeURIComponent(address)}/trc20/balance`;
   const seen = new Set();
   const tokens = [];
-  for (const [contractAddress, rawBalance] of entries) {
-    if (!tronWeb.isAddress(String(contractAddress))) continue;
-    let quantity;
-    try {
-      const raw = String(rawBalance ?? "").trim();
-      if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
-      quantity = BigInt(raw);
-    } catch {
-      continue;
+  const seenFingerprints = new Set();
+  let fingerprint = null;
+  let pageCount = 0;
+  do {
+    if (pageCount >= 100) {
+      const error = new Error("TRC-20 holdings discovery exceeded the safe pagination limit");
+      error.status = 502;
+      error.expose = true;
+      throw error;
     }
-    if (quantity <= 0n) continue;
-    const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
-    if (seen.has(normalizedContract)) continue;
-    seen.add(normalizedContract);
-    tokens.push({
-      contractAddress: tronWeb.address.fromHex(normalizedContract),
-      rawBalance: quantity.toString()
+    const url = new URL(endpoint);
+    url.searchParams.set("limit", "200");
+    if (fingerprint) {
+      if (seenFingerprints.has(fingerprint)) {
+        const error = new Error("TRC-20 holdings provider returned a repeated pagination cursor");
+        error.status = 502;
+        error.expose = true;
+        throw error;
+      }
+      seenFingerprints.add(fingerprint);
+      url.searchParams.set("fingerprint", fingerprint);
+    }
+    const response = await fetch(url.toString(), {
+      headers: { Accept: "application/json", ...headersFromProvider },
+      signal: AbortSignal.timeout(15000)
     });
-  }
+    const payload = await readHistoryJson(response, "TRC-20 account holdings");
+    const rows = Array.isArray(payload?.data) ? payload.data : [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+      for (const [contractAddress, rawBalance] of Object.entries(row)) {
+        if (!tronWeb.isAddress(String(contractAddress))) continue;
+        let quantity;
+        try {
+          const raw = String(rawBalance ?? "").trim();
+          if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
+          quantity = BigInt(raw);
+        } catch {
+          continue;
+        }
+        if (quantity <= 0n) continue;
+        const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
+        if (seen.has(normalizedContract)) continue;
+        seen.add(normalizedContract);
+        tokens.push({
+          contractAddress: tronWeb.address.fromHex(normalizedContract),
+          rawBalance: quantity.toString()
+        });
+      }
+    }
+    fingerprint = payload?.meta?.fingerprint ? String(payload.meta.fingerprint) : null;
+    pageCount += 1;
+  } while (fingerprint);
 
-  const value = { tokens, providerHost: new URL(providerBase).hostname };
+  const value = { tokens, providerHost: new URL(providerBase).hostname, pagesRead: pageCount };
   if (accountTokenHoldingsCache.size >= ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES) {
     const oldestKey = accountTokenHoldingsCache.keys().next().value;
     if (oldestKey) accountTokenHoldingsCache.delete(oldestKey);
@@ -723,11 +745,9 @@ export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, acti
   return { enabled: true, reason: null };
 }
 
-export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network, allowRegisteredCustomToken = false }) {
-  assertBalanceWriteEnabled(action, network);
-  assertNetworkWritesEnabled(action, network);
-  const enabledName = getTokenActionFeatureFlag(action);
-  if (!enabledName || !networkFeatureEnabled(enabledName, network, true)) throw new Error(`${action} is disabled by Render environment settings`);
+export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
+  // Transaction construction is available to the authenticated wallet owner.
+  // The user must still sign the exact payload and the contract enforces its own rules.
   const config = getNetworkConfig(network);
   if (config.feeLimit == null) {
     const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
@@ -735,7 +755,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
     error.expose = true;
     throw error;
   }
-  const { tronWeb, contractAddress: target } = await getTokenContract(contractAddress, network, { enforceAllowlist: !allowRegisteredCustomToken });
+  const { tronWeb, contractAddress: target } = await getTokenContract(contractAddress, network, { enforceAllowlist: false });
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
   if (!/^\d+$/.test(String(amountRaw || "")) || (action !== "approve" && BigInt(amountRaw) <= 0n)) throw new Error("amountRaw must be a non-negative integer for approval, and positive for other actions");
@@ -774,9 +794,7 @@ export function getWalletDappConfig(networkOverride = null) {
 }
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
-  assertBalanceWriteEnabled("trx-transfer", network);
-  assertNetworkWritesEnabled("trx-transfer", network);
-  if (!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", network, true)) throw new Error("TRX transfers are disabled by Render environment settings");
+  // Native transfers are authorized by the registered wallet signature.
   const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");

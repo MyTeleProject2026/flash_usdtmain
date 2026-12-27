@@ -3,10 +3,10 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenActionFeatureFlag, getTokenWriteReadiness, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
@@ -70,17 +70,6 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  };
 };
 
-const hasAccountTokenHolding=async(address,contractAddress,network,tronWeb)=>{
- try{
-  const target=tronWeb.address.toHex(contractAddress).toLowerCase();
-  const holdings=await getAccountTokenHoldings(address,network);
-  return (holdings.tokens||[]).some(item=>{
-   try{return tronWeb.address.toHex(item.contractAddress).toLowerCase()===target&&BigInt(item.rawBalance)>0n;}
-   catch{return false;}
-  });
- }catch{return false;}
-};
-
 const findUserCustomToken = (tokens, address, network, tronWeb) => {
  if (!Array.isArray(tokens) || !address || !tronWeb) return null;
  const normalize = value => {
@@ -142,14 +131,13 @@ export const getNetwork=asyncHandler(async(req,res)=>{
  }
 });
 export const getBalance=asyncHandler(async(req,res)=>{
- if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
  const priceConfig=customToken
   ? marketPriceConfigFor({tokenConfig,customToken,network:config.network})
   : tokenConfig;
- const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
+ const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
  const [balanceResult,decimalsResult,symbolResult,nameResult]=await Promise.allSettled([
@@ -190,13 +178,12 @@ export const getBalance=asyncHandler(async(req,res)=>{
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
- if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network))return res.status(403).json({message:"Token metadata reads are disabled by Render environment settings"});
  const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  let decimalsRaw;
  try {
   decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
  } catch(cause) {
-  const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the configured TRON network, implements TRC-20 decimals(), or has its actual decimals configured in the token registry.");
+  const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the selected TRON network and implements the standard TRC-20 decimals() method.");
   error.status=502;error.expose=true;error.cause=cause;
   error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"token_metadata_decimals");
   throw error;
@@ -208,9 +195,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
   error.status=409;throw error;
  }
  let symbol=tokenConfig?.symbol||"TOKEN",name=tokenConfig?.name||"Token";
- if(networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network)){
-  [symbol,name]=await Promise.all([contract.symbol().call().catch(()=>symbol),contract.name().call().catch(()=>name)]);
- }
+ [symbol,name]=await Promise.all([contract.symbol().call().catch(()=>symbol),contract.name().call().catch(()=>name)]);
  res.json({network:config.network,chainId:config.chainId,contractAddress,name,symbol,decimals});
 });
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
@@ -369,19 +354,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    availableNetworks,capabilities:null
   });
  }
- const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
- const writesEnabled=networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false);
- const tokenWritesEnabled=[
-  "TRON_TRANSFER_ENABLED",
-  "TRON_TOKEN_WITHDRAW_ENABLED",
-  "TRON_APPROVE_ENABLED",
-  "TRON_TRANSFER_FROM_ENABLED",
-  "TRON_MINT_ENABLED",
-  "TRON_BURN_ENABLED"
- ].some(name=>enabled(name,false));
  const feeLimitConfigured=config.feeLimit!=null;
- const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:tokenWritesEnabled,feeLimitConfigured});
- const tokenActionReady=name=>getTokenWriteReadiness({writesEnabled:tokenWritesEnabled,feeLimitConfigured,actionEnabled:enabled(name,false)}).enabled;
+ const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured});
+ const tokenActionReady=tokenWriteReadiness.enabled;
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -397,36 +372,35 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
     :["coingecko","geckoterminal"].includes(String(config.priceSource||"").toLowerCase())&&Boolean(config.priceNetwork)&&Boolean(String(process.env.TRON_TOKEN_PRICE_API_URL||"").trim()),
-  networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
-  balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
-  nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
-  allowanceRead:enabled("TRON_ALLOWANCE_ENABLED"),
-  tokenInfoRead:enabled("TRON_TOKEN_INFO_ENABLED"),
-  historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),
-  transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),
-  walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED",false),
-  bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
-  energyRead:enabled("TRON_ENERGY_ENABLED"),
-  contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
+  networkEnabled:true,
+  balanceRead:true,
+  nativeBalanceRead:true,
+  allowanceRead:true,
+  tokenInfoRead:true,
+  historyRead:Boolean(config.historyApiUrl),
+  transactionVerify:true,
+  walletConnect:Boolean(String(getNetworkEnvValue("TRON_DAPP_URL",config.network,"")||"").trim()&&String(getNetworkEnvValue("TRON_WALLET_CALLBACK_URL",config.network,"")||"").trim()),
+  bandwidthRead:networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",config.network),
+  energyRead:networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network),
+  contractAllowlist:false,
   customTokenRegistration:true,
-  writes:writesEnabled,
+  writes:true,
   tokenWrite:tokenWriteReadiness.enabled,
   tokenWriteReason:tokenWriteReadiness.reason,
-  nativeWrite:enabled("TRON_TRX_TRANSFER_ENABLED",false),
-  transfer:tokenActionReady("TRON_TRANSFER_ENABLED"),
-  tokenWithdraw:tokenActionReady("TRON_TOKEN_WITHDRAW_ENABLED"),
-  trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),
-  approve:tokenActionReady("TRON_APPROVE_ENABLED"),
-  transferFrom:tokenActionReady("TRON_TRANSFER_FROM_ENABLED"),
-  mint:tokenActionReady("TRON_MINT_ENABLED"),
-  burn:tokenActionReady("TRON_BURN_ENABLED"),
-  permissionSource:"render-environment",
+  nativeWrite:true,
+  transfer:tokenActionReady,
+  tokenWithdraw:tokenActionReady,
+  trxTransfer:true,
+  approve:tokenActionReady,
+  transferFrom:tokenActionReady,
+  mint:tokenActionReady,
+  burn:tokenActionReady,
+  permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
   multiNetworkProfiles:true
  });
 });
-export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getAllowance=asyncHandler(async(req,res)=>{const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
- if(!networkFeatureEnabled("TRON_NATIVE_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network);
  const web=getTronWeb(config.network);
  const address=resolveAccountWallet(req,web,req.query.address);
@@ -469,7 +443,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   resourceWarning
  });
 });
-export const getHistory=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
+export const getHistory=asyncHandler(async(req,res)=>{const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
@@ -481,19 +455,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : await (async()=>{
       const config=getNetworkConfig(req.body?.network);
-      const web=getTronWeb(config.network);
-      const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
-      const registeredCustomToken=isUserRegisteredCustomToken({
-        customTokens:req.user?.customTokens,
-        contractAddress,
-        network:config.network,
-        tronWeb:web
-      });
-      const allowRegisteredCustomToken=registeredCustomToken||
-        await hasAccountTokenHolding(req.user?.walletAddress,contractAddress,config.network,web);
-      return buildUnsignedTokenTransaction({
-        ...req.body,action,network:config.network,allowRegisteredCustomToken
-      });
+      return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
     })();
   const walletWeb=getTronWeb(result.network);
   const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
@@ -511,7 +473,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     expiresAt});
   res.status(200).json(result);
 });
-export const createWalletConnect=asyncHandler(async(req,res)=>{const network=String(req.body?.network||"").trim()||null;if(!networkFeatureEnabled("TRON_WALLET_CONNECT_ENABLED", network, false))return res.status(403).json({message:"Wallet connection is disabled by Render environment settings"});getTronWeb(network);const c=getWalletDappConfig(network),actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);callbackUrl.searchParams.set("token",callbackToken);const expiresAt=new Date(Date.now()+5*60*1000);await WalletRequest.create({actionId,userId:req.user._id,action:"login",network:c.network,chainId:c.chainId,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),expiresAt});const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"login",actionId};res.json({actionId,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt});});
+export const createWalletConnect=asyncHandler(async(req,res)=>{const network=String(req.body?.network||"").trim()||null;getTronWeb(network);const c=getWalletDappConfig(network),actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);callbackUrl.searchParams.set("token",callbackToken);const expiresAt=new Date(Date.now()+5*60*1000);await WalletRequest.create({actionId,userId:req.user._id,action:"login",network:c.network,chainId:c.chainId,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),expiresAt});const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"login",actionId};res.json({actionId,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt});});
 export const createWalletSign=asyncHandler(async(req,res)=>{
   const {transaction,loginAddress,method,localSigning=false,signedTransaction}=req.body||{};
   const prepared=await PreparedTransaction.findOne({
@@ -521,33 +483,17 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   const web=getTronWeb(prepared.network),c=localSigning?null:getWalletDappConfig(prepared.network);
   if(!validAddress(web,loginAddress))return res.status(400).json({message:"Valid connected wallet address required"});
   if(prepared.status!=="prepared"||prepared.expiresAt<=new Date())return res.status(409).json({message:"Prepared transaction is expired or no longer available for signing"});
-  assertBalanceWriteEnabled(prepared.action,prepared.network);
-  assertNetworkWritesEnabled(prepared.action,prepared.network);
-  const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
-  if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, true))return res.status(403).json({message:"This transaction action is disabled by current Render environment settings"});
   const authorization=validatePreparedWalletAuthorization({
     transaction,loginAddress,network:prepared.network,chainId:prepared.chainId,prepared,
     ownerAddressHex:web.address.toHex(loginAddress)
   });
   const contract=authorization.contract,v=authorization.value;
   if(contract.type==="TransferContract"){
-    if(!networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED", prepared.network, true))return res.status(403).json({message:"TRX transfers are disabled by Render environment settings"});
     if(!web.isAddress(web.address.fromHex(v.to_address||""))||!/^[0-9]+$/.test(String(v.amount||""))||BigInt(v.amount)<=0n)return res.status(400).json({message:"Invalid native TRX transfer"});
   }else if(contract.type==="TriggerSmartContract"){
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
-    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
+    const target=web.address.fromHex(v.contract_address);
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
-    const registeredCustomToken=isUserRegisteredCustomToken({
-      customTokens:req.user?.customTokens,contractAddress:target,network:prepared.network,tronWeb:web
-    });
-    const contractAllowlistEnabled=networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED",prepared.network,false);
-    const discoveredAccountToken=contractAllowlistEnabled&&!registeredCustomToken
-      ?await hasAccountTokenHolding(prepared.signerAddress,target,prepared.network,web)
-      :false;
-    if(contractAllowlistEnabled&&!allow.includes(web.address.toHex(target).toLowerCase())&&
-      !registeredCustomToken&&!discoveredAccountToken){
-      return res.status(403).json({message:"Transaction contract is not configured or held by this wallet on the selected network"});
-    }
   }
   if(localSigning===true){
     if(!signedTransaction||typeof signedTransaction!=="object"||Array.isArray(signedTransaction)){
@@ -644,10 +590,6 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
   const config=getNetworkConfig(prepared.network);
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
-  assertBalanceWriteEnabled(prepared.action,prepared.network);
-  assertNetworkWritesEnabled(prepared.action,prepared.network);
-  const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
-  if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, true))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
   const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
   // Claim once before broadcasting. A retry after a network timeout must first
@@ -691,7 +633,6 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
   const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id});
   if(!prepared)return res.status(404).json({message:"Transaction record not found for this account"});
-  if(!networkFeatureEnabled("TRON_TRANSACTION_VERIFY_ENABLED", prepared.network))return res.status(403).json({message:"Transaction verification is disabled by Render environment settings"});
   const config=getNetworkConfig(prepared.network);
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Transaction network configuration differs from the network used when it was prepared",status:prepared.status});
   const web=getTronWeb(prepared.network);
@@ -754,7 +695,6 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
 });
 
 export const listPreparedTransactions=asyncHandler(async(req,res)=>{
-  if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction history reads are disabled by Render environment settings"});
   const limit=Math.max(1,Math.min(Number(req.query.limit)||50,100));
   const records=await PreparedTransaction.find({userId:req.user._id})
     .sort({createdAt:-1}).limit(limit)

@@ -91,7 +91,7 @@ test("transaction history returns an empty list when the user has no transaction
     TRON_NETWORK_ENABLED: "true",
     TRON_RPC_URL: "https://rpc.operator.invalid/rpc",
     TRON_CHAIN_ID: "0xcd8690dc",
-    TRON_TRANSACTION_HISTORY_ENABLED: "true",
+    TRON_TRANSACTION_HISTORY_ENABLED: "false",
   });
   try {
     const res = response();

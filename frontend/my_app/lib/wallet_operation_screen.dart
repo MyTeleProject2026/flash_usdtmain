@@ -43,13 +43,13 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
   };
   String get _subtitle => switch (widget.action) {
     'trx-transfer' => 'Send native TRX on the selected TRON network. Amounts are entered in TRX and converted to sun.',
-    'mint' => 'Mint tokens only when the configured contract exposes the mint method and authorizes the connected signer.',
-    'burn' => 'Burn tokens from your connected wallet, if the configured contract permits it.',
+    'mint' => 'Mint tokens only when the selected contract exposes the mint method and authorizes the connected signer.',
+    'burn' => 'Burn tokens from your connected wallet, if the selected contract permits it.',
     'transfer' => 'Move tokens you own to another TRON address.',
     'transferFrom' => 'Move another owner’s tokens using an existing on-chain allowance.',
     'approve' => 'Authorize a spender to use a limited amount of your tokens.',
     'send' => 'Send an on-chain TRC-20 token transfer.',
-    'withdraw' => 'Withdraw the configured TRC-20 token from your connected wallet to an external TRON address. The contract must allow the transfer.',
+    'withdraw' => 'Withdraw the selected TRC-20 token from your connected wallet to an external TRON address. The contract must allow the transfer.',
     _ => 'Review all details before signing.',
   };
   bool _validAddress(String value) => _addressPattern.hasMatch(value.trim());
