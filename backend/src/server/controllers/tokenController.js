@@ -541,6 +541,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   assertBalanceWriteEnabled(prepared.action,prepared.network);
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
+  if(["swap","permit2-approve"].includes(prepared.action)&&!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",prepared.network,false))return res.status(403).json({message:"Swap quote and execution permissions must remain enabled through signing and broadcast"});
   if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, true))return res.status(403).json({message:"This transaction action is disabled by current Render environment settings"});
   const authorization=validatePreparedWalletAuthorization({
     transaction,loginAddress,network:prepared.network,chainId:prepared.chainId,prepared,
@@ -653,6 +654,7 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   assertBalanceWriteEnabled(prepared.action,prepared.network);
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
+  if(["swap","permit2-approve"].includes(prepared.action)&&!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",prepared.network,false))return res.status(403).json({message:"Swap quote and execution permissions must remain enabled through signing and broadcast"});
   if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, true))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
   const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
