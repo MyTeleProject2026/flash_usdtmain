@@ -24,6 +24,10 @@ export const TOKEN_DEV_COMPILED_ARTIFACTS = Object.freeze({
 });
 export const FLASHUSDT_ARTIFACT_ABI = TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.abi;
 
+// TRON feeLimit is measured in SUN. This is a maximum execution-fee cap (70 TRX),
+// not a fee charged up front. Operators may override it with TRON_FEE_LIMIT.
+export const DEFAULT_TRON_FEE_LIMIT_SUN = 70_000_000;
+
 // Render environment variables are the only permission authority.
 // Missing or malformed switches use explicit caller defaults. Security-sensitive
 // transaction authorization remains enforced independently of optional feature flags.
@@ -80,7 +84,9 @@ export function getNetworkConfig(networkOverride = null) {
     throw new Error("TRON_TOKEN_DECIMALS must be an integer from 0 to 30");
   }
   const feeLimitRaw = process.env.TRON_FEE_LIMIT;
-  const feeLimit = feeLimitRaw == null || String(feeLimitRaw).trim() === "" ? null : Number(feeLimitRaw);
+  const feeLimit = feeLimitRaw == null || String(feeLimitRaw).trim() === ""
+    ? DEFAULT_TRON_FEE_LIMIT_SUN
+    : Number(feeLimitRaw);
   if (feeLimit !== null && (!Number.isSafeInteger(feeLimit) || feeLimit <= 0)) {
     throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
   }
