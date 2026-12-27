@@ -101,8 +101,6 @@ class _HomeScreenState extends State<HomeScreen>{
     throw Exception(detail?.isNotEmpty==true?detail:'The Render-selected network is not ready. Check TRON_RPC_URL and TRON_CHAIN_ID in Render.');
    }
    setState(()=>_networks=configuredNetworks);
-   final q={'address':address};
-   if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
    final failures=<String>[];
@@ -154,14 +152,20 @@ class _HomeScreenState extends State<HomeScreen>{
        }).toList(growable:false)
      : <Map<String,dynamic>>[];
    if(!mounted)return;
+   final selectedAddress=_contract.text.trim().toLowerCase();
+   Map<String,dynamic>? selectedToken;
+   if(selectedAddress.isEmpty){
+    if(configuredTokenItems.isNotEmpty)selectedToken=configuredTokenItems.first;
+   }else{
+    for(final item in configuredTokenItems){
+     if((item['contractAddress']?.toString().toLowerCase()??'')==selectedAddress){selectedToken=item;break;}
+    }
+   }
    var needsDefaultTokenRefresh=false;
    setState(() {
     _native=results[0];
     _history=results[1];
-    final selectedAddress=_contract.text.trim().toLowerCase();
-    _token=selectedAddress.isEmpty
-      ?(configuredTokenItems.isEmpty?null:configuredTokenItems.first)
-      :configuredTokenItems.where((item)=>(item['contractAddress']?.toString().toLowerCase()??'')==selectedAddress).firstOrNull;
+    _token=selectedToken;
     if(results[2]!=null){
      final configured=results[2]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
