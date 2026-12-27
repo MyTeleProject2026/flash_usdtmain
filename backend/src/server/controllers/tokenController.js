@@ -325,7 +325,7 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",req.query.network,false))return res.status(403).json({message:"TRON swap quotes are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network),web=getTronWeb(config.network);
  await assertSwapMainnet(config,web);
- const owner=resolveAccountWallet(req,web,req.query.address);
+ const owner=resolveAccountWallet(req,web);
  const inputAddress=String(req.query.contractAddress||"").trim();
  const amountInRaw=String(req.query.amountRaw||"").trim();
  const slippageBips=Number(req.query.slippageBips??50);
