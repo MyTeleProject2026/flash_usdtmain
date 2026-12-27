@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
   getProviderHeaders, getAccountHistory, getAccountTokenHoldings, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
-  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
+  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI, TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE, TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES
 } from "../src/server/services/tronService.js";
 
 const keys = [
@@ -359,10 +359,12 @@ test("existing token_dev build artifacts are loaded and merged into the runtime 
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20.contractName, "TRC20");
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.ITRC20.contractName, "ITRC20");
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20Detailed.contractName, "TRC20Detailed");
-  assert.ok(TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.bytecode.length > 2);
-  const signatures = new Set(TOKEN_DEV_TRC20_ABI.map(entry =>
-    `${entry.name}(${(entry.inputs || []).map(input => input.type).join(",")})`
-  ));
+  // The backend consumes these artifacts as ABI sources only. It must not
+  // treat the checked-in bytecode as deployable contract output.
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.name, "MTP Test Dollar");
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.symbol, "TSTUSD");
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.decimals, 6);
+  const signatures = new Set(TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES);
   for (const signature of [
     "balanceOf(address)", "allowance(address,address)", "decimals()", "symbol()", "name()",
     "totalSupply()", "transfer(address,uint256)", "approve(address,uint256)",
