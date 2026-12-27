@@ -554,7 +554,7 @@ export function assertBalanceWriteEnabled(action, networkOverride = null) {
 }
 
 export function getTokenActionFeatureFlag(action) {
-  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
+  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED", swap: "TRON_SWAP_ENABLED", "permit2-approve": "TRON_SWAP_ENABLED" })[action] || null;
 }
 
 export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, actionEnabled = true }) {
