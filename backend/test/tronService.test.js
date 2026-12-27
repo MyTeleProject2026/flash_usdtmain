@@ -419,7 +419,8 @@ test("custom-token discovery can bypass the write allowlist while transaction co
   assert.equal(discovered.contractAddress, customTokenAddress);
   assert.equal(typeof discovered.contract.balanceOf, "function");
 }));
-\n
+
+
 test("discovers only non-zero TRC-20 holdings from the authenticated account index", async () => withEnvAsync({
   ...base,
   TRON_HISTORY_API_URL:"https://history.operator.example/v1"
@@ -441,7 +442,7 @@ test("discovers only non-zero TRC-20 holdings from the authenticated account ind
   try {
     const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
     const result=await getAccountTokenHoldings(address);
-    assert.match(requestedUrl,/history\\.operator\\.example\\/v1\\/accounts\\/TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY\\?only_confirmed=true/);
+    assert.ok(requestedUrl.includes("https://history.operator.example/v1/accounts/"+address+"?only_confirmed=true"));
     assert.equal(result.tokens.length,1);
     assert.equal(result.tokens[0].contractAddress,"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");
     assert.equal(result.tokens[0].rawBalance,"1234567");
