@@ -92,7 +92,7 @@ test("global write switch does not block an explicitly enabled operation",()=>wi
 }));
 
 test("native TRX transfer contributes to overall write readiness without enabling TRC-20 writes",()=>withEnv({
-  ...base,TRON_TRX_TRANSFER_ENABLED:"true",TRON_FEE_LIMIT:"70000000"
+  ...base,TRON_TRX_TRANSFER_ENABLED:"true",TRON_TRANSFER_ENABLED:"false",TRON_FEE_LIMIT:"70000000"
 },()=>{
   assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
   assert.equal(networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED"),true);
