@@ -41,6 +41,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   }
 
   Future<void> _loadPolicy() async {
+    if (!mounted) return;
     setState(() => _policyLoading = true);
     try {
       final policy = await context.read<authprovider>().getWalletCapabilities();
@@ -61,6 +62,18 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
     _contract.dispose();
     _amount.dispose();
     super.dispose();
+  }
+
+  void _invalidateQuote() {
+    setState(() {
+      _quote = null;
+      _prepared = null;
+      _authorizationReady = false;
+      _approvalPending = false;
+      _amountRaw = null;
+      _message = null;
+      _confirmed = null;
+    });
   }
 
   Future<String> _readAmountRaw() async {
@@ -216,10 +229,10 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       if (_policyLoading) const VexaNotice(message: 'Checking Render swap permissions…', icon: Icons.hourglass_top_rounded),
       if (!_policyLoading && !_quotesEnabled) const VexaNotice(message: 'Swap quotes are disabled by Render. Enable TRON_SWAP_QUOTES_ENABLED after verifying the Mainnet RPC and USDT contract.', icon: Icons.lock_outline_rounded),
       if (!_policyLoading && _quotesEnabled && !_swapsEnabled) const VexaNotice(message: 'Quote lookup is available, but swap transactions are disabled by Render. Transaction signing and broadcast remain locked.', icon: Icons.lock_outline_rounded),
-      TextField(controller: _contract, style: const TextStyle(color: Colors.white),
+      TextField(controller: _contract, style: const TextStyle(color: Colors.white), onChanged: (_) => _invalidateQuote(),
         decoration: const InputDecoration(labelText: 'Input TRC-20 contract address', helperText: 'Import/register this token in VexaWallet before authorizing it.')),
       const SizedBox(height: 12),
-      TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      TextField(controller: _amount, style: const TextStyle(color: Colors.white), keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => _invalidateQuote(),
         decoration: const InputDecoration(labelText: 'Amount to swap', helperText: 'Enter the token quantity, not raw blockchain units.')),
       const SizedBox(height: 12),
       DropdownButtonFormField<int>(
