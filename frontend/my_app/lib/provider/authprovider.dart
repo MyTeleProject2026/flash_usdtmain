@@ -326,23 +326,6 @@ class authprovider with ChangeNotifier {
     return _request('GET', Uri(path: '/api/token/allowance', queryParameters: query).toString());
   }
 
-  Future<Map<String, dynamic>> getSwapQuote({
-    required String tokenIn,
-    required String tokenOut,
-    required String amountInRaw,
-    int slippageBps = 50,
-  }) async {
-    final network = _selectedNetwork ?? (await getNetworkConfiguration())['network']?.toString();
-    final query = <String, String>{
-      'tokenIn': tokenIn.trim(),
-      'tokenOut': tokenOut.trim(),
-      'amountInRaw': amountInRaw.trim(),
-      'slippageBps': slippageBps.toString(),
-      if (network != null && network.isNotEmpty) 'network': network,
-    };
-    return _request('GET', Uri(path: '/api/token/swap/quote', queryParameters: query).toString());
-  }
-
   static String parseUnits(String input, int decimals) {
     if (decimals < 0 || decimals > 30) {
       throw const FormatException('Unsupported token decimal precision.');
