@@ -51,17 +51,24 @@ test("registered custom tokens inherit a live market source but never a fixed op
   assert.equal(config.priceUsd, undefined);
 });
 
-test("custom tokens do not inherit the primary token's operator-configured valuation", () => {
-  const config = marketPriceConfigFor({
-    tokenConfig: null,
-    customToken: { contractAddress: "TCustom", decimals: 6 },
-    network: "mainnet",
-    globalMarketSource: "operator-configured",
-    globalPriceNetwork: "tron",
-    globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
-  });
-  assert.equal(config.priceSource, "none");
-  assert.equal(config.priceUsd, undefined);
+test("registered custom tokens inherit the explicitly configured operator valuation", () => {
+  const previous = process.env.TRON_TOKEN_PRICE_USD;
+  try {
+    process.env.TRON_TOKEN_PRICE_USD = "1.00";
+    const config = marketPriceConfigFor({
+      tokenConfig: null,
+      customToken: { contractAddress: "TCustom", decimals: 6 },
+      network: "mainnet",
+      globalMarketSource: "operator-configured",
+      globalPriceNetwork: "tron",
+      globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
+    });
+    assert.equal(config.priceSource, "operator-configured");
+    assert.equal(config.priceUsd, "1.00");
+  } finally {
+    if (previous === undefined) delete process.env.TRON_TOKEN_PRICE_USD;
+    else process.env.TRON_TOKEN_PRICE_USD = previous;
+  }
 });
 
 test("explicit per-token market quote settings override global market settings", () => {
