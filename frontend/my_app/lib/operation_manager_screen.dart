@@ -128,6 +128,7 @@ class _OperationManagerScreenState extends State<OperationManagerScreen> {
       const VexaPageIntro(icon: Icons.settings_suggest_rounded, title: 'Operations manager',
         subtitle: 'Review and manually update Render environment settings for network providers, pricing sources and application capabilities.'),
       const VexaNotice(message: 'Owner-only control. Enter the RENDER_ENV_MANAGER_TOKEN set in Render. The token stays in this screen memory only. Values are masked; updates trigger a Render deployment. Never enter a wallet private key here.', icon: Icons.admin_panel_settings_outlined),
+      const VexaNotice(message: 'Automatic token market pricing: use TRON_TOKEN_PRICE_SOURCE=geckoterminal, TRON_TOKEN_PRICE_NETWORK=tron, and TRON_TOKEN_PRICE_API_URL=https://api.geckoterminal.com/api/v2/networks/{network}/tokens/multi/{addresses}. This is an indicative market feed, not a redemption guarantee. SunSwap V2 Mainnet and Nile routers are built in; other networks can use one shared TRON_SUNSWAP_V2_ROUTER setting.', icon: Icons.show_chart_rounded),
       VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         TextField(controller: _ownerToken, obscureText: !_showToken, decoration: InputDecoration(
           labelText: 'Owner manager token',
