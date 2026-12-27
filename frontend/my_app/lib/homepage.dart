@@ -463,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen>{
           ))
         else
           const Align(alignment: Alignment.centerRight, child: Text(
-            'Custom token registration is restricted by the operator.',
+            'Custom token registration is unavailable for the selected network.',
             style: TextStyle(color: VexaColors.muted,fontSize:10),
           )),
         const SizedBox(height: 18),
@@ -559,7 +559,7 @@ if (_tokenBalances.isNotEmpty) ...[
         ],
         if (_capabilities != null && _capabilities!['writes'] != true)
           const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
-            message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
+            message: 'Transaction preparation is unavailable until the selected network fee configuration is ready.',
             icon: Icons.lock_outline_rounded,
           )),
         if (_error != null) Padding(
