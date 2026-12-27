@@ -47,20 +47,26 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // onto another contract: only inherit a live market source (GeckoTerminal).
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
+ const inheritedMarketSource = ["coingecko", "geckoterminal", "operator-configured"].includes(source) ? source : "none";
+ const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
+  ? tokenConfig.priceSource
+  : customToken?.priceSource && customToken.priceSource !== "none"
+    ? customToken.priceSource
+    : inheritedMarketSource;
+ const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  return {
   ...(tokenConfig || {}),
   ...(customToken || {}),
   network,
-  priceSource: tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
-    ? tokenConfig.priceSource
-    : customToken?.priceSource && customToken.priceSource !== "none"
-      ? customToken.priceSource
-      : inheritedMarketSource,
+  priceSource,
   priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
-    (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")),
+    (needsMarketApi ? (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")) : ""),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
-    (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, ""))
+    (needsMarketApi ? (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")) : ""),
+  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ??
+    (String(priceSource).toLowerCase() === "operator-configured"
+      ? getNetworkEnvValue("TRON_TOKEN_PRICE_USD", network, null)
+      : null)
  };
 };
 
@@ -280,7 +286,14 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  }
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
- const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,addedAt:new Date()};
+ const configuredPriceSource=String(getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE",config.network,"none")||"none").trim().toLowerCase();
+ const configuredPriceRaw=getNetworkEnvValue("TRON_TOKEN_PRICE_USD",config.network,null);
+ const configuredPrice=configuredPriceRaw==null||String(configuredPriceRaw).trim()===""?null:String(configuredPriceRaw).trim();
+ if(configuredPrice!=null&&!/^(?:\d+)(?:\.\d{1,8})?$/.test(configuredPrice)){
+  const error=new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");error.status=503;throw error;
+ }
+ const priceSource=["operator-configured","coingecko","geckoterminal"].includes(configuredPriceSource)?configuredPriceSource:"none";
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource,priceUsd:priceSource==="operator-configured"?configuredPrice:null,addedAt:new Date()};
  user.customTokens.push(token);
  await user.save();
  return res.status(201).json({message:"Custom TRC-20 token registered",token});

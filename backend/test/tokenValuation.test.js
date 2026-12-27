@@ -48,20 +48,37 @@ test("registered custom tokens inherit a live market source but never a fixed op
   assert.equal(config.priceSource, "coingecko");
   assert.equal(config.priceNetwork, "tron");
   assert.equal(config.priceApiUrl, "https://prices.example/{network}/{addresses}");
-  assert.equal(config.priceUsd, undefined);
+  assert.equal(config.priceUsd, null);
 });
 
-test("custom tokens do not inherit the primary token's operator-configured valuation", () => {
-  const config = marketPriceConfigFor({
-    tokenConfig: null,
-    customToken: { contractAddress: "TCustom", decimals: 6 },
-    network: "mainnet",
-    globalMarketSource: "operator-configured",
-    globalPriceNetwork: "tron",
-    globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
-  });
-  assert.equal(config.priceSource, "none");
-  assert.equal(config.priceUsd, undefined);
+test("registered custom tokens inherit the explicitly configured operator valuation", () => {
+  const previous = {
+    network: process.env.TRON_NETWORK,
+    profiles: process.env.TRON_NETWORKS_JSON,
+    price: process.env.TRON_TOKEN_PRICE_USD
+  };
+  try {
+    process.env.TRON_NETWORK = "mainnet";
+    process.env.TRON_NETWORKS_JSON = JSON.stringify([
+      { network: "mainnet", enabled: true, chainId: "test-chain", rpcUrl: "https://rpc.example" }
+    ]);
+    process.env.TRON_TOKEN_PRICE_USD = "1.00";
+    const config = marketPriceConfigFor({
+      tokenConfig: null,
+      customToken: { contractAddress: "TCustom", decimals: 6 },
+      network: "mainnet",
+      globalMarketSource: "operator-configured"
+    });
+    assert.equal(config.priceSource, "operator-configured");
+    assert.equal(config.priceUsd, "1.00");
+  } finally {
+    if (previous.network === undefined) delete process.env.TRON_NETWORK;
+    else process.env.TRON_NETWORK = previous.network;
+    if (previous.profiles === undefined) delete process.env.TRON_NETWORKS_JSON;
+    else process.env.TRON_NETWORKS_JSON = previous.profiles;
+    if (previous.price === undefined) delete process.env.TRON_TOKEN_PRICE_USD;
+    else process.env.TRON_TOKEN_PRICE_USD = previous.price;
+  }
 });
 
 test("explicit per-token market quote settings override global market settings", () => {
