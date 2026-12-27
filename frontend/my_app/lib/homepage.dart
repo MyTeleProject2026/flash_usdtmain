@@ -247,6 +247,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenBalance=_token?['balance']?.toString() ?? '—';
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
+  final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
@@ -404,13 +405,13 @@ class _HomeScreenState extends State<HomeScreen>{
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('USD BALANCE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                  const Text('ESTIMATED USD VALUE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(_formatUsd(usdValue), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('PRICE PER TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                  Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(marketPrice == null ? 'Not configured' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ])),
