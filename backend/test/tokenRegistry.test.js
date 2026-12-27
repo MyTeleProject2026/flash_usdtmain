@@ -112,3 +112,40 @@ test("per-token market quote preference can disable a quote without affecting on
     assert.match(result.get("TDisabled").unavailableReason,/disabled/);
   } finally { globalThis.fetch=oldFetch; }
 });
+
+
+test("backs off market quote retries after HTTP 429 using Retry-After", async () => {
+  const oldFetch=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return {
+    ok:false,status:429,
+    headers:{get:name=>String(name).toLowerCase()==="retry-after"?"60":null}
+  };};
+  try {
+    const tokenConfig={network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",
+      priceApiUrl:"https://prices.example/{network}/{addresses}"};
+    const first=await getTokenMarketPrice({contractAddress:"TMarketRateLimitedUnique01",tokenConfig});
+    const second=await getTokenMarketPrice({contractAddress:"TMarketRateLimitedUnique01",tokenConfig});
+    assert.equal(calls,1,"the provider must not be hammered while Retry-After is active");
+    assert.equal(first.priceUsd,null);
+    assert.match(first.unavailableReason,/HTTP 429.*Retry-After/);
+    assert.equal(second.unavailableReason,first.unavailableReason);
+  } finally {globalThis.fetch=oldFetch;}
+});
+
+test("does not reuse a cached market quote across different provider credentials", async () => {
+  const oldFetch=globalThis.fetch;
+  const seen=[];
+  globalThis.fetch=async(_url,options)=>{seen.push(options.headers["X-Quote-Key"]);return {
+    ok:true,json:async()=>({data:{attributes:{token_prices:{TMarketCredentialScopeUnique02:seen.length===1?"0.25":"0.75"}}}})
+  };};
+  try {
+    const base={network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",
+      priceApiUrl:"https://prices.example/{network}/{addresses}",priceApiKeyHeader:"X-Quote-Key"};
+    const first=await getTokenMarketPrice({contractAddress:"TMarketCredentialScopeUnique02",tokenConfig:{...base,priceApiKey:"provider-key-one"}});
+    const second=await getTokenMarketPrice({contractAddress:"TMarketCredentialScopeUnique02",tokenConfig:{...base,priceApiKey:"provider-key-two"}});
+    assert.deepEqual(seen,["provider-key-one","provider-key-two"]);
+    assert.equal(first.priceUsd,"0.25");
+    assert.equal(second.priceUsd,"0.75");
+  } finally {globalThis.fetch=oldFetch;}
+});
