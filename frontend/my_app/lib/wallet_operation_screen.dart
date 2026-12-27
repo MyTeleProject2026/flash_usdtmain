@@ -451,7 +451,11 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
                     ? 'Screen available; network configuration needs attention'
                     : canSubmit
                         ? item.$3
-                        : 'Screen available; transaction submission is restricted by current settings';
+                        : item.$1 != 'trx-transfer' &&
+                                _capabilities?['tokenWrite'] != true &&
+                                _capabilities?['tokenWriteReason'] != null
+                            ? _capabilities!['tokenWriteReason'].toString()
+                            : 'Screen available; transaction submission is restricted by current settings';
         return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
           borderRadius: BorderRadius.circular(16),
           // Navigation is always available. The operation screen explains
