@@ -21,6 +21,10 @@ function canonicalJson(value) {
 }
 
 export function validateSignedTransaction({ transaction, prepared, web, network, chainId, expectedTransaction = null, now = Date.now() }) {
+  const persistedExpected = expectedTransaction || (prepared?.unsignedRawDataHex && prepared?.unsignedRawData
+    ? { txID: prepared.txID, raw_data_hex: prepared.unsignedRawDataHex, raw_data: prepared.unsignedRawData }
+    : null);
+  if (!persistedExpected) fail(409, "The immutable unsigned transaction snapshot is missing; prepare a new transaction");
   if (!transaction || typeof transaction !== "object" ||
       !/^[0-9a-f]{64}$/i.test(String(transaction.txID || "")) ||
       typeof transaction.raw_data_hex !== "string" ||
@@ -32,10 +36,10 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   if (!transaction.raw_data || typeof transaction.raw_data !== "object" || Array.isArray(transaction.raw_data)) {
     fail(400, "Signed transaction raw data is missing or malformed");
   }
-  if (expectedTransaction) {
-    if (String(expectedTransaction.txID || "").toLowerCase() !== txID ||
-        String(expectedTransaction.raw_data_hex || "").toLowerCase() !== transaction.raw_data_hex.toLowerCase() ||
-        JSON.stringify(canonicalJson(expectedTransaction.raw_data)) !== JSON.stringify(canonicalJson(transaction.raw_data))) {
+  if (persistedExpected) {
+    if (String(persistedExpected.txID || "").toLowerCase() !== txID ||
+        String(persistedExpected.raw_data_hex || "").toLowerCase() !== transaction.raw_data_hex.toLowerCase() ||
+        JSON.stringify(canonicalJson(persistedExpected.raw_data)) !== JSON.stringify(canonicalJson(transaction.raw_data))) {
       fail(400, "Signed transaction changed the exact unsigned transaction approved by the wallet");
     }
   }
@@ -75,8 +79,8 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   return { txID, contractType: contract.type };
 }
 
-export async function broadcastSignedTransaction({ transaction, prepared, web, network, chainId, now = Date.now() }) {
-  const validated = validateSignedTransaction({ transaction, prepared, web, network, chainId, now });
+export async function broadcastSignedTransaction({ transaction, prepared, web, network, chainId, expectedTransaction = null, now = Date.now() }) {
+  const validated = validateSignedTransaction({ transaction, prepared, web, network, chainId, expectedTransaction, now });
   let result;
   try {
     result = await web.trx.sendRawTransaction(transaction);
