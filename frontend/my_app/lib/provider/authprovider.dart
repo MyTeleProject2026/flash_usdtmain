@@ -361,7 +361,45 @@ class authprovider with ChangeNotifier {
   }) async {
     final authAddress=_walletAddress;
     if(authAddress==null)throw Exception('Import or restore your TRON wallet first.');
-    final status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
+    var status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
+
+    final pendingSwapID=status['pendingSwapTxID']?.toString();
+    if(pendingSwapID!=null&&pendingSwapID.isNotEmpty){
+      final tx=await refreshTransactionStatus(pendingSwapID);
+      return {...tx,'stage':'swap','ready':false,'confirmed':tx['status']=='confirmed','transactionHash':pendingSwapID,
+        'message':tx['status']=='confirmed'?'The previous swap is confirmed.':'A previous swap is still unresolved. Check its receipt instead of preparing another swap.'};
+    }
+
+    final pendingPermit2ID=status['pendingPermit2ApprovalTxID']?.toString();
+    if(pendingPermit2ID!=null&&pendingPermit2ID.isNotEmpty){
+      final tx=await refreshTransactionStatus(pendingPermit2ID);
+      if(tx['status']!='confirmed'&&tx['status']!='failed'){
+        return {...tx,'stage':'permit2-approval','ready':false,'confirmed':false,'transactionHash':pendingPermit2ID,
+          'message':'A Permit2 approval transaction is already pending. Check this same transaction; do not create another approval.'};
+      }
+      if(tx['status']=='failed'){
+        return {...tx,'stage':'permit2-approval','ready':false,'confirmed':false,'transactionHash':pendingPermit2ID,
+          'message':'The previous Permit2 approval failed. Review its receipt before retrying.'};
+      }
+      status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
+    }
+
+    final pendingTokenID=status['pendingTokenApprovalTxID']?.toString();
+    if(pendingTokenID!=null&&pendingTokenID.isNotEmpty){
+      final tx=await refreshTransactionStatus(pendingTokenID);
+      if(tx['status']!='confirmed'&&tx['status']!='failed'){
+        return {...tx,'stage':'token-approval','ready':false,'confirmed':false,'transactionHash':pendingTokenID,
+          'message':'A token approval transaction is already pending. Check this same transaction; do not create another approval.'};
+      }
+      if(tx['status']=='failed'){
+        return {...tx,'stage':'token-approval','ready':false,'confirmed':false,'transactionHash':pendingTokenID,
+          'message':'The previous token approval failed. Review its receipt before retrying.'};
+      }
+      status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
+    }
+
+    // Set the time-limited spender allowance first. Grant the token contract's
+    // exact Permit2 allowance last, reducing the time that Permit2 can pull funds.
     if(status['permit2ApprovalRequired']==true){
       final network=status['network']?.toString()??_selectedNetwork;
       final prepared=await _request('POST','/api/token/swap/prepare-permit2-approval',body:{
