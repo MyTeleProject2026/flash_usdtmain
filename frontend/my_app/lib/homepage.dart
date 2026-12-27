@@ -135,16 +135,23 @@ class _HomeScreenState extends State<HomeScreen>{
     final address=item['contractAddress']?.toString().trim()??'';
     return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
    }).toList();
+   // /api/token/tokens already returns every configured and user-added
+   // contract's on-chain balance plus batched exact-address market quotes.
+   // Do not fan out another /balance request per token: that duplicates RPC
+   // traffic and defeats GeckoTerminal's batch endpoint/rate-limit protection.
+   final registryAddresses=configuredTokenItems
+     .map((item)=>item['contractAddress']?.toString().toLowerCase()??'')
+     .toSet();
    final tokenBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
-     ? await Future.wait(uniqueTokenItems.map((item) async {
+     ? uniqueTokenItems.map((item){
         final contractAddress=item['contractAddress']?.toString()??'';
-        try {
-         final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
-         return <String,dynamic>{...item,...balance,'available':true};
-        } catch(error) {
-         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
-        }
-       }))
+        if(registryAddresses.contains(contractAddress.toLowerCase()))return item;
+        return <String,dynamic>{
+         ...item,'contractAddress':contractAddress,'available':false,
+         'balanceAvailable':false,
+         'balanceError':'This token is saved on this device but its on-chain balance has not been returned by the backend token registry. Re-add and verify the contract.'
+        };
+       }).toList(growable:false)
      : <Map<String,dynamic>>[];
    if(!mounted)return;
    var needsDefaultTokenRefresh=false;
