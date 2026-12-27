@@ -259,24 +259,31 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
   const isHistory = credentialScope === "history";
 
-  // Only generic Render credentials are supported. Network-suffixed and
-  // provider-specific legacy environment names are deliberately ignored so
-  // this single-network deployment has one unambiguous credential source.
+  // Resolve network-specific Render credentials before generic credentials.
+  // Legacy provider-specific names are deliberately not consulted.
   const network = config?.network || String(networkOverride || process.env.TRON_NETWORK || "");
-  const apiKey = String(isHistory
-    ? (profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "")
-    : (profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "")
-  ).trim();
+  const rpcHost = (() => {
+    try { return new URL(config?.fullHost || "").hostname.toLowerCase(); } catch { return ""; }
+  })();
+  const sameProvider = !isHistory || Boolean(rpcHost && endpointHost && rpcHost === endpointHost);
+  const genericApiKey = String(profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "").trim();
+  const historyApiKey = String(profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || "").trim();
+  // Do not send an RPC provider's credential to a different history provider.
+  // A separate history key is required when the history endpoint has another host.
+  const apiKey = isHistory
+    ? (historyApiKey || (sameProvider ? genericApiKey : ""))
+    : genericApiKey;
   if (!apiKey) return {};
 
   // Render dashboard values are sometimes pasted with surrounding quotes or
   // the conventional trailing colon from an HTTP header example. Normalize
   // those harmless presentation characters, but never accept a value that
   // contains whitespace, a secret, or multiple header fields.
-  const configuredHeaderName = String(isHistory
-    ? (profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") || process.env.TRON_HISTORY_API_KEY_HEADER || profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
-    : (profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
-  ).trim();
+  const genericHeaderName = String(profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "").trim();
+  const historyHeaderName = String(profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") || process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
+  const configuredHeaderName = isHistory
+    ? (historyHeaderName || (sameProvider ? genericHeaderName : "") || "TRON-PRO-API-KEY")
+    : (genericHeaderName || "TRON-PRO-API-KEY");
   // Accept common dashboard copy/paste forms without ever forwarding a
   // complete "Header: value" line as a field name. The credential itself must
   // still come from the dedicated API-key variable above.
