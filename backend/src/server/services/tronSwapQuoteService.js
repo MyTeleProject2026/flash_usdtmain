@@ -50,7 +50,7 @@ export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, sl
   }
   if (!apiBaseUrl) { const error = new Error("TRON_SWAP_QUOTE_API_URL must be configured; no quote-provider fallback is used"); error.status = 503; throw error; }
   const base = new URL(apiBaseUrl);
-  if (base.protocol !== "https:") throw new Error("TRON_SWAP_QUOTE_API_URL must use HTTPS");
+  if (base.protocol !== "https:" || base.hostname !== "open.sun.io" || base.username || base.password || base.search || base.hash) throw new Error("TRON_SWAP_QUOTE_API_URL must use the official HTTPS SUN.io endpoint https://open.sun.io");
   const url = new URL("/apiv2/quote/swap/routerUniversal", base);
   url.searchParams.set("fromToken", fromToken);
   url.searchParams.set("toToken", toToken);
