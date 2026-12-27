@@ -246,10 +246,11 @@ class authprovider with ChangeNotifier {
   Future<Map<String, dynamic>> addCustomToken(String contractAddress) async {
     final normalized = contractAddress.trim();
     if (normalized.isEmpty) throw Exception('Enter a token contract address.');
-    final metadata = await _request('GET', Uri(
-      path: '/api/token/metadata',
-      queryParameters: {'contractAddress': normalized},
-    ).toString());
+    final response = await _request('POST', '/api/token/tokens',
+      body: {'contractAddress': normalized});
+    final metadata = response['token'] is Map
+        ? Map<String, dynamic>.from(response['token'] as Map)
+        : Map<String, dynamic>.from(response);
     final prefs = await SharedPreferences.getInstance();
     final saved = await getSavedCustomTokens();
     saved.removeWhere((item) => item['contractAddress']?.toString().toLowerCase() == normalized.toLowerCase() && item['network']?.toString()==metadata['network']?.toString());
