@@ -283,7 +283,23 @@ export const TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE = Object.freeze({
 // This ABI is built from the current FlashUSDT.sol interface, not from the
 // checked-in FlashUSDT.json artifacts. The README documents that those
 // artifacts embed an older Solidity source and must not be treated as current.
-export const TOKEN_DEV_FLASHUSDT_SOURCE_ABI = Object.freeze([...STANDARD_TRC20_ABI]);
+export const TOKEN_DEV_FLASHUSDT_SOURCE_ABI = Object.freeze([
+  ...STANDARD_TRC20_ABI,
+  { anonymous: false, inputs: [
+    { indexed: true, name: "from", type: "address" },
+    { indexed: true, name: "to", type: "address" },
+    { indexed: false, name: "value", type: "uint256" }
+  ], name: "Transfer", type: "event" },
+  { anonymous: false, inputs: [
+    { indexed: true, name: "tokenOwner", type: "address" },
+    { indexed: true, name: "spender", type: "address" },
+    { indexed: false, name: "value", type: "uint256" }
+  ], name: "Approval", type: "event" },
+  { anonymous: false, inputs: [
+    { indexed: true, name: "previousOwner", type: "address" },
+    { indexed: true, name: "newOwner", type: "address" }
+  ], name: "OwnershipTransferred", type: "event" }
+]);
 
 export const TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES = Object.freeze(
   [...new Set(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
@@ -486,10 +502,10 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   try {
     let contract = null;
     if (isPrimaryContract) {
-      // The primary token is wired against the ABI assembled from the existing
-      // token_dev build artifacts plus its existing TRC-20 interface artifacts.
-      // This avoids depending on provider-side verified-ABI availability.
-      // No artifact bytecode is deployed or submitted by this backend.
+      // The primary token uses the explicit ABI matching the current
+      // token_dev/contracts/FlashUSDT.sol interface. Stale checked-in artifact
+      // ABI/bytecode and provider-side verified ABI availability are not used.
+      // This backend only interacts with the already deployed address.
       contract = await tronWeb.contract(TOKEN_DEV_FLASHUSDT_SOURCE_ABI, contractAddress);
     } else {
       // For unrelated custom tokens, prefer their provider-published ABI so
