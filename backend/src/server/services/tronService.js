@@ -85,7 +85,7 @@ export function normalizeTronRpcBaseUrl(value) {
   const tronGridHosts = new Set(["api.trongrid.io", "nile.trongrid.io", "api.shasta.trongrid.io"]);
   // TronGrid node methods live at /wallet/* and /solidity/*, not /v1/wallet/*.
   // Operators sometimes paste the REST API's /v1 suffix into TRON_RPC_URL.
-  if (tronGridHosts.has(host) && url.pathname.replace(/\\/+$/, "").toLowerCase() === "/v1") {
+  if (tronGridHosts.has(host) && url.pathname.replace(/\/+$/, "").toLowerCase() === "/v1") {
     url.pathname = "/";
   }
   return stripTrailingSlashes(url.toString());
