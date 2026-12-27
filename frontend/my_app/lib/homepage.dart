@@ -259,6 +259,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdCents = pricedTokenCents.isEmpty
     ? null
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+  final readinessWarnings = (_capabilities?['readinessWarnings'] as List?)
+      ?.whereType<String>().toList(growable: false) ?? const <String>[];
   return Scaffold(
     backgroundColor: VexaColors.navy,
     body: VexaBackground(child: SafeArea(child: RefreshIndicator(
@@ -485,6 +487,15 @@ if (combinedUsdCents != null) ...[
             }),
           ])),
         ],
+        if (readinessWarnings.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: VexaNotice(
+              message: readinessWarnings.join(' '),
+              icon: Icons.settings_suggest_outlined,
+              color: Colors.orangeAccent,
+            ),
+          ),
         if (_capabilities != null && _capabilities!['writes'] != true)
           const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
             message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
