@@ -94,3 +94,10 @@ test("global write switch does not block an explicitly enabled operation",()=>wi
 test("network activation remains controlled by the one generic network switch",()=>{
   withEnv({...base,TRON_NETWORK_ENABLED:"false"},()=>assert.throws(()=>getNetworkConfig(),/TRON_NETWORK_ENABLED/));
 });
+
+test("suffix-style network permission variables are honored for their profile",()=>withEnv({
+  ...base,TRON_TRANSFER_ENABLED_NILE:"true",TRON_WRITES_ENABLED:"false"
+},()=>{
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED","nile",false),true);
+  assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer","nile"));
+}));
