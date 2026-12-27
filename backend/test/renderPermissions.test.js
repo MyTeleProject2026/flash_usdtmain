@@ -91,6 +91,22 @@ test("global write switch does not block an explicitly enabled operation",()=>wi
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
 }));
 
+test("native TRX transfer contributes to overall write readiness without enabling TRC-20 writes",()=>withEnv({
+  ...base,TRON_TRX_TRANSFER_ENABLED:"true",TRON_TRANSFER_ENABLED:"false",TRON_FEE_LIMIT:"70000000"
+},()=>{
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),false);
+}));
+
+test("TRC-20 write readiness remains independent from native TRX transfer permission",()=>withEnv({
+  ...base,TRON_TRX_TRANSFER_ENABLED:"true",TRON_TRANSFER_ENABLED:"false"
+},()=>{
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),false);
+  assert.equal(networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED"),true);
+}));
+
 test("network activation remains controlled by the one generic network switch",()=>{
   withEnv({...base,TRON_NETWORK_ENABLED:"false"},()=>assert.throws(()=>getNetworkConfig(),/TRON_NETWORK_ENABLED/));
 });

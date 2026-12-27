@@ -321,9 +321,17 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  }
  const enabled=(name,fallback=true)=>networkFeatureEnabled(name,config.network,fallback);
  const writesEnabled=networkMasterFeatureEnabled("TRON_WRITES_ENABLED",config.network,false);
+ const tokenWritesEnabled=[
+  "TRON_TRANSFER_ENABLED",
+  "TRON_TOKEN_WITHDRAW_ENABLED",
+  "TRON_APPROVE_ENABLED",
+  "TRON_TRANSFER_FROM_ENABLED",
+  "TRON_MINT_ENABLED",
+  "TRON_BURN_ENABLED"
+ ].some(name=>enabled(name,false));
  const feeLimitConfigured=config.feeLimit!=null;
- const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled,feeLimitConfigured});
- const tokenActionReady=name=>getTokenWriteReadiness({writesEnabled,feeLimitConfigured,actionEnabled:enabled(name)}).enabled;
+ const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:tokenWritesEnabled,feeLimitConfigured});
+ const tokenActionReady=name=>getTokenWriteReadiness({writesEnabled:tokenWritesEnabled,feeLimitConfigured,actionEnabled:enabled(name,false)}).enabled;
  res.json({
   network:config.network,
   chainId:config.chainId,
