@@ -2,6 +2,18 @@ import { getNetworkProfile, getNetworkEnvValue } from "./tronService.js";
 
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
+const PRICE_SUCCESS_TTL_MS = 30_000;
+const PRICE_FAILURE_TTL_MS = 5_000;
+const PRICE_RATE_LIMIT_MAX_TTL_MS = 120_000;
+
+function getRetryAfterMs(value, now = Date.now()) {
+  const raw = String(value || "").trim();
+  if (!raw) return 30_000;
+  const seconds = Number(raw);
+  const delay = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : Date.parse(raw) - now;
+  if (!Number.isFinite(delay) || delay <= 0) return 30_000;
+  return Math.min(PRICE_RATE_LIMIT_MAX_TTL_MS, Math.max(5_000, delay));
+}
 
 // A custom token is eligible for this user's transaction flow only after it
 // has been validated and persisted on the authenticated user's token list.
@@ -145,9 +157,21 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected market-price API URL must include {network} and {addresses} placeholders" };
   }
 
-  const cacheKey = [network.toLowerCase(), priceNetwork.toLowerCase(), template, contractAddress.toLowerCase()].join(":");
+  const headers = { Accept: "application/json" };
+  const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
+  let apiKeyHeader = "";
+  if (apiKey) {
+    apiKeyHeader = String(tokenConfig?.priceApiKeyHeader || networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "") || "").trim();
+    if (!/^[A-Za-z0-9-]+$/.test(apiKeyHeader)) {
+      return { priceUsd: null, source, updatedAt: null, unavailableReason: "A valid price-provider API key header name is required when an API key is configured" };
+    }
+    headers[apiKeyHeader] = apiKey;
+  }
+  // Include endpoint and credential identity to prevent stale quotes after a
+  // provider switch or Render API-key rotation.
+  const cacheKey = [source, network.toLowerCase(), priceNetwork.toLowerCase(), template, apiKeyHeader, apiKey, contractAddress.toLowerCase()].join(":");
   const cached = priceCache.get(cacheKey);
-  if (cached && Date.now() - cached.cachedAt < 30000) return cached.value;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const endpoint = template.replaceAll("{network}", encodeURIComponent(priceNetwork))
     .replaceAll("{addresses}", encodeURIComponent(contractAddress));
@@ -159,24 +183,19 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured market-price API URL must use HTTPS" };
   }
 
-  const headers = { Accept: "application/json" };
-  const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
-  if (apiKey) {
-    const header = String(tokenConfig?.priceApiKeyHeader || networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "") || "").trim();
-    if (!/^[A-Za-z0-9-]+$/.test(header)) {
-      return { priceUsd: null, source, updatedAt: null, unavailableReason: "A valid price-provider API key header name is required when an API key is configured" };
-    }
-    headers[header] = apiKey;
-  }
-
   let response;
   try {
     response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
   } catch {
-    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider could not be reached" };
+    const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider could not be reached" };
+    priceCache.set(cacheKey, { expiresAt: Date.now() + PRICE_FAILURE_TTL_MS, value });
+    return value;
   }
   if (!response.ok) {
-    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider returned HTTP " + response.status };
+    const ttl = response.status === 429 ? getRetryAfterMs(response.headers?.get?.("retry-after")) : PRICE_FAILURE_TTL_MS;
+    const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "The market-price provider returned HTTP " + response.status };
+    priceCache.set(cacheKey, { expiresAt: Date.now() + ttl, value });
+    return value;
   }
 
   let payload;
@@ -200,11 +219,11 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   const normalizedPrice = price == null ? null : normalizeDecimal(price);
   if (normalizedPrice == null) {
     const value = { priceUsd: null, source, updatedAt: null, unavailableReason: "No market price was returned for this exact network and contract address" };
-    priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+    priceCache.set(cacheKey, { expiresAt: Date.now() + PRICE_FAILURE_TTL_MS, value });
     return value;
   }
 
   const value = { priceUsd: normalizedPrice, source, updatedAt: new Date().toISOString() };
-  priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+  priceCache.set(cacheKey, { expiresAt: Date.now() + PRICE_SUCCESS_TTL_MS, value });
   return value;
 }
