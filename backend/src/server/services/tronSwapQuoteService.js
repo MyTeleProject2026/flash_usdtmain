@@ -118,3 +118,21 @@ export async function buildUniversalRouterTransaction({ tronWeb, route, ownerAdd
 export const SUN_TRON_MAINNET_UNIVERSAL_ROUTER = "TQqgNg13s2DjvXhW1ky4v6TsR8wZGvb7Y4";
 export const SUN_TRON_MAINNET_PERMIT2 = "TTJxU3P8rHycAyFY4kVtGNfmnMH4ezcuM9";
 export const SUN_TRON_MAINNET_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+
+export function getNetTokenTransferReceived(logs, { tokenContractAddress, recipientAddress, tronWeb }) {
+  const tokenHex = tronWeb.address.toHex(tokenContractAddress).toLowerCase().replace(/^41/, "");
+  const recipientHex = tronWeb.address.toHex(recipientAddress).toLowerCase().replace(/^41/, "");
+  const transferTopic = "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  let net = 0n;
+  for (const log of Array.isArray(logs) ? logs : []) {
+    const logAddress = String(log?.address || "").replace(/^0x/i, "").replace(/^41/i, "").toLowerCase();
+    const topics = Array.isArray(log?.topics) ? log.topics.map(value => String(value).replace(/^0x/i, "").toLowerCase()) : [];
+    if (logAddress !== tokenHex || topics[0] !== transferTopic || topics.length < 3) continue;
+    const data = String(log?.data || "").replace(/^0x/i, "");
+    if (!/^[0-9a-f]{64}$/i.test(data)) continue;
+    const amount = BigInt("0x" + data);
+    if (topics[2].slice(-40) === recipientHex) net += amount;
+    if (topics[1].slice(-40) === recipientHex) net -= amount;
+  }
+  return net > 0n ? net : 0n;
+}
