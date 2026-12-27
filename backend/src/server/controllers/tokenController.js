@@ -416,8 +416,6 @@ export const preparePermit2Approval=asyncHandler(async(req,res)=>{
  const isConfigured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(tokenAddress).toLowerCase());
  if(!isCustom&&!isConfigured)return res.status(403).json({message:"Register this token in VexaWallet before preparing a Permit2 approval"});
  const token=await getTokenContract(tokenAddress,config.network,{enforceAllowlist:false});
- const allowance=await token.contract.allowance(owner,SUN_TRON_MAINNET_PERMIT2).call();
- if(BigInt(String(allowance))<BigInt(amountRaw))return res.status(409).json({message:"First approval is still required: approve the canonical Permit2 contract on the token contract before setting its Permit2 allowance",approvalStage:"token-permit2",spenderAddress:SUN_TRON_MAINNET_PERMIT2,requiredAmountRaw:amountRaw});
  const expiration=Math.floor(Date.now()/1000)+600;
  const built=await web.transactionBuilder.triggerSmartContract(
   SUN_TRON_MAINNET_PERMIT2,"approve(address,address,uint160,uint48)",
