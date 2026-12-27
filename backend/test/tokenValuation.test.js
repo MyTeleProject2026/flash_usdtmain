@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokenPrice, formatUsdValue } from "../src/server/controllers/tokenController.js";
+import { getConfiguredTokenPrice, formatUsdValue, marketPriceConfigFor } from "../src/server/controllers/tokenController.js";
 
 test("accepts a configured decimal token price", () => {
   const previous = process.env.TRON_TOKEN_PRICE_USD;
@@ -33,4 +33,47 @@ test("calculates the USD balance using token decimals and rounds to cents", () =
   assert.equal(formatUsdValue("1234567", 6, "1"), "$1.23");
   assert.equal(formatUsdValue("1", 6, "1"), "$0.00");
   assert.equal(formatUsdValue("2500000", 6, "0.5"), "$1.25");
+});
+
+
+test("registered custom tokens inherit a live market source but never a fixed operator price", () => {
+  const config = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: { contractAddress: "TCustom", decimals: 6 },
+    network: "mainnet",
+    globalMarketSource: "coingecko",
+    globalPriceNetwork: "tron",
+    globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
+  });
+  assert.equal(config.priceSource, "coingecko");
+  assert.equal(config.priceNetwork, "tron");
+  assert.equal(config.priceApiUrl, "https://prices.example/{network}/{addresses}");
+  assert.equal(config.priceUsd, undefined);
+});
+
+test("custom tokens do not inherit the primary token's operator-configured valuation", () => {
+  const config = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: { contractAddress: "TCustom", decimals: 6 },
+    network: "mainnet",
+    globalMarketSource: "operator-configured",
+    globalPriceNetwork: "tron",
+    globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
+  });
+  assert.equal(config.priceSource, "none");
+  assert.equal(config.priceUsd, undefined);
+});
+
+test("explicit per-token market quote settings override global market settings", () => {
+  const config = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: { contractAddress: "TCustom", priceSource: "geckoterminal", priceNetwork: "tron", priceApiUrl: "https://token.example/{network}/{addresses}" },
+    network: "mainnet",
+    globalMarketSource: "coingecko",
+    globalPriceNetwork: "other",
+    globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
+  });
+  assert.equal(config.priceSource, "geckoterminal");
+  assert.equal(config.priceNetwork, "tron");
+  assert.equal(config.priceApiUrl, "https://token.example/{network}/{addresses}");
 });
