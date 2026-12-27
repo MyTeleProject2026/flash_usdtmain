@@ -50,7 +50,7 @@ test("generic provider credentials work regardless of provider hostname", () => 
 }));
 
 test("history provider header name is generic and operator-configurable", () => withEnv({...base,TRON_API_URL:"https://history.example",TRON_HISTORY_API_KEY:"history-secret",TRON_HISTORY_API_KEY_HEADER:"X-History-Key"}, () => {
-  assert.deepEqual(getProviderHeaders("ignored","https://history.example"),{"X-History-Key":"history-secret"});
+  assert.deepEqual(getProviderHeaders("ignored","https://history.example","history"),{"X-History-Key":"history-secret"});
 }));
 
 test("write permissions depend only on generic Render switches", () => withEnv({...base,TRON_WRITES_ENABLED:"true",TRON_TRANSFER_ENABLED:"true",TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false"}, () => {
