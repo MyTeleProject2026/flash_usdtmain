@@ -81,7 +81,7 @@ const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
   priceApiUrl:config.customTokenPriceApiUrl||"",
   priceApiKey:config.customTokenPriceApiKey||"",
   priceApiKeyHeader:config.customTokenPriceApiKeyHeader||"",
-  priceEnabled:config.customTokenPriceEnabled!==false&&config.priceEnabled!==false
+  priceEnabled:config.customTokenPriceEnabled!==false
  };
 };
 export const getNetwork=asyncHandler(async(req,res)=>{
