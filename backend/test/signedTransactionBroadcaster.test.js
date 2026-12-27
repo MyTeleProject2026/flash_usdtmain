@@ -33,6 +33,24 @@ test("rejects a missing, malformed or multiple signature set", () => {
   }
 });
 
+test("rejects signed transaction metadata that differs from the exact unsigned payload", () => {
+  const input = fixture();
+  const expectedTransaction = structuredClone(input.transaction);
+  input.transaction.raw_data.contract[0].parameter.value.contract_address = "41" + "d".repeat(40);
+  assert.throws(
+    () => validateSignedTransaction({...input, expectedTransaction}),
+    /changed the exact unsigned transaction/
+  );
+});
+
+test("rejects missing or malformed signed raw_data metadata", () => {
+  for (const raw_data of [undefined, null, [], "not-an-object"]) {
+    const input = fixture();
+    input.transaction.raw_data = raw_data;
+    assert.throws(() => validateSignedTransaction(input), /raw data is missing or malformed/);
+  }
+});
+
 test("rejects changed raw transaction data and mismatched owner", () => {
   const changed = fixture(); changed.transaction.raw_data_hex = "0d0e0f";
   assert.throws(() => validateSignedTransaction(changed), /does not match/);
