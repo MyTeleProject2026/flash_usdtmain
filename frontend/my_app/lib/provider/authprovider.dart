@@ -13,7 +13,7 @@ class authprovider with ChangeNotifier {
   static const _walletKeyStorageKey='vexawallet.tron.private_key';
   static const String _baseUrl=String.fromEnvironment('API_BASE_URL');
   static String get _normalizedBaseUrl =>
-      _baseUrl.trim().replaceFirst(RegExp(r'/+\$'), '');
+      _baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
 
   static Uri _apiEndpoint(String path) {
     final base = _normalizedBaseUrl;
