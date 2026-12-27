@@ -64,3 +64,35 @@ test("unregistered custom tokens never inherit the deployment-wide operator pric
   assert.equal(result.source,null);
   assert.match(result.unavailableReason,/No price is configured/);
 }));
+
+
+test("market quote requests honor Retry-After after HTTP 429", async () => {
+  const oldFetch=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return {ok:false,status:429,headers:{get:name=>String(name).toLowerCase()==="retry-after"?"60":null}};};
+  try {
+    const tokenConfig={network:"",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}"};
+    const first=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
+    const second=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
+    assert.equal(calls,1);
+    assert.equal(first.priceUsd,null);
+    assert.equal(second.unavailableReason,first.unavailableReason);
+    assert.match(first.unavailableReason,/HTTP 429/);
+  } finally {globalThis.fetch=oldFetch;}
+});
+
+test("market quote cache is isolated by provider API credentials", async () => {
+  const oldFetch=globalThis.fetch;
+  const keys=[];
+  globalThis.fetch=async(_url,options)=>{keys.push(options.headers["X-Price-Key"]);return {
+    ok:true,json:async()=>({data:{attributes:{token_prices:{TPriceCredentialUnique9002:keys.length===1?"0.25":"0.75"}}}})
+  };};
+  try {
+    const base={network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}",priceApiKeyHeader:"X-Price-Key"};
+    const first=await getTokenMarketPrice({contractAddress:"TPriceCredentialUnique9002",tokenConfig:{...base,priceApiKey:"key-one"}});
+    const second=await getTokenMarketPrice({contractAddress:"TPriceCredentialUnique9002",tokenConfig:{...base,priceApiKey:"key-two"}});
+    assert.deepEqual(keys,["key-one","key-two"]);
+    assert.equal(first.priceUsd,"0.25");
+    assert.equal(second.priceUsd,"0.75");
+  } finally {globalThis.fetch=oldFetch;}
+});

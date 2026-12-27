@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getAccountHistory, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -243,3 +243,41 @@ test("custom-token discovery can bypass the write allowlist while transaction co
   assert.equal(discovered.contractAddress, customTokenAddress);
   assert.equal(typeof discovered.contract.balanceOf, "function");
 }));
+
+
+test("history cache is isolated by provider credentials", async () => {
+  const oldFetch=globalThis.fetch;
+  const seen=[];
+  globalThis.fetch=async(url,options)=>{seen.push({url:String(url),key:options.headers["TRON-PRO-API-KEY"]});return {
+    ok:true,status:200,headers:{get:name=>name==="content-type"?"application/json":null},text:async()=>"{}"
+  };};
+  const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+  try {
+    await withEnvAsync({...base,TRON_API_URL:"https://api.trongrid.io",TRON_HISTORY_API_KEY_HEADER:"TRON-PRO-API-KEY",TRON_HISTORY_API_KEY:"history-key-one"},()=>getAccountHistory(address,6));
+    await withEnvAsync({...base,TRON_API_URL:"https://api.trongrid.io",TRON_HISTORY_API_KEY_HEADER:"TRON-PRO-API-KEY",TRON_HISTORY_API_KEY:"history-key-two"},()=>getAccountHistory(address,6));
+    assert.equal(seen.length,4);
+    assert.deepEqual([...new Set(seen.map(item=>item.key))],["history-key-one","history-key-two"]);
+  } finally {globalThis.fetch=oldFetch;}
+});
+
+test("partial history is not cached and retries the failed endpoint", async () => {
+  const oldFetch=globalThis.fetch;
+  let trc20Calls=0;
+  globalThis.fetch=async(url)=> {
+    if(String(url).includes("/transactions/trc20")) {
+      trc20Calls++;
+      if(trc20Calls===1)return {ok:false,status:401,headers:{get:name=>name==="content-type"?"application/json":null},text:async()=>"{}"};
+    }
+    return {ok:true,status:200,headers:{get:name=>name==="content-type"?"application/json":null},text:async()=>"{}"};
+  };
+  const address="TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE";
+  try {
+    await withEnvAsync({...base,TRON_API_URL:"https://history.partial.example"},async()=>{
+      const first=await getAccountHistory(address,8);
+      assert.equal(first.warnings.length,1);
+      const second=await getAccountHistory(address,8);
+      assert.equal(second.warnings.length,0);
+      assert.equal(trc20Calls,2);
+    });
+  } finally {globalThis.fetch=oldFetch;}
+});
