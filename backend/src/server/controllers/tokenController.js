@@ -166,7 +166,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
   balanceUnavailableReason:balanceReadError?.summary|| (decimalsReadError?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",
-  priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+  priceSource:price.source,priceQuoteType:price.quoteType||null,
+  priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
  });
 });
@@ -249,7 +250,8 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     contractAddress:verifiedAddress,name,symbol,decimals:decimalsAvailable?decimals:null,
     configuredDecimals:tokenConfig?.decimals??item.decimals??null,
     decimalsMatch:!mismatch,available:decimalsAvailable&&!mismatch,balanceAvailable,
-    priceSource:price.source,marketPriceUsd:price.priceUsd,
+    priceSource:price.source,priceQuoteType:price.quoteType||null,
+    marketPriceUsd:price.priceUsd,
     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
     isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false
    };
@@ -281,7 +283,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     contractAddress,name:item.name||null,symbol:item.symbol||null,
     decimals:item.decimals??null,available:false,balanceAvailable:false,
     balance:null,rawBalance:null,usdValue:null,
-    marketPriceUsd:price.priceUsd,priceSource:price.source,
+    marketPriceUsd:price.priceUsd,priceSource:price.source,priceQuoteType:price.quoteType||null,
     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
     isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false,
     error:error.status===403||error.status===409||error.status===400||error.expose===true
