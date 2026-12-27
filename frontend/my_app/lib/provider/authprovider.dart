@@ -305,7 +305,27 @@ class authprovider with ChangeNotifier {
     if (selectedContract != null && selectedContract.isNotEmpty) {
       query['contractAddress'] = selectedContract;
     }
-    return _request('GET', Uri(path: '/api/token/balance', queryParameters: query).toString());
+    final uri=Uri(path:'/api/token/balance',queryParameters:query).toString();
+    Map<String,dynamic>? direct;
+    Object? directError;
+    try{
+      direct=await _request('GET',uri);
+      if(direct['balanceAvailable']==true)return direct;
+    }catch(error){directError=error;}
+    // The token registry batches exact-contract balances and market quotes.
+    // Use it as a read fallback when the single-token endpoint is unavailable,
+    // without ever converting a missing balance into zero.
+    try{
+      final registry=await getConfiguredTokens();
+      final wanted=selectedContract?.toLowerCase();
+      for(final item in registry){
+        if((item['contractAddress']?.toString().toLowerCase()??'')==wanted&&item['balanceAvailable']==true){
+          return item;
+        }
+      }
+    }catch(_){}
+    if(direct!=null)return direct;
+    throw Exception(directError?.toString().replaceFirst('Exception: ','')??'The TRON token balance could not be verified by either wallet read endpoint.');
   }
 
   Future<Map<String, dynamic>> getNativeBalance(String address) async {
