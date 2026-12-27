@@ -9,17 +9,20 @@ class VexaSwapScreen extends StatefulWidget {
 }
 class _VexaSwapScreenState extends State<VexaSwapScreen> {
   final _amount=TextEditingController();
+  final _liquidityAmount0=TextEditingController();
+  final _liquidityAmount1=TextEditingController();
   List<Map<String,dynamic>> _tokens=[];
-  Map<String,dynamic>? _quote,_capabilities;
+  Map<String,dynamic>? _quote,_capabilities,_poolInfo;
   String? _from,_to,_error,_message,_quotedAmount;
   int _slippage=100;
-  bool _busy=false,_approving=false,_swapping=false;
+  bool _busy=false,_approving=false,_swapping=false,_poolBusy=false;
   String addr(Map<String,dynamic>? t)=>t?['contractAddress']?.toString()??'';
   String symbol(Map<String,dynamic>? t)=>t?['symbol']?.toString()??'TOKEN';
   Map<String,dynamic>? token(String? a){for(final t in _tokens){if(addr(t)==a)return t;}return null;}
+  Map<String,dynamic>? tokenByAddress(String? a){for(final t in _tokens){if(addr(t).toLowerCase()==(a??'').toLowerCase())return t;}return null;}
   int decimals(Map<String,dynamic>? t)=>int.tryParse(t?['decimals']?.toString()??'')??6;
   @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>load());}
-  @override void dispose(){_amount.dispose();super.dispose();}
+  @override void dispose(){_amount.dispose();_liquidityAmount0.dispose();_liquidityAmount1.dispose();super.dispose();}
   Future<void> load()async{
     setState(()=>_busy=true);
     try{
@@ -53,6 +56,90 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
     return f.isEmpty?(n~/scale).toString():'${n~/scale}.$f';
   }
   String minOut(String raw)=>(BigInt.parse(raw)*BigInt.from(10000-_slippage)~/BigInt.from(10000)).toString();
+  Future<void> checkPool()async{
+    final a=token(_from),b=token(_to);
+    if(a==null||b==null)return;
+    setState(()=>_poolBusy=true);
+    try{
+      final auth=context.read<authprovider>();
+      final info=await auth.getVexaSwapPoolInfo(
+        tokenA:addr(a),tokenB:addr(b),signerAddress:auth.walletAddress!,
+      );
+      if(mounted)setState(()=>{});
+      if(mounted)setState(()=>_poolInfo=info);
+    }catch(e){
+      if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+    }finally{if(mounted)setState(()=>_poolBusy=false);}
+  }
+
+  Future<void> createPool()async{
+    final a=token(_from),b=token(_to);
+    if(a==null||b==null)return;
+    setState(()=>_poolBusy=true);
+    try{
+      final auth=context.read<authprovider>();
+      final result=await auth.executeTokenAction('vexaswap-create-pool',{
+        'tokenA':addr(a),'tokenB':addr(b),
+      });
+      if(result['confirmed']!=true)throw Exception(result['message']??'Pool creation is not confirmed yet.');
+      if(mounted)setState(()=>_message='VexaSwap pool creation confirmed. The empty pool is now registered on-chain.');
+      await checkPool();
+    }catch(e){
+      if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+    }finally{if(mounted)setState(()=>_poolBusy=false);}
+  }
+
+  Future<void> addLiquidity()async{
+    final info=_poolInfo;
+    if(info?['exists']!=true)return;
+    setState(()=>_poolBusy=true);
+    try{
+      final auth=context.read<authprovider>();
+      final wallet=auth.walletAddress;
+      if(wallet==null)throw Exception('Import or restore your wallet first.');
+      final token0=tokenByAddress(info?['token0']?.toString());
+      final token1=tokenByAddress(info?['token1']?.toString());
+      if(token0==null||token1==null)throw Exception('Register both pool tokens in the wallet before adding liquidity.');
+      final d0=await tokenDecimals(token0),d1=await tokenDecimals(token1);
+      final amount0=authprovider.parseUnits(_liquidityAmount0.text.trim(),d0);
+      final amount1=authprovider.parseUnits(_liquidityAmount1.text.trim(),d1);
+      if(BigInt.parse(amount0)<=BigInt.zero||BigInt.parse(amount1)<=BigInt.zero)throw Exception('Enter positive amounts for both pool assets.');
+      for(final item in [
+        {'token':token0,'raw':amount0,'label':'first'},
+        {'token':token1,'raw':amount1,'label':'second'},
+      ]){
+        final selected=item['token'] as Map<String,dynamic>;
+        final raw=item['raw'] as String;
+        var balanceRaw=BigInt.tryParse(selected['rawBalance']?.toString()??'');
+        if(balanceRaw==null){
+          final balance=await auth.getTokenBalance(wallet,contractAddress:addr(selected));
+          balanceRaw=BigInt.tryParse(balance['rawBalance']?.toString()??'');
+        }
+        if(balanceRaw==null||balanceRaw<BigInt.parse(raw))throw Exception('Insufficient or unavailable balance for '+symbol(selected)+'.');
+        final allowance=await auth.getTokenAllowance(wallet,info['poolAddress'].toString(),contractAddress:addr(selected));
+        final allowanceRaw=BigInt.tryParse(allowance['rawAllowance']?.toString()??'0')??BigInt.zero;
+        if(allowanceRaw<BigInt.parse(raw)){
+          final approval=await auth.executeTokenAction('approve',{
+            'contractAddress':addr(selected),'ownerAddress':wallet,
+            'spenderAddress':info['poolAddress'],'amountRaw':raw,
+          });
+          if(approval['confirmed']!=true)throw Exception('Exact '+symbol(selected)+' pool approval is not confirmed yet.');
+        }
+      }
+      final result=await auth.executeTokenAction('vexaswap-add-liquidity',{
+        'tokenA':info['token0'],'tokenB':info['token1'],
+        'amount0Raw':amount0,'amount1Raw':amount1,'slippageBps':_slippage,
+      });
+      if(result['confirmed']!=true||result['vexaSwapEffect']?['verified']!=true){
+        throw Exception(result['message']??'Liquidity deposit has not been verified against updated pool reserves.');
+      }
+      if(mounted)setState(()=>_message='Liquidity deposit confirmed. The pool reserves and LP supply were verified on-chain.');
+      await checkPool();
+    }catch(e){
+      if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+    }finally{if(mounted)setState(()=>_poolBusy=false);}
+  }
+
   Future<void> quote()async{
     final a=token(_from),b=token(_to);
     if(a==null||b==null){setState(()=>_error='Select two registered token contracts.');return;}
@@ -119,6 +206,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
     onChanged:_busy?null:(v)=>setState(() {
       changed(v);
       _quote=null;
+      _poolInfo=null;
       _error=null;
     }),
   );
@@ -163,6 +251,51 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
             if(!needsApproval)FilledButton.icon(onPressed:!canSwap||_swapping?null:swap,icon:const Icon(Icons.swap_horiz_rounded),label:Text(_swapping?'Signing and confirming…':'Review and swap locally')),
           ])),
         ],
+        const SizedBox(height:18),
+        const VexaSectionTitle('Liquidity pools',subtitle:'Create a token pair and add real on-chain reserves. Swaps are possible only after a pool is funded.'),
+        VexaPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          FilledButton.icon(
+            onPressed:_poolBusy||_from==null||_to==null?null:checkPool,
+            icon:_poolBusy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.water_drop_outlined),
+            label:const Text('Check selected pair pool'),
+          ),
+          if(_poolInfo?['exists']!=true&&_poolInfo!=null)...[
+            const SizedBox(height:10),
+            const VexaNotice(message:'No pool exists for this pair yet. Creating a pool registers the pair only; it does not create reserves or guarantee a market price.'),
+            const SizedBox(height:10),
+            FilledButton.icon(
+              onPressed:_poolBusy||_capabilities?['vexaswapPoolCreate']!=true?null:createPool,
+              icon:const Icon(Icons.add_circle_outline_rounded),
+              label:const Text('Create empty pool on-chain'),
+            ),
+          ],
+          if(_poolInfo?['exists']==true)...[
+            const SizedBox(height:12),
+            VexaInfoRow(label:'Pool contract',value:_poolInfo?['poolAddress']?.toString()??'—',icon:Icons.account_tree_outlined),
+            const SizedBox(height:8),
+            VexaInfoRow(label:'Asset 0 reserve',value:formatRaw(_poolInfo?['reserve0Raw']?.toString()??'0',decimals(tokenByAddress(_poolInfo?['token0']?.toString())))+' '+symbol(tokenByAddress(_poolInfo?['token0']?.toString())),icon:Icons.water_outlined),
+            const SizedBox(height:8),
+            VexaInfoRow(label:'Asset 1 reserve',value:formatRaw(_poolInfo?['reserve1Raw']?.toString()??'0',decimals(tokenByAddress(_poolInfo?['token1']?.toString())))+' '+symbol(tokenByAddress(_poolInfo?['token1']?.toString())),icon:Icons.water_outlined),
+            const SizedBox(height:8),
+            VexaInfoRow(label:'Your LP shares',value:_poolInfo?['lpBalanceRaw']?.toString()??'Not loaded',icon:Icons.pie_chart_outline_rounded),
+            const Divider(color:Colors.white12,height:22),
+            const Text('ADD LIQUIDITY',style:TextStyle(color:VexaColors.cyan,fontSize:10,fontWeight:FontWeight.w700,letterSpacing:1)),
+            const SizedBox(height:10),
+            Text('Asset 0 · '+symbol(tokenByAddress(_poolInfo?['token0']?.toString())),style:const TextStyle(color:Colors.white,fontSize:11)),
+            TextField(controller:_liquidityAmount0,keyboardType:const TextInputType.numberWithOptions(decimal:true),style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Asset 0 amount')),
+            const SizedBox(height:10),
+            Text('Asset 1 · '+symbol(tokenByAddress(_poolInfo?['token1']?.toString())),style:const TextStyle(color:Colors.white,fontSize:11)),
+            TextField(controller:_liquidityAmount1,keyboardType:const TextInputType.numberWithOptions(decimal:true),style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Asset 1 amount')),
+            const SizedBox(height:12),
+            const VexaNotice(message:'You will approve each exact token amount to the pool, then sign the liquidity deposit locally. LP shares represent a claim on pool reserves and carry market, volatility and smart-contract risk.'),
+            const SizedBox(height:12),
+            FilledButton.icon(
+              onPressed:_poolBusy||_capabilities?['vexaswapLiquidity']!=true?null:addLiquidity,
+              icon:_poolBusy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_chart_rounded),
+              label:const Text('Approve and add liquidity'),
+            ),
+          ],
+        ])),
         if(_tokens.isEmpty&&!_busy)const VexaNotice(message:'No registered tokens. Add custom TRC-20 contracts from the Home screen first.'),
         if(_error!=null)Padding(padding:const EdgeInsets.only(top:12),child:VexaNotice(message:_error!,icon:Icons.error_outline_rounded,color:Colors.orangeAccent)),
         if(_message!=null)Padding(padding:const EdgeInsets.only(top:12),child:VexaNotice(message:_message!)),
