@@ -7,7 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
-import { getUniversalRouterQuote, buildUniversalRouterTransaction, SUN_TRON_MAINNET_UNIVERSAL_ROUTER, SUN_TRON_MAINNET_PERMIT2 } from "../services/tronSwapQuoteService.js";
+import { getUniversalRouterQuote, buildUniversalRouterTransaction, SUN_TRON_MAINNET_UNIVERSAL_ROUTER, SUN_TRON_MAINNET_PERMIT2, SUN_TRON_MAINNET_USDT } from "../services/tronSwapQuoteService.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -370,13 +370,14 @@ const readPermit2Allowance=async(web,owner,token,router)=>{
  const result=await permit2.allowance(owner,token,router).call();
  return {amount:BigInt(String(result.amount??result[0]??0)),expiration:BigInt(String(result.expiration??result[1]??0)),nonce:BigInt(String(result.nonce??result[2]??0))};
 };
-const assertSwapMainnet=(config)=>{
- if(config.network!=="mainnet") { const error=new Error("SUN.io Universal Router execution is currently enabled only for verified TRON Mainnet deployments");error.status=403;throw error; }
- if(config.networkKind!=="mainnet") { const error=new Error("Configured network profile is not verified as TRON Mainnet");error.status=403;throw error; }
+const assertSwapMainnet=async(config,web)=>{
+ if(String(config.network||"").toLowerCase()!=="mainnet") { const error=new Error("SUN.io Universal Router execution is currently enabled only for TRON Mainnet");error.status=403;throw error; }
+ const genesis=await web.trx.getBlockByNumber(0);
+ if(!/^[0-9a-f]{64}$/i.test(String(genesis?.blockID||""))||!String(genesis.blockID).toLowerCase().endsWith("2b6653dc")) { const error=new Error("Configured RPC genesis block does not match TRON Mainnet; swap preparation is blocked");error.status=409;throw error; }
 };
 export const preparePermit2Approval=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
- assertSwapMainnet(config);
+ await assertSwapMainnet(config,web);
  if(!networkFeatureEnabled("TRON_SWAP_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap transactions are disabled by Render environment settings"});
  assertNetworkWritesEnabled("permit2-approve",config.network);
  if(config.feeLimit==null)return res.status(503).json({message:"TRON_FEE_LIMIT must be configured before preparing a Permit2 approval"});
@@ -418,7 +419,7 @@ export const prepareSwapTransaction=asyncHandler(async(req,res)=>{
  const configured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(inputAddress).toLowerCase());
  if(!registered&&!configured)return res.status(403).json({message:"Import this token into the authenticated VexaWallet account before swapping"});
  const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
- if(!web.isAddress(usdtAddress))return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must be configured to the verified Mainnet USDT contract"});
+ if(!web.isAddress(usdtAddress)||web.address.toHex(usdtAddress).toLowerCase()!==web.address.toHex(SUN_TRON_MAINNET_USDT).toLowerCase())return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must equal the canonical TRON Mainnet USDT contract"});
  const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
  const output=await getTokenContract(usdtAddress,config.network,{enforceAllowlist:false});
  const [balance,decimalsRaw,outputDecimalsRaw,tokenAllowance]=await Promise.all([
