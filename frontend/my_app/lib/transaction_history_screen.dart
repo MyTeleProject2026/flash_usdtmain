@@ -249,9 +249,22 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     }
     setState(() => _refreshingTxIds.add(hash));
     try {
-      final verified = await context
-          .read<authprovider>()
-          .refreshTransactionStatus(hash);
+      final auth=context.read<authprovider>();
+      final verified=await auth.refreshTransactionStatus(hash);
+      String? actualAmountLabel;
+      if(verified['actualAmountOutRaw']!=null){
+        try{
+          final tokenItems=await auth.getConfiguredTokens();
+          final outputAddress=item['tokenOut']?.toString().toLowerCase()??'';
+          for(final token in tokenItems){
+            if((token['contractAddress']?.toString().toLowerCase()??'')==outputAddress){
+              final amount=_formatRawAmount(verified['actualAmountOutRaw'],token['decimals']);
+              if(amount.isNotEmpty)actualAmountLabel=amount+' '+(token['symbol']?.toString()??'TOKEN');
+              break;
+            }
+          }
+        }catch(_){}
+      }
       if (!mounted) return;
       setState(() {
         final index = _transactions.indexWhere(
@@ -264,6 +277,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             'network': verified['network'] ?? _transactions[index]['network'],
             'blockNumber': verified['blockNumber'],
             'actualAmountOutRaw':verified['actualAmountOutRaw']??_transactions[index]['actualAmountOutRaw'],
+            if(actualAmountLabel!=null)'actualAmountLabel':actualAmountLabel,
             'confirmed': verified['confirmed'] == true,
             'finality': verified['finality'],
           };
