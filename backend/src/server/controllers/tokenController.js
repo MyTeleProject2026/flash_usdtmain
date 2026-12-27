@@ -344,7 +344,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   nativeWrite:enabled("TRON_TRX_TRANSFER_ENABLED",false),
   transfer:tokenActionReady("TRON_TRANSFER_ENABLED"),
   tokenWithdraw:tokenActionReady("TRON_TOKEN_WITHDRAW_ENABLED"),
-  trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED"),
+  trxTransfer:enabled("TRON_TRX_TRANSFER_ENABLED",false),
   approve:tokenActionReady("TRON_APPROVE_ENABLED"),
   transferFrom:tokenActionReady("TRON_TRANSFER_FROM_ENABLED"),
   mint:tokenActionReady("TRON_MINT_ENABLED"),
