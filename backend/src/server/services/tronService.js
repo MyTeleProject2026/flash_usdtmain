@@ -243,7 +243,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   ).trim();
   if (!apiKey) return {};
 
-  const headerName = String(isHistory
+  let headerName = String(isHistory
     ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
        process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
@@ -257,12 +257,11 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     error.expose = true;
     throw error;
   }
-  if ((endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
-       endpointHost === "api.shasta.trongrid.io") && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TronGrid requires the header name TRON-PRO-API-KEY. Configure the matching TRON API header variable in Render.");
-    error.status = 503;
-    error.expose = true;
-    throw error;
+  // TronGrid accepts its API key only under this exact header. Normalize a
+  // common Render misconfiguration instead of failing every balance/history read.
+  if (endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
+      endpointHost === "api.shasta.trongrid.io") {
+    headerName = "TRON-PRO-API-KEY";
   }
   return { [headerName]: apiKey };
 }
@@ -330,7 +329,8 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   const contractAddress = String(addressOverride || config.contractAddress || "").trim();
   if (!contractAddress) {
     const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS or add a token to TRON_TOKENS_JSON.");
-    error.status = 503;
+    error.status = 409;
+    error.expose = true;
     throw error;
   }
   const tronWeb = getTronWeb(config.network);
