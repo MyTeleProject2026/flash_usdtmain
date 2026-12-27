@@ -414,7 +414,8 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
       prepared:prepared.toObject(),
       web,
       network:prepared.network,
-      chainId:prepared.chainId
+      chainId:prepared.chainId,
+      expectedTransaction:transaction
     });
     if(checked.txID!==String(transaction.txID).toLowerCase()){
       return res.status(400).json({message:"Local signature does not match the prepared transaction"});
