@@ -8,7 +8,9 @@ VexaSwap is a VexaWallet-owned, permissionless constant-product AMM. It does not
 - `VexaSwapPool` holds the actual two token reserves, issues transferable LP shares, supports liquidity deposits/withdrawals, and executes exact-input swaps.
 - The pool uses the constant-product formula with a 0.30% fee retained in pool reserves.
 - Token approvals are exact amounts to the pool contract. The wallet signs locally.
-- Anyone can create a pool and supply liquidity. There is no owner function to mint assets, edit reserves, set an exchange rate, or withdraw user deposits.
+- Anyone can create a pool, add liquidity, withdraw their own LP shares, and swap. Deposits are ratio-adjusted against existing reserves to avoid silently donating an imbalanced excess amount.
+- The VexaWallet Flutter screen exposes pool discovery, permission-gated pool creation, exact token approvals for liquidity deposits, and LP-share withdrawal. Backend confirmation checks the factory/pool state after a solidified receipt.
+- There is no owner function to mint assets, edit reserves, set an exchange rate, or withdraw user deposits.
 
 ## Redemption and pricing
 
