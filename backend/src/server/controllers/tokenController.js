@@ -397,6 +397,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    vexaswapConfigured=swapWeb.isAddress(vexaswapFactoryAddress)&&swapWeb.isAddress(vexaswapRouterAddress);
   }catch{vexaswapConfigured=false;}
  }
+ const vexaswapPoolCreateEnabled=vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&enabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",false);
+ const vexaswapLiquidityEnabled=vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&enabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",false);
  const customTokenPriceConfigured=config.customTokenPriceEnabled!==false&&
   ["coingecko","geckoterminal"].includes(String(config.customTokenPriceSource||"").toLowerCase())&&
   Boolean(config.customTokenPriceNetwork&&customTokenPriceApiUrl.includes("{network}")&&customTokenPriceApiUrl.includes("{addresses}"));
@@ -445,6 +447,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   transferFrom:tokenActionReady("TRON_TRANSFER_FROM_ENABLED"),
   vexaswapEnabled:vexaswapConfigured,
   vexaswapSwap:vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&vexaswapSwapEnabled,
+  vexaswapPoolCreate:vexaswapPoolCreateEnabled,
+  vexaswapLiquidity:vexaswapLiquidityEnabled,
   vexaswapFactoryAddress:vexaswapConfigured?vexaswapFactoryAddress:null,
   vexaswapRouterAddress:vexaswapConfigured?vexaswapRouterAddress:null,
   mint:tokenActionReady("TRON_MINT_ENABLED"),
@@ -570,7 +574,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
   const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap","vexaswap-create-pool","vexaswap-add-liquidity"];
-  if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
+  if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : action==="vexaswap"
