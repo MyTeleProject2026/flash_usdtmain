@@ -285,7 +285,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const configuredPriceSource=String(getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE",config.network,"none")||"none").trim().toLowerCase();
  const configuredPriceRaw=getNetworkEnvValue("TRON_TOKEN_PRICE_USD",config.network,null);
  const configuredPrice=configuredPriceRaw==null||String(configuredPriceRaw).trim()===""?null:String(configuredPriceRaw).trim();
- if(configuredPrice!=null&&!/^\\d+(?:\\.\\d{1,8})?$/.test(configuredPrice)){
+ if(configuredPrice!=null&&!/^(?:\d+)(?:\.\d{1,8})?$/.test(configuredPrice)){
   const error=new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");error.status=503;throw error;
  }
  const priceSource=["operator-configured","coingecko","geckoterminal"].includes(configuredPriceSource)?configuredPriceSource:"none";
