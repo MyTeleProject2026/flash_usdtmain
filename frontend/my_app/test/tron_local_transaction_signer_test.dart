@@ -101,7 +101,7 @@ void main() {
     key.dispose();
     final unsigned = unsignedTransaction(address);
     final raw = unsigned['raw_data_hex'].toString();
-    unsigned['raw_data_hex'] = `${raw.substring(0, raw.length - 2)}00`;
+    unsigned['raw_data_hex'] = '${raw.substring(0, raw.length - 2)}00';
 
     expect(
       () => TronLocalTransactionSigner.signTransaction(
