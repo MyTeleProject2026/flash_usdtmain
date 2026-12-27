@@ -47,6 +47,18 @@ contract VexaSwapPool {
     mapping(address => mapping(address => uint256)) public allowance;
     uint256 private unlocked = 1;
 
+    struct SwapState {
+        bool zeroForOne;
+        uint256 reserveIn;
+        uint256 reserveOut;
+        uint256 beforeIn;
+        uint256 actualIn;
+        uint256 amountInWithFee;
+        address tokenOut;
+        uint256 beforeOut;
+        uint256 actualOut;
+    }
+
     event Approval(address indexed owner, address indexed spender, uint256 value);
     event Transfer(address indexed from, address indexed to, uint256 value);
     event LiquidityAdded(address indexed provider, uint256 amount0, uint256 amount1, uint256 liquidity, address indexed recipient);
@@ -169,30 +181,31 @@ contract VexaSwapPool {
     ) external lock returns (uint256 amountOut) {
         require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
         require(amountIn > 0, "VexaSwap: ZERO_INPUT");
-        bool zeroForOne = tokenIn == token0;
-        require(zeroForOne || tokenIn == token1, "VexaSwap: INVALID_INPUT_TOKEN");
-        uint256 reserveIn = zeroForOne ? reserve0 : reserve1;
-        uint256 reserveOut = zeroForOne ? reserve1 : reserve0;
-        require(reserveIn > 0 && reserveOut > 0, "VexaSwap: NO_LIQUIDITY");
+        SwapState memory state;
+        state.zeroForOne = tokenIn == token0;
+        require(state.zeroForOne || tokenIn == token1, "VexaSwap: INVALID_INPUT_TOKEN");
+        state.reserveIn = state.zeroForOne ? reserve0 : reserve1;
+        state.reserveOut = state.zeroForOne ? reserve1 : reserve0;
+        require(state.reserveIn > 0 && state.reserveOut > 0, "VexaSwap: NO_LIQUIDITY");
 
-        uint256 beforeIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this));
+        state.beforeIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this));
         tokenIn.safeTransferFrom(msg.sender, address(this), amountIn);
-        uint256 actualIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this)) - beforeIn;
-        require(actualIn > 0, "VexaSwap: ZERO_RECEIVED");
-        require(actualIn <= type(uint112).max, "VexaSwap: INPUT_TOO_LARGE");
-        uint256 amountInWithFee = actualIn * FEE_NUMERATOR;
-        amountOut = amountInWithFee * reserveOut /
-            (reserveIn * FEE_DENOMINATOR + amountInWithFee);
-        require(amountOut > 0 && amountOut >= minAmountOut && amountOut < reserveOut, "VexaSwap: SLIPPAGE_OR_LIQUIDITY");
+        state.actualIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this)) - state.beforeIn;
+        require(state.actualIn > 0, "VexaSwap: ZERO_RECEIVED");
+        require(state.actualIn <= type(uint112).max, "VexaSwap: INPUT_TOO_LARGE");
+        state.amountInWithFee = state.actualIn * FEE_NUMERATOR;
+        amountOut = state.amountInWithFee * state.reserveOut /
+            (state.reserveIn * FEE_DENOMINATOR + state.amountInWithFee);
+        require(amountOut > 0 && amountOut >= minAmountOut && amountOut < state.reserveOut, "VexaSwap: SLIPPAGE_OR_LIQUIDITY");
 
-        address tokenOut = zeroForOne ? token1 : token0;
-        uint256 beforeOut = IVexaSwapTRC20(tokenOut).balanceOf(recipient);
-        tokenOut.safeTransfer(recipient, amountOut);
-        uint256 actualOut = IVexaSwapTRC20(tokenOut).balanceOf(recipient) - beforeOut;
-        require(actualOut >= minAmountOut, "VexaSwap: OUTPUT_TRANSFER_TAX");
+        state.tokenOut = state.zeroForOne ? token1 : token0;
+        state.beforeOut = IVexaSwapTRC20(state.tokenOut).balanceOf(recipient);
+        state.tokenOut.safeTransfer(recipient, amountOut);
+        state.actualOut = IVexaSwapTRC20(state.tokenOut).balanceOf(recipient) - state.beforeOut;
+        require(state.actualOut >= minAmountOut, "VexaSwap: OUTPUT_TRANSFER_TAX");
         _updateReserves();
-        emit Swap(msg.sender, tokenIn, actualIn, tokenOut, actualOut, recipient);
-        return actualOut;
+        emit Swap(msg.sender, tokenIn, state.actualIn, state.tokenOut, state.actualOut, recipient);
+        return state.actualOut;
     }
 
     function getAmountOut(address tokenIn, uint256 amountIn) external view returns (uint256) {
