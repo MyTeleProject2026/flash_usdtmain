@@ -96,7 +96,8 @@ test("network activation remains controlled by the one generic network switch",(
 });
 
 test("suffix-style network permission variables are honored for their profile",()=>withEnv({
-  ...base,TRON_TRANSFER_ENABLED_NILE:"true",TRON_WRITES_ENABLED:"false"
+  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"nile",enabled:true,chainId:"nile-chain",rpcUrl:"https://nile.rpc.example"}]),
+  TRON_TRANSFER_ENABLED_NILE:"true",TRON_WRITES_ENABLED:"false"
 },()=>{
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED","nile",false),true);
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer","nile"));
