@@ -1,4 +1,4 @@
-import { getNetworkConfig, getTronWeb, networkFeatureEnabled } from "./tronService.js";
+import { getNetworkConfig, getTronWeb, getTokenContract, networkFeatureEnabled } from "./tronService.js";
 
 const FACTORY_ABI = [
   { constant:true, inputs:[{name:"",type:"address"},{name:"",type:"address"}], name:"getPool", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
@@ -48,6 +48,11 @@ export function getVexaSwapConfig(network=null,{requireSwap=false}={}) {
   if(requireSwap&&!swapEnabled) {
     const error=new Error("VexaSwap transactions are disabled by TRON_VEXASWAP_SWAP_ENABLED.");
     error.status=403;error.expose=true;throw error;
+  }
+  const web=getTronWeb(config.network);
+  if(!web.isAddress(factoryAddress)||!web.isAddress(routerAddress)) {
+    const error=new Error("VexaSwap factory or router address is invalid for the configured TRON network.");
+    error.status=409;error.expose=true;throw error;
   }
   if(requireSwap&&config.feeLimit==null) {
     const error=new Error("TRON_FEE_LIMIT must be configured before preparing a VexaSwap transaction.");
@@ -118,7 +123,7 @@ async function quotePath(web,route,amountIn) {
   }
   return {amountOut:amount,amounts};
 }
-export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null}) {
+export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,signerAddress=null}) {
   const config=getVexaSwapConfig(network);
   const web=getTronWeb(config.network);
   const input=normalizeAddress(web,tokenIn),output=normalizeAddress(web,tokenOut);
@@ -155,8 +160,16 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null})
     const error=new Error("VexaSwap pool discovery and router quote disagree. Trading is blocked until the deployed contracts are consistent.");
     error.status=502;error.expose=true;throw error;
   }
+  let allowanceRaw=null;
+  if(signerAddress) {
+    const signer=normalizeAddress(web,signerAddress);
+    const {contract}=await getTokenContract(input,config.network,{enforceAllowlist:false});
+    allowanceRaw=String(await contract.allowance(signer,config.routerAddress).call());
+  }
   return {
     network:config.network,chainId:config.chainId,tokenIn:input,tokenOut:output,
+    routerAddress:config.routerAddress,allowanceRaw,
+    requiresApproval:allowanceRaw==null?null:BigInt(allowanceRaw)<amountIn,
     amountInRaw:amountIn.toString(),amountOutRaw:best.amountOut.toString(),
     amountsRaw:best.amounts,path:best.path,poolAddresses:best.pools.map(pool=>pool.address),
     hops:best.pools.length,poolCount,feeBps:30,
