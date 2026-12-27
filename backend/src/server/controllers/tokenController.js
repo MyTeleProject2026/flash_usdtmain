@@ -235,7 +235,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     includeTokenInfo?contract.name().call():Promise.resolve(tokenConfig?.name||item.name||"Token"),
     includeBalances?cachedProviderRead(`trc20:${config.network}:${verifiedAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call()):Promise.resolve(null)
    ]);
-   const decimals=decimalsResult.status==="fulfilled"?Number(decimalsResult.value):Number(item.decimals);
+   const decimals=decimalsResult.status==="fulfilled"?Number(decimalsResult.value):(item.decimals==null?NaN:Number(item.decimals));
    const decimalsAvailable=Number.isInteger(decimals)&&decimals>=0&&decimals<=30;
    const symbol=symbolResult.status==="fulfilled"&&symbolResult.value?symbolResult.value:(tokenConfig?.symbol||item.symbol||"TOKEN");
    const name=nameResult.status==="fulfilled"&&nameResult.value?nameResult.value:(tokenConfig?.name||item.name||"Token");
