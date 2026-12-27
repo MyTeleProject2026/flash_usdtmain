@@ -231,7 +231,17 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    }
    items.push(itemResult);
   }catch(error){
-   items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata or balance could not be loaded from the configured network"});
+   const diagnostic=error.providerDiagnostic||(
+    error.cause?getProviderFailureDiagnostic(error.cause,config.fullHost,"token_registry_read"):null
+   );
+   items.push({
+    contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
+    decimals:item.decimals,available:false,balanceAvailable:false,
+    error:error.status===403||error.status===409||error.status===400||error.expose===true
+      ?error.message:"Token metadata or on-chain balance could not be loaded from the configured TRON network",
+    balanceError:diagnostic?.summary||error.message||"Token read failed",
+    providerDiagnostic:diagnostic
+   });
   }
  }
  res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:true});
@@ -391,8 +401,25 @@ export const getHistory=asyncHandler(async(req,res)=>{
    warnings:[{source:"configuration",message:"TRON_API_URL is not configured. Add your TRON provider's REST API base URL in Render to load account history."}]
   });
  }
- const data=await getAccountHistory(address,limit,config.network);
- res.json({network:config.network,address,historyAvailable:true,...data});
+ try {
+  const data=await getAccountHistory(address,limit,config.network);
+  res.json({network:config.network,address,historyAvailable:true,...data});
+ } catch(error) {
+  const diagnostic=error.providerDiagnostic||null;
+  // Keep the dashboard responsive while exposing the provider failure reason.
+  // Empty history is never represented as a successful history response.
+  res.json({
+   network:config.network,address,historyAvailable:false,
+   transactions:[],tokenTransactions:[],
+   warnings:[{
+    source:"provider",
+    message:error.expose===true?error.message:"The configured TRON history provider could not return account activity.",
+    upstreamStatus:error.status||null,
+    retryAfter:error.retryAfter||null,
+    providerDiagnostic:diagnostic
+   }]
+  });
+ }
 });
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
