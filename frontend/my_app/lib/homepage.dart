@@ -103,7 +103,6 @@ class _HomeScreenState extends State<HomeScreen>{
    setState(()=>_networks=configuredNetworks);
    final q={'address':address};
    if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
-   final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
    final failures=<String>[];
@@ -122,12 +121,13 @@ class _HomeScreenState extends State<HomeScreen>{
    final results=await Future.wait([
     policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['balanceRead']==true?loadSection('TRC20 balance',tokenPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['tokenInfoRead']==true&&capabilityResult?['balanceRead']==true
+      ?loadSection('Token balances and market quotes','/api/token/tokens')
+      :Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
-   final configuredTokenItems=results[3]?['tokens'] is List
-     ? (results[3]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
+   final configuredTokenItems=results[2]?['tokens'] is List
+     ? (results[2]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
      : <Map<String,dynamic>>[];
    final allTokenItems=<Map<String,dynamic>>[...configuredTokenItems,...savedCustomTokens];
    final seenTokenAddresses=<String>{};
@@ -158,9 +158,12 @@ class _HomeScreenState extends State<HomeScreen>{
    setState(() {
     _native=results[0];
     _history=results[1];
-    _token=results[2];
-    if(results[3]!=null){
-     final configured=results[3]!['tokens'];
+    final selectedAddress=_contract.text.trim().toLowerCase();
+    _token=selectedAddress.isEmpty
+      ?(configuredTokenItems.isEmpty?null:configuredTokenItems.first)
+      :configuredTokenItems.where((item)=>(item['contractAddress']?.toString().toLowerCase()??'')==selectedAddress).firstOrNull;
+    if(results[2]!=null){
+     final configured=results[2]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
     }
     // Custom-token registration is a separate authenticated capability. It
@@ -170,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen>{
     _customTokens=savedCustomTokens;
     _tokenBalances=tokenBalanceResults;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
-     final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
+     final options=configuredTokenItems.where((item)=>item['available']!=false).toList();
      final first=options.isEmpty?null:options.first;
      final firstAddress=first?['contractAddress']?.toString();
      if(firstAddress!=null&&firstAddress.isNotEmpty){_contract.text=firstAddress;needsDefaultTokenRefresh=true;}
