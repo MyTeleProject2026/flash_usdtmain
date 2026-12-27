@@ -15,7 +15,7 @@ const keys = [
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
   "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
-  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON"
+  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON","TRON_CUSTOM_TOKEN_PRICE_SOURCE","TRON_CUSTOM_TOKEN_PRICE_NETWORK","TRON_CUSTOM_TOKEN_PRICE_API_URL","TRON_CUSTOM_TOKEN_PRICE_ENABLED","TRON_CUSTOM_TOKEN_PRICE_API_KEY","TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -238,4 +238,19 @@ test("custom-token discovery can bypass the write allowlist while transaction co
   const discovered = await getTokenContract(customTokenAddress, null, { enforceAllowlist: false });
   assert.equal(discovered.contractAddress, customTokenAddress);
   assert.equal(typeof discovered.contract.balanceOf, "function");
+}));
+
+
+test("reads independent custom-token market quote settings from Render", () => withEnv({
+  ...base,
+  TRON_CUSTOM_TOKEN_PRICE_ENABLED:"true",
+  TRON_CUSTOM_TOKEN_PRICE_SOURCE:"geckoterminal",
+  TRON_CUSTOM_TOKEN_PRICE_NETWORK:"tron",
+  TRON_CUSTOM_TOKEN_PRICE_API_URL:"https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
+}, () => {
+  const config=getNetworkConfig();
+  assert.equal(config.customTokenPriceSource,"geckoterminal");
+  assert.equal(config.customTokenPriceNetwork,"tron");
+  assert.match(config.customTokenPriceApiUrl,/simple\/networks/);
+  assert.equal(config.customTokenPriceEnabled,true);
 }));
