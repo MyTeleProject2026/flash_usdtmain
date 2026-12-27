@@ -404,6 +404,10 @@ export async function buildUnsignedVexaSwap({tokenIn,tokenOut,amountInRaw,minAmo
 export function verifyVexaSwapOutput({logs,web,operation,signerAddress}) {
   if(!operation||!Array.isArray(logs))return {verified:false,reason:"Confirmed receipt does not contain verifiable swap event logs",amountOutRaw:null};
   const expectedToken=String(operation.tokenOut||"");
+  const pools=Array.isArray(operation.poolAddresses)?operation.poolAddresses:[];
+  const finalPool=pools.length?pools[pools.length-1]:null;
+  if(!finalPool)return {verified:false,reason:"Prepared swap is missing its final pool address",amountOutRaw:null};
+  const expectedFrom=web.address.toHex(finalPool).toLowerCase().replace(/^0x/,"").slice(-40);
   const expectedTo=web.address.toHex(signerAddress).toLowerCase().replace(/^0x/,"").slice(-40);
   let total=0n;
   for(const log of logs) {
@@ -412,8 +416,9 @@ export function verifyVexaSwapOutput({logs,web,operation,signerAddress}) {
     let contract;
     try{contract=web.address.fromHex(String(log.address||""));}catch{continue;}
     if(web.address.toHex(contract).toLowerCase()!==web.address.toHex(expectedToken).toLowerCase())continue;
+    const sender=String(log.topics[1]).toLowerCase().replace(/^0x/,"").slice(-40);
     const recipient=String(log.topics[2]).toLowerCase().replace(/^0x/,"").slice(-40);
-    if(recipient!==expectedTo)continue;
+    if(sender!==expectedFrom||recipient!==expectedTo)continue;
     const data=String(log.data||"").replace(/^0x/,"");
     if(!/^[0-9a-f]+$/i.test(data))continue;
     total+=BigInt("0x"+data);
