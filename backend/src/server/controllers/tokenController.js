@@ -47,7 +47,7 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // onto another contract: only inherit a live market source (GeckoTerminal).
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- const inheritedMarketSource = ["coingecko", "geckoterminal", "operator-configured"].includes(source) ? source : "none";
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
   : customToken?.priceSource && customToken.priceSource !== "none"
@@ -236,9 +236,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   try{
    const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
    const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
-   const priceConfig=userCustomToken
-    ? marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network})
-    : tokenConfig;
+   // Every discovered holding can inherit the address-based live market
+   // provider. Fixed operator-configured valuations remain explicit to the
+   // primary/registered token and are never copied onto unknown contracts.
+   const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network});
    if(!validAddress(tronWeb,walletAddress)){
     return res.status(400).json({message:"Valid TRON wallet address required"});
    }
