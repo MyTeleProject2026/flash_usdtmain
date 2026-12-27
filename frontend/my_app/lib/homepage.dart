@@ -481,6 +481,22 @@ if (combinedUsdCents != null) ...[
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
+                    if(item['isCustomToken']==true)
+                      SizedBox(height:28,child:Row(mainAxisSize:MainAxisSize.min,children:[
+                        const Text('Market quote',style:TextStyle(color:VexaColors.muted,fontSize:9)),
+                        Switch.adaptive(
+                          value:item['marketPriceEnabled']!=false,
+                          activeColor:VexaColors.cyan,
+                          onChanged:_loading?null:(enabled)async{
+                            try{
+                              await context.read<authprovider>().setCustomTokenMarketQuotes(address,enabled);
+                              await _refresh();
+                            }catch(e){
+                              if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+                            }
+                          },
+                        ),
+                      ])),
                   ]),
                 ]),
               );
