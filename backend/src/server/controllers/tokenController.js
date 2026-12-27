@@ -45,9 +45,9 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit a live market source (GeckoTerminal).
-export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null }) => {
+export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) || (allowGlobalOperatorPrice && source === "operator-configured") ? source : "none";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
   : customToken?.priceSource && customToken.priceSource !== "none"
@@ -239,7 +239,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    // Every discovered holding can inherit the address-based live market
    // provider. Fixed operator-configured valuations remain explicit to the
    // primary/registered token and are never copied onto unknown contracts.
-   const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network});
+   const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:Boolean(userCustomToken||tokenConfig)});
    if(!validAddress(tronWeb,walletAddress)){
     return res.status(400).json({message:"Valid TRON wallet address required"});
    }
