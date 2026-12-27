@@ -32,6 +32,38 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
  try{return await contract.decimals().call();}
  catch(error){if(fallback==null)throw error;return fallback;}
 };
+// User-added TRC-20 contracts may use the configured address-based market
+// quote provider. Never copy the primary token's operator-entered fixed price
+// onto another contract: only inherit a live market source (GeckoTerminal).
+const marketPriceConfigFor = ({ tokenConfig, customToken, network }) => {
+ const source = String(getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") || "none").trim().toLowerCase();
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
+ return {
+  ...(tokenConfig || {}),
+  ...(customToken || {}),
+  network,
+  priceSource: tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
+    ? tokenConfig.priceSource
+    : customToken?.priceSource && customToken.priceSource !== "none"
+      ? customToken.priceSource
+      : inheritedMarketSource,
+  priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
+    getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, ""),
+  priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
+    getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")
+ };
+};
+
+const findUserCustomToken = (tokens, address, network, tronWeb) => {
+ if (!Array.isArray(tokens) || !address || !tronWeb) return null;
+ const normalize = value => {
+  try { return tronWeb.address.toHex(value).toLowerCase(); } catch { return ""; }
+ };
+ const target = normalize(address);
+ return tokens.find(item => String(item.network || "") === String(network) &&
+  normalize(item.contractAddress) === target) || null;
+};
+
 export const getConfiguredTokenPrice=()=>{
  const raw=String(process.env.TRON_TOKEN_PRICE_USD||"").trim();
  if(!raw)return null;
@@ -86,6 +118,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolveAccountWallet(req,tronWeb,req.query.address);
+ const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
+ const priceConfig=customToken
+  ? marketPriceConfigFor({tokenConfig,customToken,network:config.network})
+  : tokenConfig;
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
@@ -110,7 +146,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  // A configured operator valuation is independent of RPC balance availability.
  // Return it even when the provider is down, while never inventing a zero balance.
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+ try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
@@ -169,6 +205,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  for(const item of tokens){
   try{
    const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
+   const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
+   const priceConfig=userCustomToken
+    ? marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network})
+    : tokenConfig;
    if(walletAddress&&!validAddress(tronWeb,walletAddress)){
     return res.status(400).json({message:"Valid TRON wallet address required"});
    }
@@ -182,7 +222,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
    let price;
-   try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+   try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
    catch(error) {
     console.warn("Token market-price lookup unavailable:", error.message);
     price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
