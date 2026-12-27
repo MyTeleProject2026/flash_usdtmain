@@ -35,8 +35,8 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit a live market source (GeckoTerminal).
-const marketPriceConfigFor = ({ tokenConfig, customToken, network }) => {
- const source = String(getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") || "none").trim().toLowerCase();
+export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null }) => {
+ const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
  const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
  return {
   ...(tokenConfig || {}),
@@ -48,9 +48,9 @@ const marketPriceConfigFor = ({ tokenConfig, customToken, network }) => {
       ? customToken.priceSource
       : inheritedMarketSource,
   priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
-    getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, ""),
+    (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
-    getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")
+    (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, ""))
  };
 };
 
