@@ -7,6 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
+import { getUniversalRouterQuote } from "../services/tronSwapQuoteService.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -298,6 +299,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenInfoRead:enabled("TRON_TOKEN_INFO_ENABLED"),
   historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),
   transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),
+  swapQuotes:enabled("TRON_SWAP_QUOTES_ENABLED",false),
   walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED",false),
   bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
   energyRead:enabled("TRON_ENERGY_ENABLED"),
@@ -316,6 +318,47 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   burn:tokenActionReady("TRON_BURN_ENABLED"),
   permissionSource:"render-environment",
   singleNetworkPerDeployment:true
+ });
+});
+export const getSwapQuote=asyncHandler(async(req,res)=>{
+ if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",req.query.network,false))return res.status(403).json({message:"TRON swap quotes are disabled by Render environment settings"});
+ const config=getNetworkConfig(req.query.network),web=getTronWeb(config.network);
+ const owner=resolveAccountWallet(req,web,req.query.address);
+ const inputAddress=String(req.query.contractAddress||"").trim();
+ const amountInRaw=String(req.query.amountRaw||"").trim();
+ const slippageBips=Number(req.query.slippageBips??50);
+ if(!web.isAddress(inputAddress))return res.status(400).json({message:"A valid TRC-20 input contract address is required"});
+ if(!/^[1-9][0-9]*$/.test(amountInRaw)||BigInt(amountInRaw)>=2n**256n)return res.status(400).json({message:"amountRaw must be a positive uint256 integer in token base units"});
+ if(!Number.isInteger(slippageBips)||slippageBips<1||slippageBips>500)return res.status(400).json({message:"slippageBips must be an integer from 1 to 500 (0.01% to 5%)"});
+ const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
+ if(!web.isAddress(usdtAddress))return res.status(503).json({message:"Set TRON_USDT_CONTRACT_ADDRESS in Render to the verified USDT contract for the configured TRON network"});
+ if(web.address.toHex(inputAddress).toLowerCase()===web.address.toHex(usdtAddress).toLowerCase())return res.status(400).json({message:"Input token is already the configured USDT output token"});
+ const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
+ const output=await getTokenContract(usdtAddress,config.network,{enforceAllowlist:false});
+ const [inputDecimalsRaw,outputDecimalsRaw,inputBalance,inputSymbol,outputSymbol]=await Promise.all([
+  readTokenDecimals(input.contract,input.config,input.contractAddress,input.tokenConfig),
+  readTokenDecimals(output.contract,output.config,output.contractAddress,output.tokenConfig),
+  input.contract.balanceOf(owner).call(),
+  input.contract.symbol().call().catch(()=>input.tokenConfig?.symbol||"TOKEN"),
+  output.contract.symbol().call().catch(()=>output.tokenConfig?.symbol||"USDT")
+ ]);
+ const inputDecimals=Number(inputDecimalsRaw),outputDecimals=Number(outputDecimalsRaw);
+ if(!Number.isInteger(inputDecimals)||inputDecimals<0||inputDecimals>30||!Number.isInteger(outputDecimals)||outputDecimals<0||outputDecimals>30)throw new Error("Input or USDT contract returned invalid token decimals");
+ if(BigInt(amountInRaw)>BigInt(inputBalance.toString()))return res.status(409).json({message:"Requested swap amount exceeds the wallet's live on-chain token balance",balanceRaw:inputBalance.toString()});
+ const quote=await getUniversalRouterQuote({fromToken:input.contractAddress,toToken:output.contractAddress,amountIn:amountInRaw,slippageBips});
+ res.json({
+  network:config.network,chainId:config.chainId,ownerAddress:owner,
+  input:{contractAddress:input.contractAddress,symbol:inputSymbol,decimals:inputDecimals,amountInRaw},
+  output:{contractAddress:output.contractAddress,symbol:outputSymbol,decimals:outputDecimals},
+  quoteProvider:"SUN.io Universal Router Calculation Service",
+  quoteIsEstimate:true,redeemableNow:false,
+  routes:quote.map(route=>({
+   amountOut:route.amountOut,amountOutRaw:route.amountOutRaw,
+   amountOutMinimum:route.amountOutMinimum,amountOutMinimumRaw:route.amountOutMinimumRaw,
+   inUsd:route.inUsd??null,outUsd:route.outUsd??null,priceImpact:route.impact??null,
+   fee:route.fee??null,path:route.tokens,symbols:route.symbols,
+   poolVersions:route.poolVersions,containsUnverifiedHook:Boolean(route.containsUnverifiedHook)
+  }))
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
