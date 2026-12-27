@@ -411,7 +411,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   const {transaction,loginAddress,method,localSigning=false,signedTransaction}=req.body||{};
   const prepared=await PreparedTransaction.findOne({
     txID:String(transaction?.txID||""),userId:req.user._id
-  });
+  }).select("+unsignedRawDataHex +unsignedRawData");
   if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
   const web=getTronWeb(prepared.network),c=localSigning?null:getWalletDappConfig(prepared.network);
   if(!validAddress(web,loginAddress))return res.status(400).json({message:"Valid connected wallet address required"});
@@ -525,7 +525,7 @@ export const getWalletRequest=asyncHandler(async(req,res)=>{
 export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   const txID=String(req.params.txID||"").toLowerCase();
   if(!/^[0-9a-f]{64}$/.test(txID))return res.status(400).json({message:"Invalid transaction ID"});
-  const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id});
+  const prepared=await PreparedTransaction.findOne({txID,userId:req.user._id}).select("+unsignedRawDataHex +unsignedRawData");
   if(!prepared)return res.status(404).json({message:"Prepared transaction was not found for this account"});
   const config=getNetworkConfig(prepared.network);
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
