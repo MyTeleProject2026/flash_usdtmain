@@ -15,7 +15,7 @@ const keys = [
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
   "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
-  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON"
+  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON","TRON_SUNSWAP_V2_ROUTER"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -80,6 +80,31 @@ test("uses one generic Render profile for any network label", () => withEnv({
   assert.equal(getAvailableNetworkProfiles().length, 1);
 }));
 
+
+test("uses the published SunSwap V2 router on Mainnet without per-token configuration", () => withEnv({
+  ...base,
+  TRON_NETWORK:"mainnet",
+  TRON_CHAIN_ID:"0x2b6653dc",
+  TRON_RPC_URL:"https://api.trongrid.io"
+}, () => {
+  const result=getSunSwapV2RouterAddress();
+  assert.equal(result.tronWeb.address.fromHex(result.routerAddress),SUNSWAP_V2_MAINNET_ROUTER);
+}));
+
+test("requires one network-level SunSwap router setting for non-Mainnet profiles", () => withEnv({
+  ...base,
+  TRON_NETWORK:"operator-network"
+}, () => {
+  assert.throws(() => getSunSwapV2RouterAddress(),/SunSwap V2 router is not configured/);
+}));
+
+test("accepts a single SunSwap router override for a custom network profile", () => withEnv({
+  ...base,
+  TRON_SUNSWAP_V2_ROUTER:SUNSWAP_V2_MAINNET_ROUTER
+}, () => {
+  const result=getSunSwapV2RouterAddress();
+  assert.equal(result.tronWeb.address.fromHex(result.routerAddress),SUNSWAP_V2_MAINNET_ROUTER);
+}));
 
 test("uses a source-code default fee limit when TRON_FEE_LIMIT is absent", () => withEnv({
   ...base
