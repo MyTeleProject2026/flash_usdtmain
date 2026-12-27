@@ -15,7 +15,15 @@ function fixture() {
       expiration: now + 60_000,
       contract: [{ type: "TriggerSmartContract", parameter: { value: { owner_address: owner, contract_address: contractHex } } }]
     }},
-    prepared: { txID, status: "prepared", network: "testnet", chainId: "0xcd8690dc", signerAddress: "TSigner", contractAddress: "TContract", action: "transfer", expiresAt: new Date(now + 120_000) },
+    prepared: {
+      txID, status: "prepared", network: "testnet", chainId: "0xcd8690dc",
+      signerAddress: "TSigner", contractAddress: "TContract", action: "transfer",
+      expiresAt: new Date(now + 120_000), unsignedRawDataHex: raw,
+      unsignedRawData: {
+        expiration: now + 60_000,
+        contract: [{ type: "TriggerSmartContract", parameter: { value: { owner_address: owner, contract_address: contractHex } } }]
+      }
+    },
     web, network: "testnet", chainId: "0xcd8690dc", now
   };
 }
@@ -100,5 +108,25 @@ test("does not classify an explicit node rejection as an ambiguous broadcast", a
   await assert.rejects(
     () => broadcastSignedTransaction({...input, now}),
     error => error.providerCode === "SIGERROR" && error.broadcastOutcomeUnknown !== true
+  );
+});
+
+
+test("rejects changed raw_data metadata at broadcast even when txID and raw_data_hex are unchanged", async () => {
+  const input = fixture();
+  input.transaction.raw_data.contract[0].parameter.value.contract_address = "41" + "d".repeat(40);
+  await assert.rejects(
+    () => broadcastSignedTransaction({ ...input, now }),
+    /changed the exact unsigned transaction/
+  );
+});
+
+test("rejects broadcast when the immutable unsigned transaction snapshot is absent", async () => {
+  const input = fixture();
+  delete input.prepared.unsignedRawDataHex;
+  delete input.prepared.unsignedRawData;
+  await assert.rejects(
+    () => broadcastSignedTransaction({ ...input, now }),
+    /immutable unsigned transaction snapshot is missing/
   );
 });
