@@ -527,6 +527,90 @@ async function readHistoryJson(response, source) {
   }
 }
 
+
+const accountTokenHoldingsCache = new Map();
+const ACCOUNT_TOKEN_HOLDINGS_CACHE_TTL_MS = 20_000;
+const ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES = 500;
+
+/**
+ * Discover the TRC-20 contracts with non-zero balances for one account.
+ * TronGrid's indexed account endpoint returns the current TRC-20 holdings
+ * keyed by contract address, so no per-token Render registry is required.
+ */
+export async function getAccountTokenHoldings(address, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  const tronWeb = getTronWeb(config.network);
+  if (!tronWeb.isAddress(address)) {
+    const error = new Error("Valid TRON address required");
+    error.status = 400;
+    throw error;
+  }
+  const providerBase = config.historyApiUrl || config.apiUrl;
+  if (!providerBase) {
+    const error = new Error("A TRONGrid-compatible REST account API URL is required for automatic TRC-20 holdings discovery");
+    error.status = 503;
+    throw error;
+  }
+  const headersFromProvider = getProviderHeaders(config.network, providerBase, "history");
+  const headerName = Object.keys(headersFromProvider)[0] || "";
+  const credentialFingerprint = headerName
+    ? createHash("sha256").update(String(headersFromProvider[headerName])).digest("hex")
+    : "anonymous";
+  const normalizedAddress = address.toLowerCase();
+  const cacheKey = JSON.stringify([
+    config.network, providerBase.toLowerCase(), normalizedAddress,
+    headerName.toLowerCase(), credentialFingerprint
+  ]);
+  const cached = accountTokenHoldingsCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ACCOUNT_TOKEN_HOLDINGS_CACHE_TTL_MS) {
+    return cached.value;
+  }
+
+  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const url = `${base}/v1/accounts/${encodeURIComponent(address)}?only_confirmed=true`;
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", ...headersFromProvider },
+    signal: AbortSignal.timeout(15000)
+  });
+  const payload = await readHistoryJson(response, "TRC-20 account holdings");
+  const account = Array.isArray(payload?.data) ? payload.data[0] : payload?.data;
+  const rawHoldings = account?.trc20;
+  const entries = Array.isArray(rawHoldings)
+    ? rawHoldings.flatMap(row => row && typeof row === "object" ? Object.entries(row) : [])
+    : rawHoldings && typeof rawHoldings === "object"
+      ? Object.entries(rawHoldings)
+      : [];
+  const seen = new Set();
+  const tokens = [];
+  for (const [contractAddress, rawBalance] of entries) {
+    if (!tronWeb.isAddress(String(contractAddress))) continue;
+    let quantity;
+    try {
+      const raw = String(rawBalance ?? "").trim();
+      if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
+      quantity = BigInt(raw);
+    } catch {
+      continue;
+    }
+    if (quantity <= 0n) continue;
+    const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
+    if (seen.has(normalizedContract)) continue;
+    seen.add(normalizedContract);
+    tokens.push({
+      contractAddress: tronWeb.address.fromHex(normalizedContract),
+      rawBalance: quantity.toString()
+    });
+  }
+
+  const value = { tokens, providerHost: new URL(providerBase).hostname };
+  if (accountTokenHoldingsCache.size >= ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES) {
+    const oldestKey = accountTokenHoldingsCache.keys().next().value;
+    if (oldestKey) accountTokenHoldingsCache.delete(oldestKey);
+  }
+  accountTokenHoldingsCache.set(cacheKey, { at: Date.now(), value });
+  return value;
+}
+
 const historyCache = new Map();
 const HISTORY_CACHE_TTL_MS = 20_000;
 const HISTORY_CACHE_MAX_ENTRIES = 250;
