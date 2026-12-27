@@ -341,7 +341,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   writes:writesEnabled,
   tokenWrite:tokenWriteReadiness.enabled,
   tokenWriteReason:tokenWriteReadiness.reason,
-  nativeWrite:writesEnabled,
+  nativeWrite:enabled("TRON_TRX_TRANSFER_ENABLED",false),
   transfer:tokenActionReady("TRON_TRANSFER_ENABLED"),
   tokenWithdraw:tokenActionReady("TRON_TOKEN_WITHDRAW_ENABLED"),
   trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED"),
