@@ -335,6 +335,9 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
  const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
  if(!web.isAddress(usdtAddress)||web.address.toHex(usdtAddress).toLowerCase()!==web.address.toHex(SUN_TRON_MAINNET_USDT).toLowerCase())return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must equal the canonical TRON Mainnet USDT contract"});
  if(web.address.toHex(inputAddress).toLowerCase()===web.address.toHex(usdtAddress).toLowerCase())return res.status(400).json({message:"Input token is already the configured USDT output token"});
+ const registered=isUserRegisteredCustomToken({customTokens:req.user?.customTokens,contractAddress:inputAddress,network:config.network,tronWeb:web});
+ const configured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(inputAddress).toLowerCase());
+ if(!registered&&!configured)return res.status(403).json({message:"Import/register this token in the authenticated VexaWallet account before requesting a swap quote"});
  const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
  const pendingSwap=await PreparedTransaction.findOne({
   userId:req.user._id,action:"swap",network:config.network,signerAddress:owner,
