@@ -247,13 +247,22 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   ).trim();
   if (!apiKey) return {};
 
-  const headerName = String(isHistory
+  // Render dashboard values are sometimes pasted with surrounding quotes or
+  // the conventional trailing colon from an HTTP header example. Normalize
+  // those harmless presentation characters, but never accept a value that
+  // contains whitespace, a secret, or multiple header fields.
+  const configuredHeaderName = String(isHistory
     ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
        process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
        process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
-  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
+  const unquotedHeaderName = configuredHeaderName.replace(/^(['"])(.*)\\1$/, "$2").trim();
+  const headerName = unquotedHeaderName.endsWith(":")
+    ? unquotedHeaderName.slice(0, -1).trim()
+    : unquotedHeaderName;
+  // RFC 9110 token grammar for HTTP field names.
+  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName)) {
     const error = new Error(isHistory
       ? "The configured TRON history API header name is invalid"
       : "TRON_API_KEY_HEADER must be a valid HTTP header name");
