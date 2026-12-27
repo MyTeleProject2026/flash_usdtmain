@@ -259,7 +259,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     const error = new Error(isHistory
       ? "The configured TRON history API header name is invalid"
       : "TRON_API_KEY_HEADER must be a valid HTTP header name");
-    error.status = 503;
+    error.status = 409;
     error.expose = true;
     throw error;
   }
