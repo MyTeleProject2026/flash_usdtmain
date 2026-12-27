@@ -28,6 +28,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   bool? _confirmed;
   int _slippageBips = 50;
   String? _amountRaw;
+  String? _pendingSwapTxID;
 
   @override
   void initState() {
@@ -77,6 +78,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       _amountRaw = null;
       _message = null;
       _confirmed = null;
+      _pendingSwapTxID = null;
     });
   }
 
@@ -249,7 +251,41 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         _message = confirmed
             ? 'Confirmed: ${verified['receivedAmount'] ?? verified['receivedRaw']} USDT received. Transaction: ${result['transactionHash']}'
             : '${result['message'] ?? 'Transaction submitted, but USDT receipt is not verified yet.'} Transaction: ${result['transactionHash'] ?? 'Unavailable'}';
-        if (confirmed) _prepared = null;
+        if (confirmed) {
+          _prepared = null;
+          _pendingSwapTxID = null;
+        } else {
+          _prepared = null;
+          _pendingSwapTxID = result['transactionHash']?.toString();
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkSwapStatus() async {
+    final txID = _pendingSwapTxID;
+    if (txID == null || txID.isEmpty) return;
+    setState(() { _busy = true; _message = null; });
+    try {
+      final result = await context.read<authprovider>().refreshTransactionStatus(txID);
+      if (!mounted) return;
+      final verified = result['effectVerification'] is Map
+          ? Map<String,dynamic>.from(result['effectVerification'] as Map)
+          : <String,dynamic>{};
+      final confirmed = result['confirmed'] == true && verified['verified'] == true;
+      final status = result['status']?.toString() ?? 'pending';
+      setState(() {
+        _confirmed = confirmed;
+        _message = confirmed
+            ? 'Confirmed: ${verified['receivedAmount'] ?? verified['receivedRaw']} USDT received. Transaction: $txID'
+            : status == 'failed'
+                ? 'The swap transaction failed on-chain. Transaction: $txID'
+                : 'Swap receipt is still pending. No second broadcast was attempted. Transaction: $txID';
+        if (confirmed || status == 'failed') _pendingSwapTxID = null;
       });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
@@ -317,6 +353,11 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         const SizedBox(height: 12),
         FilledButton.icon(onPressed: _busy ? null : _prepareSwap,
           icon: const Icon(Icons.receipt_long_rounded), label: const Text('Prepare final swap transaction')),
+      ],
+      if (_pendingSwapTxID != null) ...[
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _busy ? null : _checkSwapStatus,
+          icon: const Icon(Icons.refresh_rounded), label: const Text('Check swap receipt')),
       ],
       if (_prepared != null) ...[
         const SizedBox(height: 12),
