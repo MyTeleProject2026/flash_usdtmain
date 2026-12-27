@@ -68,6 +68,7 @@ export const formatUsdValue=(raw,decimals,price)=>{
 };
 const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
  const merged={...(tokenOverride||{}),...(tokenConfig||{})};
+ if(merged.marketPriceEnabled===false)return {...merged,network:config.network,priceSource:"none",priceEnabled:false};
  const configuredSource=String(merged.priceSource||"").trim().toLowerCase();
  if(configuredSource&&configuredSource!=="none"&&configuredSource!=="disabled")return merged;
  const customSource=String(config?.customTokenPriceSource||"").trim().toLowerCase();
@@ -121,6 +122,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolveAccountWallet(req,tronWeb,req.query.address);
+ const userToken=(req.user?.customTokens||[]).find(item=>
+  String(item.network||"")===config.network&&
+  String(item.contractAddress||"").toLowerCase()===contractAddress.toLowerCase()
+ );
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
@@ -145,7 +150,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  // A configured operator valuation is independent of RPC balance availability.
  // Return it even when the provider is down, while never inventing a zero balance.
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig:effectiveMarketPriceConfig(tokenConfig,config)}); }
+ try { price=await getTokenMarketPrice({contractAddress,tokenConfig:effectiveMarketPriceConfig(tokenConfig,config,userToken)}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
@@ -195,7 +200,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   return res.status(403).json({message:"Token balance reads are disabled by Render environment settings"});
  }
  const configuredTokens=getConfiguredTokens(config.network);
- const userTokens=Array.isArray(req.user?.customTokens)?req.user.customTokens.filter(item=>String(item.network||"")===config.network):[];
+ const userTokens=Array.isArray(req.user?.customTokens)
+  ?req.user.customTokens.filter(item=>String(item.network||"")===config.network).map(item=>({...item,isCustomToken:true}))
+  :[];
  const known=new Set(configuredTokens.map(item=>String(item.contractAddress||"").toLowerCase()));
  const tokens=[...configuredTokens,...userTokens.filter(item=>!known.has(String(item.contractAddress||"").toLowerCase()))];
  const items=[];
@@ -223,7 +230,12 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     priceUsd:null,source:null,updatedAt:null,
     unavailableReason:"No market quote is available for this exact contract"
    };
-   const itemResult={contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null};
+   const itemResult={
+    contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
+    decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+    priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+    isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false
+   };
    if(includeBalances){
     itemResult.rawBalance=rawBalance.toString();
     itemResult.balance=formatUnits(rawBalance,decimals);
@@ -264,10 +276,34 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  ]);
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
- const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,addedAt:new Date()};
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,marketPriceEnabled:true,addedAt:new Date()};
  user.customTokens.push(token);
  await user.save();
  return res.status(201).json({message:"Custom TRC-20 token registered",token});
+});
+
+export const setCustomTokenMarketPrice=asyncHandler(async(req,res)=>{
+ const enabled=req.body?.enabled;
+ if(typeof enabled!=="boolean")return res.status(400).json({message:"enabled must be a boolean"});
+ const config=getNetworkConfig();
+ const web=getTronWeb(config.network);
+ const contractAddress=String(req.params.contractAddress||"").trim();
+ if(!web.isAddress(contractAddress))return res.status(400).json({message:"A valid TRON custom-token contract address is required"});
+ const normalized=web.address.toHex(contractAddress).toLowerCase();
+ const user=await User.findById(req.user?._id||req.user?.id);
+ if(!user)return res.status(404).json({message:"Authenticated user was not found"});
+ const token=(user.customTokens||[]).find(item=>
+  String(item.network||"")===config.network&&
+  web.address.toHex(item.contractAddress).toLowerCase()===normalized
+ );
+ if(!token)return res.status(404).json({message:"This contract is not registered as a custom token for this account"});
+ token.marketPriceEnabled=enabled;
+ await user.save();
+ res.json({
+  network:config.network,contractAddress:token.contractAddress,
+  marketPriceEnabled:enabled,
+  message:enabled?"Market quotes enabled for this custom token":"Market quotes disabled for this custom token"
+ });
 });
 
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
