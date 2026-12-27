@@ -5,5 +5,8 @@
   "scripts": {
     "compile": "tronbox compile --config tronbox-config.js --compile-all",
     "migrate": "tronbox migrate --config tronbox-config.js --network \"$TRON_NETWORK\""
+  },
+  "devDependencies": {
+    "tronbox": "4.13.0"
   }
 }
