@@ -70,6 +70,17 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  };
 };
 
+const hasAccountTokenHolding=async(address,contractAddress,network,tronWeb)=>{
+ try{
+  const target=tronWeb.address.toHex(contractAddress).toLowerCase();
+  const holdings=await getAccountTokenHoldings(address,network);
+  return (holdings.tokens||[]).some(item=>{
+   try{return tronWeb.address.toHex(item.contractAddress).toLowerCase()===target&&BigInt(item.rawBalance)>0n;}
+   catch{return false;}
+  });
+ }catch{return false;}
+};
+
 const findUserCustomToken = (tokens, address, network, tronWeb) => {
  if (!Array.isArray(tokens) || !address || !tronWeb) return null;
  const normalize = value => {
@@ -472,12 +483,14 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
       const config=getNetworkConfig(req.body?.network);
       const web=getTronWeb(config.network);
       const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
-      const allowRegisteredCustomToken=isUserRegisteredCustomToken({
+      const registeredCustomToken=isUserRegisteredCustomToken({
         customTokens:req.user?.customTokens,
         contractAddress,
         network:config.network,
         tronWeb:web
       });
+      const allowRegisteredCustomToken=registeredCustomToken||
+        await hasAccountTokenHolding(req.user?.walletAddress,contractAddress,config.network,web);
       return buildUnsignedTokenTransaction({
         ...req.body,action,network:config.network,allowRegisteredCustomToken
       });
@@ -524,7 +537,15 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
     const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
-    if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
+    const registeredCustomToken=isUserRegisteredCustomToken({
+      customTokens:req.user?.customTokens,contractAddress:target,network:prepared.network,tronWeb:web
+    });
+    const discoveredAccountToken=registeredCustomToken?false:
+      await hasAccountTokenHolding(prepared.signerAddress,target,prepared.network,web);
+    if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&
+      !allow.includes(web.address.toHex(target).toLowerCase())&&!registeredCustomToken&&!discoveredAccountToken){
+      return res.status(403).json({message:"Transaction contract is not configured or held by this wallet on the selected network"});
+    }
   }
   if(localSigning===true){
     if(!signedTransaction||typeof signedTransaction!=="object"||Array.isArray(signedTransaction)){
