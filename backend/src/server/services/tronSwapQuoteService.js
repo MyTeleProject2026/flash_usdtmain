@@ -112,3 +112,4 @@ export async function buildUniversalRouterTransaction({ tronWeb, route, ownerAdd
 
 export const SUN_TRON_MAINNET_UNIVERSAL_ROUTER = "TQqgNg13s2DjvXhW1ky4v6TsR8wZGvb7Y4";
 export const SUN_TRON_MAINNET_PERMIT2 = "TTJxU3P8rHycAyFY4kVtGNfmnMH4ezcuM9";
+export const SUN_TRON_MAINNET_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
