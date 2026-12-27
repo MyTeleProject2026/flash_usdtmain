@@ -122,10 +122,13 @@ export const getBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolveAccountWallet(req,tronWeb,req.query.address);
- const userToken=(req.user?.customTokens||[]).find(item=>
+ const userTokenRecord=(req.user?.customTokens||[]).find(item=>
   String(item.network||"")===config.network&&
   String(item.contractAddress||"").toLowerCase()===contractAddress.toLowerCase()
  );
+ const userToken=userTokenRecord
+  ?(typeof userTokenRecord.toObject==="function"?userTokenRecord.toObject():userTokenRecord)
+  :null;
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
@@ -201,7 +204,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }
  const configuredTokens=getConfiguredTokens(config.network);
  const userTokens=Array.isArray(req.user?.customTokens)
-  ?req.user.customTokens.filter(item=>String(item.network||"")===config.network).map(item=>({...item,isCustomToken:true}))
+  ?req.user.customTokens.filter(item=>String(item.network||"")===config.network).map(item=>({
+    ...(typeof item.toObject==="function"?item.toObject():item),isCustomToken:true
+   }))
   :[];
  const known=new Set(configuredTokens.map(item=>String(item.contractAddress||"").toLowerCase()));
  const tokens=[...configuredTokens,...userTokens.filter(item=>!known.has(String(item.contractAddress||"").toLowerCase()))];
