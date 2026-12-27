@@ -16,7 +16,8 @@ class _HomeScreenState extends State<HomeScreen>{
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
- bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false,_autoRefreshScheduled=false;
+ bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
+ String? _autoRefreshSessionToken;
  String? _error;
  @override void didChangeDependencies(){
   super.didChangeDependencies();
@@ -27,8 +28,8 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;
   // Load the account's indexed TRC-20 holdings automatically after session
   // restoration or login. Do not require the user to press Refresh first.
-  if(!_autoRefreshScheduled&&auth.token!=null&&wallet!=null){
-   _autoRefreshScheduled=true;
+  if(auth.token!=null&&wallet!=null&&_autoRefreshSessionToken!=auth.token){
+   _autoRefreshSessionToken=auth.token;
    WidgetsBinding.instance.addPostFrameCallback((_) {
     if(mounted&&!_loading)_refresh();
    });
