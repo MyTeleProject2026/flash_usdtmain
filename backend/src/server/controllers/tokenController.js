@@ -6,7 +6,7 @@ import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenActionFeatureFlag, getTokenWriteReadiness, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice, getTokenMarketPrices, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -66,12 +66,22 @@ export const formatUsdValue=(raw,decimals,price)=>{
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
-const effectiveMarketPriceConfig=(tokenConfig,config)=>{
- const configuredSource=String(tokenConfig?.priceSource||"").trim().toLowerCase();
- if(configuredSource&&configuredSource!=="none"&&configuredSource!=="disabled")return tokenConfig;
- const deploymentSource=String(config?.priceSource||"").trim().toLowerCase();
- if(!["geckoterminal","coingecko"].includes(deploymentSource))return tokenConfig;
- return {...(tokenConfig||{}),network:config.network,priceSource:deploymentSource,priceNetwork:config.priceNetwork,priceEnabled:config.priceEnabled!==false};
+const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
+ const merged={...(tokenOverride||{}),...(tokenConfig||{})};
+ const configuredSource=String(merged.priceSource||"").trim().toLowerCase();
+ if(configuredSource&&configuredSource!=="none"&&configuredSource!=="disabled")return merged;
+ const customSource=String(config?.customTokenPriceSource||"").trim().toLowerCase();
+ const deploymentSource=["geckoterminal","coingecko"].includes(customSource)
+  ?customSource:String(config?.priceSource||"").trim().toLowerCase();
+ if(!["geckoterminal","coingecko"].includes(deploymentSource))return merged;
+ return {
+  ...merged,network:config.network,priceSource:deploymentSource,
+  priceNetwork:config.customTokenPriceNetwork||config.priceNetwork,
+  priceApiUrl:config.customTokenPriceApiUrl||"",
+  priceApiKey:config.customTokenPriceApiKey||"",
+  priceApiKeyHeader:config.customTokenPriceApiKeyHeader||"",
+  priceEnabled:config.customTokenPriceEnabled!==false&&config.priceEnabled!==false
+ };
 };
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
@@ -189,6 +199,11 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  const known=new Set(configuredTokens.map(item=>String(item.contractAddress||"").toLowerCase()));
  const tokens=[...configuredTokens,...userTokens.filter(item=>!known.has(String(item.contractAddress||"").toLowerCase()))];
  const items=[];
+ const priceConfigs=tokens.map(item=>({
+  contractAddress:item.contractAddress,
+  tokenConfig:effectiveMarketPriceConfig(null,config,item)
+ }));
+ const priceByAddress=await getTokenMarketPrices(priceConfigs);
  for(const item of tokens){
   try{
    const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
@@ -204,12 +219,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
-   let price;
-   try { price=await getTokenMarketPrice({contractAddress,tokenConfig:effectiveMarketPriceConfig(tokenConfig,config)}); }
-   catch(error) {
-    console.warn("Token market-price lookup unavailable:", error.message);
-    price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
-   }
+   const price=priceByAddress.get(contractAddress.toLowerCase())||{
+    priceUsd:null,source:null,updatedAt:null,
+    unavailableReason:"No market quote is available for this exact contract"
+   };
    const itemResult={contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null};
    if(includeBalances){
     itemResult.rawBalance=rawBalance.toString();
@@ -289,10 +302,15 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
     :["coingecko","geckoterminal"].includes(config.priceSource)&&Boolean(config.priceNetwork&&tokenPriceApiUrl.includes("{network}")&&tokenPriceApiUrl.includes("{addresses}"))
  );
+ const customTokenPriceApiUrl=String(config.customTokenPriceApiUrl||"").trim();
+ const customTokenPriceConfigured=config.customTokenPriceEnabled!==false&&
+  ["coingecko","geckoterminal"].includes(String(config.customTokenPriceSource||"").toLowerCase())&&
+  Boolean(config.customTokenPriceNetwork&&customTokenPriceApiUrl.includes("{network}")&&customTokenPriceApiUrl.includes("{addresses}"));
  const readinessWarnings=[];
  if(!config.contractAddress&&!String(process.env.TRON_TOKENS_JSON||"").trim())readinessWarnings.push("No default token contract is configured. Add a custom TRC-20 token or set TRON_CONTRACT_ADDRESS / TRON_TOKENS_JSON in Render.");
  if(!config.apiUrl)readinessWarnings.push("TRON_API_URL is not configured; account transaction history is unavailable.");
- if(!tokenPriceConfigured)readinessWarnings.push("A reliable token price is not configured. For market quotes, configure TRON_TOKEN_PRICE_SOURCE=geckoterminal, TRON_TOKEN_PRICE_NETWORK=tron and a TRON_TOKEN_PRICE_API_URL template containing {network} and {addresses}. Operator-configured prices are display valuations only.");
+ if(!tokenPriceConfigured)readinessWarnings.push("The primary token has no valid price configuration. Operator-configured prices are display valuations only, not redemption guarantees.");
+ if(!customTokenPriceConfigured)readinessWarnings.push("Market quotes for imported custom tokens are disabled or not configured. Set TRON_CUSTOM_TOKEN_PRICE_SOURCE=geckoterminal, TRON_CUSTOM_TOKEN_PRICE_NETWORK=tron and TRON_CUSTOM_TOKEN_PRICE_API_URL to the GeckoTerminal simple token-price URL template.");
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -306,6 +324,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   feeLimitConfigured,
   tokenPriceSource:config.priceSource,
   tokenPriceConfigured,
+  customTokenPriceSource:config.customTokenPriceSource||null,
+  customTokenPriceConfigured,
   readinessWarnings,
   networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
