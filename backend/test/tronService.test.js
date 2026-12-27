@@ -103,12 +103,10 @@ test("client-supplied network labels cannot switch the active Render network", (
   assert.equal(getNetworkConfig("nile").fullHost, "https://rpc.operator.example");
 }));
 
-test("legacy network JSON and Mainnet/testnet switches do not filter the active profile", () => withEnv({
-  ...base, TRON_NETWORKS_JSON: "{ignored legacy value",
-  TRON_MAINNET_ENABLED: "false", TRON_TESTNET_ENABLED: "false"
+test("malformed network profile JSON is rejected rather than silently ignored", () => withEnv({
+  ...base, TRON_NETWORKS_JSON: "{ignored invalid value"
 }, () => {
-  assert.equal(getNetworkConfig().network, "operator-network");
-  assert.equal(getAvailableNetworkProfiles().length, 1);
+  assert.throws(() => getNetworkConfig(), /TRON_NETWORKS_JSON must contain a valid JSON array/);
 }));
 
 test("fails closed when the active network is disabled or required RPC/chain values are absent", () => {
@@ -215,7 +213,7 @@ test("provider diagnostics classify HTTP 405 as an incompatible endpoint method"
   assert.equal(diagnostic.upstreamStatus,405);
 });
 
-test("write operations depend on the global Render write switch and their own action switch", () => withEnv({
+test("write operations depend on the matching action switch without a global master switch", () => withEnv({
   ...base, TRON_WRITES_ENABLED:"true", TRON_TRANSFER_ENABLED:"true",
   TRON_MAINNET_ENABLED:"false", TRON_TESTNET_ENABLED:"false"
 }, () => {
@@ -223,13 +221,13 @@ test("write operations depend on the global Render write switch and their own ac
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED", "another-client-network", false), true);
 }));
 
-test("global write switch remains disabled unless explicitly enabled", () => withEnv({
+test("global write switch no longer blocks an explicitly enabled operation", () => withEnv({
   ...base, TRON_WRITES_ENABLED:"false", TRON_TRANSFER_ENABLED:"true"
-}, () => assert.throws(() => assertNetworkWritesEnabled("transfer"), /TRON_WRITES_ENABLED/)));
+}, () => assert.doesNotThrow(() => assertNetworkWritesEnabled("transfer"))));
 
 test("token write capabilities require global permission, a fee limit, and the action switch", () => {
   assert.deepEqual(getTokenWriteReadiness({writesEnabled:false,feeLimitConfigured:true}), {
-    enabled:false,reason:"Token writes are disabled by TRON_WRITES_ENABLED"
+    enabled:false,reason:"No token write operation is enabled for this network profile"
   });
   assert.deepEqual(getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured:false}), {
     enabled:false,reason:"TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions"
