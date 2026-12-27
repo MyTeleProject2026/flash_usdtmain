@@ -8,7 +8,7 @@ const route = (overrides = {}) => ({
   tokens: [from, to], amountInRaw: "1000000", amountOutRaw: "995000",
   amountOutMinimumRaw: "990025", amountOut: "0.995", inUsd: "1",
   outUsd: "0.995", impact: "-0.005", fee: "0.003",
-  poolVersions: ["v2"], symbols: ["WTRX", "USDT"],
+  poolVersions: ["v2"], poolFees: ["3000", "0"], poolKeys: [{ token0: from, token1: to, fee: 3000, hooks: from, parameters: "0x" + "0".repeat(64) }], symbols: ["WTRX", "USDT"],
   containsUnverifiedHook: false, ...overrides
 });
 
