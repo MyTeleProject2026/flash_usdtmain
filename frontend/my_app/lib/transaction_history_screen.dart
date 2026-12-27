@@ -500,7 +500,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               Text(
                 'Actual received: '+item['actualAmountLabel'].toString(),
                 style:const TextStyle(color:VexaColors.green,fontSize:11,fontWeight:FontWeight.w700),
-              ),
+              )
             else if(item['action']=='vexaswap'&&item['status']=='confirmed')
               const Text(
                 'Swap receipt confirmed; output transfer amount is not yet available for display.',
