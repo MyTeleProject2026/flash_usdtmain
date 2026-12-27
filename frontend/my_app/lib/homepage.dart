@@ -263,7 +263,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenBalance=_token?['balance']?.toString() ?? '—';
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
-  final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
+  final configuredPrice=_token?['priceQuoteType']?.toString()=='operator_valuation' ||
+    _token?['priceSource']?.toString()=='operator-configured';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
@@ -438,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen>{
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                  Text(configuredPrice ? 'OPERATOR VALUATION / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(marketPrice == null ? 'Price unavailable' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ])),
@@ -475,7 +476,7 @@ if (combinedUsdCents != null) ...[
               final name=item['name']?.toString()??'Unknown token';
               final address=item['contractAddress']?.toString()??'';
               final balance=item['balance']?.toString();
-              final error=item['balanceError']?.toString();
+              final error=item['balanceError']?.toString()??item['error']?.toString();
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Row(children: [
@@ -491,6 +492,8 @@ if (combinedUsdCents != null) ...[
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null)
                       Text('${_formatPrice(item['marketPriceUsd'])} / token',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['priceQuoteType']!=null)
+                      Text(item['priceQuoteType']=='operator_valuation'?'Operator valuation':'Market quote',style:const TextStyle(color:VexaColors.muted,fontSize:8)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)
