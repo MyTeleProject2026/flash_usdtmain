@@ -268,7 +268,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   networkType:config.networkKind,
   provider:new URL(config.fullHost).hostname,
   rpcConfigured:true,
-  historyApiConfigured:Boolean(config.apiUrl),
+  historyApiConfigured:Boolean(config.historyApiUrl),
   contractConfigured:Boolean(config.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
   feeLimitConfigured,
   tokenPriceSource:config.priceSource,
