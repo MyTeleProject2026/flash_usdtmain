@@ -443,7 +443,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           icon:Icons.warning_amber_rounded,
         ),
       if(_capabilities!=null&&_capabilities!['configurationReady']!=false&&_capabilities!['writes']!=true)
-        const VexaNotice(message:'Transaction writing is disabled by the operator. Enabled read features remain available.',icon:Icons.lock_outline_rounded),
+        const VexaNotice(message:'Transaction preparation is unavailable until the selected network fee configuration is ready.',icon:Icons.lock_outline_rounded),
       const SizedBox(height: 14),
       ..._operations.map((item) {
         final canSubmit = _enabled(item.$1);
