@@ -77,12 +77,12 @@ function buildNetworkConfig(profile, network) {
   const enabled = profile.enabled === true || String(profile.enabled).toLowerCase() === "true";
   if (!enabled) { const error = new Error('The TRON network profile "' + network + '" is disabled'); error.status = 403; throw error; }
   const rpcValue = String(profileValue(profile, network, "TRON_RPC_URL", "rpcUrl")).trim();
-  if (!rpcValue) throw new Error('Set rpcUrl for the "' + network + '" profile');
+  if (!rpcValue) throw new Error('Set TRON_RPC_URL (rpcUrl) for the "' + network + '" profile');
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error('The RPC URL for "' + network + '" must be valid HTTPS'); }
   if (rpcUrl.protocol !== "https:" || rpcUrl.search || rpcUrl.hash) throw new Error('The RPC URL for "' + network + '" must use HTTPS without query credentials');
   const chainId = String(profileValue(profile, network, "TRON_CHAIN_ID", "chainId")).trim();
-  if (!chainId) throw new Error('Set chainId for the "' + network + '" profile');
+  if (!chainId) throw new Error('Set TRON_CHAIN_ID (chainId) for the "' + network + '" profile');
   const apiUrl = String(profileValue(profile, network, "TRON_API_URL", "apiUrl")).trim();
   const historyApiUrl = String(profileValue(profile, network, "TRON_HISTORY_API_URL", "historyApiUrl", apiUrl)).trim();
   for (const [label, value] of [["REST API", apiUrl], ["history API", historyApiUrl]]) {
