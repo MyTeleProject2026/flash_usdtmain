@@ -263,7 +263,7 @@ class _HomeScreenState extends State<HomeScreen>{
   if(_address.text.isEmpty&&auth.walletAddress!=null)_address.text=auth.walletAddress!;
   final txs=(_history?['transactions'] as List? ?? []).cast<Map>();
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
-  final tokenBalance=_token?['balance']?.toString() ?? '—';
+  final tokenBalance=_token==null?'—':(_token?['balanceAvailable']==false?'Unavailable':(_token?['balance']?.toString()??'—'));
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
   final estimatedUsdLabel=_token==null
