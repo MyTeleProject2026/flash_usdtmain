@@ -453,14 +453,22 @@ class authprovider with ChangeNotifier {
         'localSigning': true,
       },
     );
-    await _request(
-      'POST',
-      '/api/token/transactions/$hash/broadcast',
-      body: {'transaction': signedTransaction},
-    );
+    var broadcastUncertain = false;
+    String? verificationError;
+    try {
+      await _request(
+        'POST',
+        '/api/token/transactions/$hash/broadcast',
+        body: {'transaction': signedTransaction},
+      );
+    } catch (error) {
+      // Never submit the same signed transaction a second time. Resolve the
+      // original TxID first because a timeout can occur after node acceptance.
+      broadcastUncertain = true;
+      verificationError = error.toString().replaceFirst('Exception: ', '');
+    }
     var lastStatus = 'pending';
     var lastFinality = 'not_yet_observed';
-    String? verificationError;
     for (var i = 0; i < 30; i++) {
       await Future<void>.delayed(const Duration(seconds: 2));
       try {
@@ -480,14 +488,17 @@ class authprovider with ChangeNotifier {
         if (RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError)) break;
       }
     }
-    final message = verificationError == null
-        ? 'Transaction submitted. Network finality: $lastFinality. It is not confirmed yet; verify it again shortly.'
-        : 'Transaction was submitted, but its status could not be verified: $verificationError';
+    final message = broadcastUncertain && lastStatus != 'confirmed' && lastStatus != 'failed'
+        ? 'Broadcast acknowledgement was uncertain. The same TxID is being tracked; do not submit another transaction. Check its receipt again shortly.'
+        : verificationError == null
+            ? 'Transaction submitted. Network finality: $lastFinality. It is not confirmed yet; verify it again shortly.'
+            : 'Transaction status could not be verified: $verificationError';
     return {
       'transactionHash': hash,
       'status': lastStatus,
       'finality': lastFinality,
       'confirmed': false,
+      'broadcastUncertain': broadcastUncertain,
       'verificationError': verificationError,
       'message': message,
     };
