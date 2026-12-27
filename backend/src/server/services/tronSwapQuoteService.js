@@ -1,4 +1,3 @@
-const API_BASE = "https://open.sun.io";
 const UINT256_MAX = (1n << 256n) - 1n;
 
 function positiveRaw(value, field) {
@@ -44,12 +43,15 @@ export function validateUniversalRouterQuote(body, { fromToken, toToken, amountI
   }).slice(0, 3);
 }
 
-export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, slippageBips = 50, fetchImpl = fetch }) {
+export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, slippageBips = 50, fetchImpl = fetch, apiBaseUrl = process.env.TRON_SWAP_QUOTE_API_URL }) {
   positiveRaw(amountIn, "input amount");
   if (!Number.isInteger(slippageBips) || slippageBips < 1 || slippageBips > 500) {
     throw new Error("slippageBips must be an integer from 1 to 500");
   }
-  const url = new URL("/apiv2/quote/swap/routerUniversal", API_BASE);
+  if (!apiBaseUrl) { const error = new Error("TRON_SWAP_QUOTE_API_URL must be configured; no quote-provider fallback is used"); error.status = 503; throw error; }
+  const base = new URL(apiBaseUrl);
+  if (base.protocol !== "https:") throw new Error("TRON_SWAP_QUOTE_API_URL must use HTTPS");
+  const url = new URL("/apiv2/quote/swap/routerUniversal", base);
   url.searchParams.set("fromToken", fromToken);
   url.searchParams.set("toToken", toToken);
   url.searchParams.set("amountIn", String(amountIn));
