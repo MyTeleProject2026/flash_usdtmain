@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../src/server/services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice, getTokenMarketPrices, isUserRegisteredCustomToken } from "../src/server/services/tokenRegistry.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_TOKENS_JSON","TRON_TOKEN_PRICE_SOURCE","TRON_TOKEN_PRICE_USD","TRON_TOKEN_PRICE_NETWORK","TRON_TOKEN_PRICE_API_URL","TRON_TOKEN_PRICE_API_KEY","TRON_TOKEN_PRICE_API_KEY_HEADER","TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_ALLOWED_CONTRACT_ADDRESSES"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_TOKENS_JSON","TRON_TOKEN_PRICE_SOURCE","TRON_TOKEN_PRICE_USD","TRON_TOKEN_PRICE_NETWORK","TRON_TOKEN_PRICE_API_URL","TRON_TOKEN_PRICE_API_KEY","TRON_TOKEN_PRICE_API_KEY_HEADER","TRON_CUSTOM_TOKEN_PRICE_SOURCE","TRON_CUSTOM_TOKEN_PRICE_NETWORK","TRON_CUSTOM_TOKEN_PRICE_API_URL","TRON_CUSTOM_TOKEN_PRICE_ENABLED","TRON_CUSTOM_TOKEN_PRICE_API_KEY","TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER","TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_ALLOWED_CONTRACT_ADDRESSES"];
 function withEnv(values,run){const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));for(const key of keys)delete process.env[key];Object.assign(process.env,values);try{return run();}finally{for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}}
 
 test("treats the token registry as belonging to the one Render-selected network",()=>withEnv({TRON_NETWORK:"active-network",TRON_TOKENS_JSON:JSON.stringify([{network:"legacy-mainnet-tag",contractAddress:"TOne",decimals:6},{network:"legacy-testnet-tag",contractAddress:"TTwo",decimals:18}])},()=>{const tokens=getConfiguredTokens();assert.equal(tokens.length,2);assert.deepEqual(tokens.map(x=>x.network),["active-network","active-network"]);}));
@@ -63,4 +63,36 @@ test("unregistered custom tokens never inherit the deployment-wide operator pric
   assert.equal(result.priceUsd,null);
   assert.equal(result.source,null);
   assert.match(result.unavailableReason,/No price is configured/);
+}));
+
+
+test("batches exact custom-token quotes through GeckoTerminal simple token-price API", async () => {
+  const oldFetch=globalThis.fetch;
+  let requestedUrl=null,requestedAccept=null;
+  globalThis.fetch=async (url,options)=>{
+    requestedUrl=String(url);requestedAccept=options.headers.Accept;
+    return {ok:true,json:async()=>({data:{attributes:{token_prices:{
+      TCustomOne:"0.125",TCustomTwo:"2.75"
+    }}}})};
+  };
+  try {
+    const result=await getTokenMarketPrices([
+      {contractAddress:"TCustomOne",tokenConfig:{network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/simple/{network}/{addresses}"}},
+      {contractAddress:"TCustomTwo",tokenConfig:{network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/simple/{network}/{addresses}"}}
+    ]);
+    assert.equal(requestedUrl,"https://prices.example/simple/tron/TCustomOne,TCustomTwo");
+    assert.match(requestedAccept,/20230203/);
+    assert.equal(result.get("tcustomone").priceUsd,"0.125");
+    assert.equal(result.get("tcustomtwo").priceUsd,"2.75");
+    assert.equal(result.get("tcustomone").quoteType,"external_market_quote");
+  } finally { globalThis.fetch=oldFetch; }
+});
+
+test("custom-token quote provider does not inherit the primary token's operator $1 valuation", async () => withEnv({
+  TRON_TOKEN_PRICE_SOURCE:"operator-configured",
+  TRON_TOKEN_PRICE_USD:"1"
+}, async()=>{
+  const result=await getTokenMarketPrice({contractAddress:"TUserCustom"});
+  assert.equal(result.priceUsd,null);
+  assert.equal(result.source,null);
 }));
