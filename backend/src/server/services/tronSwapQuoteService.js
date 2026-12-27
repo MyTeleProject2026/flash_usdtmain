@@ -20,7 +20,7 @@ export function validateUniversalRouterQuote(body, { fromToken, toToken, amountI
         !Array.isArray(route?.poolVersions) || !route.poolVersions.length ||
         route.tokens.length !== route.poolVersions.length + 1 ||
         !Array.isArray(route?.poolFees) || route.poolFees.length < route.poolVersions.length ||
-        !Array.isArray(route?.poolKeys) || !route.poolKeys.length ||
+        !Array.isArray(route?.poolKeys) || route.poolKeys.length < route.poolVersions.length ||
         route.containsUnverifiedHook !== false) return false;
     if (!sameAddress(route.tokens[0], fromToken) || !sameAddress(route.tokens.at(-1), toToken)) return false;
     if (String(route.amountInRaw || "") !== requestedIn) return false;
