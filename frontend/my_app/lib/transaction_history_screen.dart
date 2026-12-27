@@ -300,6 +300,44 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     }
   }
 
+  Future<void> _resumeTransaction(Map<String, dynamic> item) async {
+    final hash = item['transactionHash']?.toString() ?? '';
+    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    setState(() => _refreshingTxIds.add(hash));
+    try {
+      final auth = context.read<authprovider>();
+      final result = await auth.resumeSignedTransaction(hash);
+      if (!mounted) return;
+      setState(() {
+        final index = _transactions.indexWhere(
+          (entry) => entry['transactionHash']?.toString() == hash,
+        );
+        if (index >= 0) {
+          _transactions[index] = {
+            ..._transactions[index],
+            'status': result['status'] ?? _transactions[index]['status'],
+            'finality': result['finality'],
+            'confirmed': result['confirmed'] == true,
+          };
+        }
+      });
+      final status = result['status']?.toString() ?? 'pending';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Recovery result: ' + status.toUpperCase())),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshingTxIds.remove(hash));
+    }
+  }
+
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
       case 'confirmed':
@@ -464,6 +502,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                             )
                           : const Icon(Icons.verified_outlined, size: 15),
                       label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
+                    ),
+                  if (status == 'signed' || status == 'broadcast_unknown')
+                    TextButton.icon(
+                      onPressed: refreshing ? null : () => _resumeTransaction(item),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                      label: const Text('Resume signed transaction'),
                     ),
                   TextButton.icon(
                     onPressed: () async {
