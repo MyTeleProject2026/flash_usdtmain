@@ -175,7 +175,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       if (pendingTxID != null && pendingTxID.isNotEmpty) {
         final txStatus = await context.read<authprovider>().refreshTransactionStatus(pendingTxID);
         final chainStatus = txStatus['status']?.toString();
-        if (chainStatus == 'failed' || chainStatus == 'expired') {
+        if (chainStatus == 'failed' || chainStatus == 'rejected' || chainStatus == 'expired') {
           if (!mounted) return;
           setState(() {
             _approvalPending = false;
@@ -300,10 +300,10 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         _confirmed = confirmed;
         _message = confirmed
             ? 'Confirmed: ${verified['receivedAmount'] ?? verified['receivedRaw']} USDT received. Transaction: $txID'
-            : status == 'failed' || status == 'expired'
+            : status == 'failed' || status == 'rejected' || status == 'expired'
                 ? 'The swap transaction failed or expired. Transaction: $txID'
                 : 'Swap receipt is still pending. No second broadcast was attempted. Transaction: $txID';
-        if (confirmed || status == 'failed' || status == 'expired') {
+        if (confirmed || status == 'failed' || status == 'rejected' || status == 'expired') {
           _pendingSwapTxID = null;
           _quote = null;
           _amountRaw = null;
