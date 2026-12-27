@@ -566,7 +566,7 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
     return cached.value;
   }
 
-  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
   const url = `${base}/v1/accounts/${encodeURIComponent(address)}?only_confirmed=true`;
   const response = await fetch(url, {
     headers: { Accept: "application/json", ...headersFromProvider },
