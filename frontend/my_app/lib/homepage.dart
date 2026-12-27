@@ -300,6 +300,15 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
+        if (availableTokens.isEmpty && !_loading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: VexaNotice(
+              message: 'No TRC-20 token is registered for this wallet yet. Enter a deployed TRON token contract above and select “Add and verify token”, or configure TRON_CONTRACT_ADDRESS / TRON_TOKENS_JSON in Render.',
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          ),
         if (_networks.isNotEmpty && !_networks.any((item)=>item['enabled']==true))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -415,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen>{
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null ? 'Not configured' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(marketPrice == null ? 'Price unavailable' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ])),
               ])),
             if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
@@ -532,7 +541,15 @@ if (combinedUsdCents != null) ...[
             message: 'Refresh your wallet to load recent on-chain activity.',
             icon: Icons.history_rounded,
           ),
-          if (_history != null && txs.isEmpty && tokenTxs.isEmpty) const VexaNotice(
+          if (_history != null && _history?['historyAvailable'] == false)
+            VexaNotice(
+              message: ((_history?['warnings'] as List?)?.whereType<Map>().map((item)=>item['message']?.toString()).whereType<String>().join(' ') ?? '').isEmpty
+                ? 'Transaction history is not configured. Set TRON_API_URL in Render to the provider REST API base URL.'
+                : (_history?['warnings'] as List).whereType<Map>().map((item)=>item['message']?.toString()).whereType<String>().join(' '),
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          if (_history != null && _history?['historyAvailable'] != false && txs.isEmpty && tokenTxs.isEmpty) const VexaNotice(
             message: 'No recent transactions were returned for this address.',
             icon: Icons.inbox_outlined,
           ),
