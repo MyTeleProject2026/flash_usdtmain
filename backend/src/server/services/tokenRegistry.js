@@ -128,7 +128,7 @@ export async function getTokenMarketPrices(tokens = []) {
       continue;
     }
     const source = String(config.priceSource || "none").trim().toLowerCase();
-    if (config.priceEnabled === false || source === "none" || source === "disabled") {
+    if (config.marketPriceEnabled === false || config.priceEnabled === false || source === "none" || source === "disabled") {
       setUnavailable(address, source, "Market quotes are disabled for this token");
       continue;
     }
