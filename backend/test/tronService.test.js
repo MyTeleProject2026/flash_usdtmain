@@ -8,7 +8,7 @@ import {
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID",
-  "TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
+  "TRON_RPC_URL","TRON_API_URL","TRON_HISTORY_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
   "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_HISTORY_API_KEY_HEADER_MAINNET","TRON_HISTORY_API_KEY_MAINNET",
   "TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_CONTRACT_ADDRESS",
   "TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED",
@@ -56,12 +56,29 @@ test("uses one generic Render profile for any network label", () => withEnv({
   assert.equal(config.chainId, "operator-chain-id");
   assert.equal(config.fullHost, "https://rpc.operator.example");
   assert.equal(config.apiUrl, "https://api.operator.example");
+  assert.equal(config.historyApiUrl, "https://api.operator.example");
   assert.equal(config.contractAddress, "TConfigured");
   assert.equal(config.decimals, 6);
   assert.equal(config.feeLimit, 70000000);
   assert.equal(config.networkKind, "configured");
   assert.equal(getAvailableNetworkProfiles().length, 1);
 }));
+
+
+test("dedicated history REST URL overrides the general API URL without changing RPC configuration", () => withEnv({
+  ...base,
+  TRON_API_URL: "https://shared-api.operator.example",
+  TRON_HISTORY_API_URL: "https://history.operator.example/v1"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.apiUrl, "https://shared-api.operator.example");
+  assert.equal(config.historyApiUrl, "https://history.operator.example/v1");
+  assert.equal(config.fullHost, "https://rpc.operator.example");
+}));
+
+test("dedicated history REST URL rejects query-string credentials", () => withEnv({
+  ...base, TRON_HISTORY_API_URL: "https://history.operator.example/v1?key=secret"
+}, () => assert.throws(() => getNetworkConfig(), /Keep provider credentials out of TRON_HISTORY_API_URL/)));
 
 test("client-supplied network labels cannot switch the active Render network", () => withEnv(base, () => {
   assert.equal(getNetworkConfig("mainnet").network, "operator-network");
