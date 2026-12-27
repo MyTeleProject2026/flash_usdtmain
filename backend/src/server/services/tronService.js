@@ -9,8 +9,11 @@ const tokenDevArtifactsDirectory = path.resolve(serviceDirectory, "../../../../t
 function readTokenDevArtifact(name) {
   const artifactPath = path.join(tokenDevArtifactsDirectory, `${name}.json`);
   const artifact = JSON.parse(readFileSync(artifactPath, "utf8"));
-  if (!artifact.contractName || !Array.isArray(artifact.abi) || typeof artifact.bytecode !== "string") {
-    throw new Error(`Invalid existing token_dev build artifact: ${name}.json`);
+  // Backend contract interaction needs the checked-in ABI, not deployment
+  // bytecode. The token_dev bytecode artifacts may belong to an older build;
+  // never make runtime ABI loading depend on bytecode being present or current.
+  if (!artifact.contractName || !Array.isArray(artifact.abi)) {
+    throw new Error(`Invalid existing token_dev ABI artifact: ${name}.json`);
   }
   return artifact;
 }
@@ -252,6 +255,43 @@ export const TOKEN_DEV_TRC20_ABI = [...new Map([
   ...STANDARD_TRC20_ABI
 ].map(entry => [abiEntryKey(entry), entry])).values()];
 
+// Contract details are taken from the existing token_dev Solidity source.
+// These values describe the source interface only; the backend still reads
+// name/symbol/decimals from the deployed contract before displaying a balance.
+export const TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE = Object.freeze({
+  contractName: "FlashUSDT",
+  name: "MTP Test Dollar",
+  symbol: "TSTUSD",
+  decimals: 6,
+  requiredMethods: Object.freeze([
+    "balanceOf(address)",
+    "allowance(address,address)",
+    "decimals()",
+    "symbol()",
+    "name()",
+    "totalSupply()",
+    "transfer(address,uint256)",
+    "approve(address,uint256)",
+    "transferFrom(address,address,uint256)",
+    "mint(address,uint256)",
+    "burn(uint256)",
+    "owner()",
+    "transferOwnership(address)"
+  ])
+});
+
+export const TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES = Object.freeze(
+  [...new Set(TOKEN_DEV_TRC20_ABI
+    .filter(entry => entry.type === "function")
+    .map(entry => `${entry.name}(${(entry.inputs || []).map(input => input.type).join(",")})`))]
+);
+
+const tokenDevMissingMethods = TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.requiredMethods
+  .filter(signature => !TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES.includes(signature));
+if (tokenDevMissingMethods.length) {
+  throw new Error(`Existing token_dev ABI is missing FlashUSDT source methods: ${tokenDevMissingMethods.join(", ")}`);
+}
+
 export function getProviderHeaders(networkOverride = null, endpointOverride = null, credentialScope = "rpc") {
   let config = null;
   try { config = getNetworkConfig(networkOverride); } catch {}
@@ -440,9 +480,20 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   } : null);
   try {
     let contract = null;
-    try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
-    if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
+    if (isPrimaryContract) {
+      // The primary token is wired against the ABI assembled from the existing
+      // token_dev build artifacts plus its existing TRC-20 interface artifacts.
+      // This avoids depending on provider-side verified-ABI availability.
+      // No artifact bytecode is deployed or submitted by this backend.
       contract = await tronWeb.contract(TOKEN_DEV_TRC20_ABI, contractAddress);
+    } else {
+      // For unrelated custom tokens, prefer their provider-published ABI so
+      // token-specific methods remain available; use the shared TRC-20 ABI as
+      // a read/write fallback when the provider has no usable ABI.
+      try { contract = await tronWeb.contract().at(contractAddress); } catch { contract = null; }
+      if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
+        contract = await tronWeb.contract(TOKEN_DEV_TRC20_ABI, contractAddress);
+      }
     }
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
