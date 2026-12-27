@@ -571,7 +571,7 @@ export function assertBalanceWriteEnabled(action, networkOverride = null) {
 }
 
 export function getTokenActionFeatureFlag(action) {
-  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED", vexaswap: "TRON_VEXASWAP_SWAP_ENABLED", "vexaswap-create-pool": "TRON_VEXASWAP_POOL_CREATE_ENABLED", "vexaswap-add-liquidity": "TRON_VEXASWAP_LIQUIDITY_ENABLED" })[action] || null;
+  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED", vexaswap: "TRON_VEXASWAP_SWAP_ENABLED", "vexaswap-create-pool": "TRON_VEXASWAP_POOL_CREATE_ENABLED", "vexaswap-add-liquidity": "TRON_VEXASWAP_LIQUIDITY_ENABLED", "vexaswap-remove-liquidity": "TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED" })[action] || null;
 }
 
 export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, actionEnabled = true }) {
