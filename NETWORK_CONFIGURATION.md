@@ -1,6 +1,6 @@
 # VexaWallet network and token configuration
 
-This version uses **one operator-selected TRON network per Render backend deployment**. Render environment variables are the source of truth. The client cannot switch the backend to another chain by sending a query parameter. Do not use the legacy multi-profile configuration described in older notes.
+This version supports multiple independently configured TRON network profiles in one Render backend deployment. Render environment variables remain the source of truth. The client may request only a profile present in `TRON_NETWORKS_JSON`; unknown or disabled profiles are rejected.
 
 ## 1. Required application settings
 
@@ -13,29 +13,77 @@ Render supplies `PORT`. Configure these application values on the **VexaWallet-s
 
 Do not share or commit `MONGODB_URI`, `JWT_SECRET`, or provider credentials.
 
-## 2. Required single-network settings
+## 2. Network profiles
 
-Set all of the following to values for the **same** network:
+Set `TRON_NETWORK` to the default profile and configure `TRON_NETWORKS_JSON` as a JSON array. Each profile has its own endpoint, chain identity, contract, and permission map:
 
-- `TRON_NETWORK`: a label such as `nile` or `mainnet`. This is an identity label, not an endpoint selector.
-- `TRON_NETWORK_ENABLED=true`
-- `TRON_CHAIN_ID`: the exact chain identifier expected for the selected endpoint.
-- `TRON_RPC_URL`: the provider's HTTPS TRON node/RPC base URL.
-- `TRON_API_URL`: the provider's HTTPS REST API base URL for account history.
-- `TRON_CONTRACT_ADDRESS`: the deployed TRC-20 contract address on that same chain.
-- `TRON_TOKEN_DECIMALS`: the contract's actual on-chain decimals, if you want an explicit configured fallback.
+```json
+[
+  {
+    "network": "mainnet",
+    "displayName": "TRON Mainnet",
+    "enabled": true,
+    "chainId": "<verified-mainnet-chain-id>",
+    "rpcUrl": "https://<mainnet-rpc-host>",
+    "apiUrl": "https://<mainnet-rest-host>",
+    "historyApiUrl": "https://<mainnet-history-host>",
+    "contractAddress": "<mainnet-trc20-contract>",
+    "decimals": 6,
+    "feeLimit": 70000000,
+    "permissions": {
+      "TRON_NATIVE_BALANCE_READ_ENABLED": true,
+      "TRON_BALANCE_READ_ENABLED": true,
+      "TRON_TOKEN_INFO_ENABLED": true,
+      "TRON_ALLOWANCE_ENABLED": true,
+      "TRON_TRANSACTION_HISTORY_ENABLED": true,
+      "TRON_TRANSACTION_VERIFY_ENABLED": true,
+      "TRON_TRANSFER_ENABLED": false,
+      "TRON_TOKEN_WITHDRAW_ENABLED": false,
+      "TRON_TRX_TRANSFER_ENABLED": false,
+      "TRON_APPROVE_ENABLED": false,
+      "TRON_TRANSFER_FROM_ENABLED": false,
+      "TRON_MINT_ENABLED": false,
+      "TRON_BURN_ENABLED": false
+    }
+  },
+  {
+    "network": "nile",
+    "displayName": "Nile Testnet",
+    "enabled": true,
+    "chainId": "<verified-nile-chain-id>",
+    "rpcUrl": "https://<nile-rpc-host>",
+    "apiUrl": "https://<nile-rest-host>",
+    "contractAddress": "<nile-trc20-contract>",
+    "decimals": 6,
+    "permissions": {
+      "TRON_TRANSFER_ENABLED": true,
+      "TRON_TOKEN_WITHDRAW_ENABLED": true,
+      "TRON_TRX_TRANSFER_ENABLED": true,
+      "TRON_APPROVE_ENABLED": true,
+      "TRON_TRANSFER_FROM_ENABLED": true,
+      "TRON_MINT_ENABLED": false,
+      "TRON_BURN_ENABLED": false
+    }
+  },
+  {
+    "network": "shasta",
+    "displayName": "Shasta Testnet",
+    "enabled": true,
+    "chainId": "<verified-shasta-chain-id>",
+    "rpcUrl": "https://<shasta-rpc-host>",
+    "apiUrl": "https://<shasta-rest-host>",
+    "contractAddress": "<shasta-trc20-contract>",
+    "decimals": 6,
+    "permissions": {}
+  }
+]
+```
 
-The backend rejects missing network identity, disabled network access, missing RPC URL, missing chain ID, invalid URLs, and credential-bearing endpoint URLs. It does not infer chain IDs, contracts, or endpoints.
+Replace every placeholder with the actual endpoint, chain ID, and deployed contract for that network. Do not copy a contract address or chain ID across networks. The service validates HTTPS endpoints and rejects unknown or disabled profile names.
 
-For TronGrid, use the matching base URL for both RPC and REST when supported by your plan:
+For each profile, secrets can be supplied through network-prefixed Render variables rather than embedded in JSON. Examples: `TRON_MAINNET_API_KEY`, `TRON_MAINNET_API_KEY_HEADER`, `TRON_NILE_HISTORY_API_KEY`. Network-specific operation overrides use names such as `TRON_MAINNET_TRANSFER_ENABLED` and `TRON_NILE_TRX_TRANSFER_ENABLED`. A profile's `permissions` map takes precedence over these variables; prefixed variables take precedence over legacy generic variables.
 
-| Network | Base URL |
-|---|---|
-| Mainnet | `https://api.trongrid.io` |
-| Nile | `https://nile.trongrid.io` |
-| Shasta | `https://api.shasta.trongrid.io` |
-
-Do not add `/v1`, `/wallet`, or `/jsonrpc` to the base URL. The backend constructs the API paths. Confirm the selected chain ID and contract address from the provider/network explorer before enabling the app.
+Legacy single-network configuration remains supported when `TRON_NETWORKS_JSON` is blank. In that mode, the generic `TRON_RPC_URL`, `TRON_CHAIN_ID`, and related settings define the sole profile.
 
 ## 3. Provider credentials and transaction history
 
@@ -89,36 +137,21 @@ The application accepts only a USD price associated with the exact requested tok
 
 ## 6. Read and write permissions
 
-Read switches can be set independently. Recommended initial read configuration:
+Read permissions can be set independently in each profile's `permissions` object. The same object contains independent write permissions for each operation. There is **no mandatory global `TRON_WRITES_ENABLED` gate**. For example, enabling `TRON_TRANSFER_ENABLED` on Nile does not enable it on Mainnet.
 
-```env
-TRON_NATIVE_BALANCE_READ_ENABLED=true
-TRON_BALANCE_READ_ENABLED=true
-TRON_TOKEN_INFO_ENABLED=true
-TRON_ALLOWANCE_ENABLED=true
-TRON_TRANSACTION_HISTORY_ENABLED=true
-TRON_TRANSACTION_VERIFY_ENABLED=true
-TRON_BANDWIDTH_ENABLED=true
-TRON_ENERGY_ENABLED=true
-TRON_WALLET_CONNECT_ENABLED=false
-```
+Each write operation remains disabled unless its matching permission is explicitly true for that profile:
 
-Keep all writes disabled while validating provider reads and test-network transactions:
+- `TRON_TRANSFER_ENABLED`: TRC-20 transfer
+- `TRON_TOKEN_WITHDRAW_ENABLED`: token withdrawal
+- `TRON_TRX_TRANSFER_ENABLED`: native TRX transfer
+- `TRON_APPROVE_ENABLED`: TRC-20 approval
+- `TRON_TRANSFER_FROM_ENABLED`: transferFrom
+- `TRON_MINT_ENABLED`: contract mint method
+- `TRON_BURN_ENABLED`: contract burn method
 
-```env
-TRON_WRITES_ENABLED=false
-TRON_TRANSFER_ENABLED=false
-TRON_TOKEN_WITHDRAW_ENABLED=false
-TRON_TRX_TRANSFER_ENABLED=false
-TRON_APPROVE_ENABLED=false
-TRON_TRANSFER_FROM_ENABLED=false
-TRON_MINT_ENABLED=false
-TRON_BURN_ENABLED=false
-```
+The permissions authorize transaction preparation only. The registered wallet must still locally sign the exact prepared transaction, the backend validates the signer and immutable transaction payload, and the contract enforces owner/minter/allowance roles. Enabling a flag cannot create balances or grant contract privileges. Keep mint and burn disabled unless the deployed contract and signer are explicitly authorized. Test signing, broadcast, and solidified receipt verification on a test network before enabling any Mainnet write permission.
 
-A write operation requires the global `TRON_WRITES_ENABLED=true` switch, the matching operation-specific switch, and a locally signed transaction from the registered wallet. TRC-20 contract calls use a source-code default `TRON_FEE_LIMIT` of `70000000` SUN (70 TRX maximum execution-fee cap); set the optional Render `TRON_FEE_LIMIT` variable to override it. This is a cap, not an up-front charge, and the actual network fee depends on execution and available resources. Native TRX transfers use the network's native transaction fee. Enabling an environment switch does not grant contract owner/minter permissions or create token balances. The contract and chain remain authoritative.
-
-Only after live read checks and a successful test-network prepare → local sign → broadcast → transaction lookup → solidified receipt verification should the relevant write switches be enabled. Do not enable mint or burn unless the selected contract supports the configured method and the signer has the required on-chain role.
+TRC-20 calls use the source-code default `TRON_FEE_LIMIT` of `70000000` SUN (70 TRX maximum execution-fee cap); the profile's `feeLimit` value or optional environment override can change it. This is a cap, not an up-front charge. Native TRX transfers use the network's native transaction fee.
 
 ## 7. Wallet signing and Flutter API URL
 
