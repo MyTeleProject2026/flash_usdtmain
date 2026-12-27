@@ -155,11 +155,15 @@ export function getNetworkConfig(networkOverride = null) {
 export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
   const config = getNetworkConfig(networkOverride);
   if (name === "TRON_NETWORK_ENABLED") return true;
-  const configured = config.permissions?.[name];
-  if (configured != null) return configured === true || String(configured).toLowerCase() === "true";
+  // Explicit Render environment switches are the permission source of truth.
+  // A network-specific switch wins over a generic switch; profile JSON
+  // permissions are fallbacks only when no matching Render switch is set.
   const specific = profileEnvValue(config.network, name);
   if (specific != null) return ["true","1","on","yes"].includes(String(specific).trim().toLowerCase());
-  return envEnabled(name, fallback);
+  if (process.env[name] != null && String(process.env[name]).trim() !== "") return envEnabled(name, false);
+  const configured = config.permissions?.[name];
+  if (configured != null) return configured === true || String(configured).toLowerCase() === "true";
+  return fallback;
 }
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
   const config = getNetworkConfig(networkOverride);
