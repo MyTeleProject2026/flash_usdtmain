@@ -11,6 +11,8 @@ class SwapToUsdtScreen extends StatefulWidget {
 }
 
 class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
+  static const _usdtContract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+  static const _universalRouter = 'TQqgNg13s2DjvXhW1ky4v6TsR8wZGvb7Y4';
   static final _addressPattern = RegExp(r'^(?:T[1-9A-HJ-NP-Za-km-z]{33}|41[0-9a-fA-F]{40})$');
   final _contract = TextEditingController();
   final _amount = TextEditingController();
@@ -236,6 +238,25 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         amountRaw: raw,
         slippageBips: _slippageBips,
       );
+      final operation = Map<String,dynamic>.from(prepared['operation'] as Map);
+      final quote = Map<String,dynamic>.from(prepared['quote'] as Map);
+      final wallet = context.read<authprovider>().walletAddress;
+      final deadline = int.tryParse(operation['deadline']?.toString() ?? '') ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final expectedRaw = BigInt.tryParse(quote['expectedOutputRaw']?.toString() ?? '') ?? BigInt.zero;
+      final minimumRaw = BigInt.tryParse(quote['minimumOutputRaw']?.toString() ?? '') ?? BigInt.zero;
+      if (prepared['network'] != 'mainnet' ||
+          prepared['contractAddress'] != _universalRouter ||
+          operation['routerAddress'] != _universalRouter ||
+          operation['outputContractAddress'] != _usdtContract ||
+          operation['inputContractAddress'] != _contract.text.trim() ||
+          operation['recipientAddress'] != wallet ||
+          operation['amountInRaw']?.toString() != raw ||
+          operation['amountOutMinimumRaw']?.toString() != quote['minimumOutputRaw']?.toString() ||
+          deadline <= now || deadline > now + 300 ||
+          minimumRaw <= BigInt.zero || expectedRaw < minimumRaw) {
+        throw Exception('The prepared swap does not match the reviewed Mainnet token, recipient, router, amount, deadline or minimum USDT output. It was not signed.');
+      }
       if (!mounted) return;
       setState(() {
         _prepared = prepared;
