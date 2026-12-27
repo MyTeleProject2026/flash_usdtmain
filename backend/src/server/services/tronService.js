@@ -566,43 +566,65 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
     return cached.value;
   }
 
-  const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
-  const url = `${base}/v1/accounts/${encodeURIComponent(address)}?only_confirmed=true`;
-  const response = await fetch(url, {
-    headers: { Accept: "application/json", ...headersFromProvider },
-    signal: AbortSignal.timeout(15000)
-  });
-  const payload = await readHistoryJson(response, "TRC-20 account holdings");
-  const account = Array.isArray(payload?.data) ? payload.data[0] : payload?.data;
-  const rawHoldings = account?.trc20;
-  const entries = Array.isArray(rawHoldings)
-    ? rawHoldings.flatMap(row => row && typeof row === "object" ? Object.entries(row) : [])
-    : rawHoldings && typeof rawHoldings === "object"
-      ? Object.entries(rawHoldings)
-      : [];
+  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const endpoint = `${base}/v1/accounts/${encodeURIComponent(address)}/trc20/balance`;
   const seen = new Set();
   const tokens = [];
-  for (const [contractAddress, rawBalance] of entries) {
-    if (!tronWeb.isAddress(String(contractAddress))) continue;
-    let quantity;
-    try {
-      const raw = String(rawBalance ?? "").trim();
-      if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
-      quantity = BigInt(raw);
-    } catch {
-      continue;
+  const seenFingerprints = new Set();
+  let fingerprint = null;
+  let pageCount = 0;
+  do {
+    if (pageCount >= 100) {
+      const error = new Error("TRC-20 holdings discovery exceeded the safe pagination limit");
+      error.status = 502;
+      error.expose = true;
+      throw error;
     }
-    if (quantity <= 0n) continue;
-    const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
-    if (seen.has(normalizedContract)) continue;
-    seen.add(normalizedContract);
-    tokens.push({
-      contractAddress: tronWeb.address.fromHex(normalizedContract),
-      rawBalance: quantity.toString()
+    const url = new URL(endpoint);
+    url.searchParams.set("limit", "200");
+    if (fingerprint) {
+      if (seenFingerprints.has(fingerprint)) {
+        const error = new Error("TRC-20 holdings provider returned a repeated pagination cursor");
+        error.status = 502;
+        error.expose = true;
+        throw error;
+      }
+      seenFingerprints.add(fingerprint);
+      url.searchParams.set("fingerprint", fingerprint);
+    }
+    const response = await fetch(url.toString(), {
+      headers: { Accept: "application/json", ...headersFromProvider },
+      signal: AbortSignal.timeout(15000)
     });
-  }
+    const payload = await readHistoryJson(response, "TRC-20 account holdings");
+    const rows = Array.isArray(payload?.data) ? payload.data : [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+      for (const [contractAddress, rawBalance] of Object.entries(row)) {
+        if (!tronWeb.isAddress(String(contractAddress))) continue;
+        let quantity;
+        try {
+          const raw = String(rawBalance ?? "").trim();
+          if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
+          quantity = BigInt(raw);
+        } catch {
+          continue;
+        }
+        if (quantity <= 0n) continue;
+        const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
+        if (seen.has(normalizedContract)) continue;
+        seen.add(normalizedContract);
+        tokens.push({
+          contractAddress: tronWeb.address.fromHex(normalizedContract),
+          rawBalance: quantity.toString()
+        });
+      }
+    }
+    fingerprint = payload?.meta?.fingerprint ? String(payload.meta.fingerprint) : null;
+    pageCount += 1;
+  } while (fingerprint);
 
-  const value = { tokens, providerHost: new URL(providerBase).hostname };
+  const value = { tokens, providerHost: new URL(providerBase).hostname, pagesRead: pageCount };
   if (accountTokenHoldingsCache.size >= ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES) {
     const oldestKey = accountTokenHoldingsCache.keys().next().value;
     if (oldestKey) accountTokenHoldingsCache.delete(oldestKey);
