@@ -318,29 +318,31 @@ class authprovider with ChangeNotifier {
       queryParameters: {'address': address.trim()}).toString());
   }
 
+  Future<Map<String,dynamic>> getVexaSwapPoolInfo({
+    required String tokenA, required String tokenB, required String signerAddress,
+  }) async {
+    final query=Uri(path:'/api/token/swap/pool',queryParameters:{
+      'tokenA':tokenA,'tokenB':tokenB,'signerAddress':signerAddress,
+    }).toString();
+    return _request('GET',query);
+  }
+
+  Future<Map<String,dynamic>> getVexaSwapQuote({
+    required String tokenIn, required String tokenOut,
+    required String amountInRaw, required String signerAddress,
+  }) async {
+    return _request('POST','/api/token/swap/quote',body:{
+      'tokenIn':tokenIn,'tokenOut':tokenOut,
+      'amountInRaw':amountInRaw,'signerAddress':signerAddress,
+    });
+  }
+
   Future<Map<String, dynamic>> getTokenAllowance(String owner, String spender, {String? contractAddress}) async {
     final query = <String, String>{'owner': owner.trim(), 'spender': spender.trim()};
     if (contractAddress != null && contractAddress.trim().isNotEmpty) {
       query['contractAddress'] = contractAddress.trim();
     }
     return _request('GET', Uri(path: '/api/token/allowance', queryParameters: query).toString());
-  }
-
-  Future<Map<String, dynamic>> getSwapQuote({
-    required String tokenIn,
-    required String tokenOut,
-    required String amountInRaw,
-    int slippageBps = 50,
-  }) async {
-    final network = _selectedNetwork ?? (await getNetworkConfiguration())['network']?.toString();
-    final query = <String, String>{
-      'tokenIn': tokenIn.trim(),
-      'tokenOut': tokenOut.trim(),
-      'amountInRaw': amountInRaw.trim(),
-      'slippageBps': slippageBps.toString(),
-      if (network != null && network.isNotEmpty) 'network': network,
-    };
-    return _request('GET', Uri(path: '/api/token/swap/quote', queryParameters: query).toString());
   }
 
   static String parseUnits(String input, int decimals) {

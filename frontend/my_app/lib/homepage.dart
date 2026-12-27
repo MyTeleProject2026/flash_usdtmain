@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 import 'package:my_app/provider/authprovider.dart';
 import 'package:provider/provider.dart';
 import 'package:my_app/vexa_ui.dart';
-import 'package:my_app/wallet_swap_screen.dart';
 import 'package:my_app/operation_manager_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -502,7 +501,7 @@ class _HomeScreenState extends State<HomeScreen>{
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
               const SizedBox(width: 10),
-              Expanded(child: OutlinedButton.icon(onPressed: () => widget.onNavigate?.call(1), icon: const Icon(Icons.swap_horiz_rounded, size: 17), label: const Text('Transfer'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)))),
+              Expanded(child: OutlinedButton.icon(onPressed: () => widget.onNavigate?.call(1), icon: const Icon(Icons.grid_view_rounded, size: 17), label: const Text('Tools'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)))),
             ]),
           ]),
         ),
@@ -595,7 +594,7 @@ if (_tokenBalances.isNotEmpty) ...[
           const SizedBox(width: 10),
           _actionTile(Icons.lock_outline_rounded, 'Backup', 'Wallet', () => widget.onNavigate?.call(3)),
           const SizedBox(width: 10),
-          _actionTile(Icons.swap_horizontal_circle_rounded, 'Swap', 'Tokens', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletSwapScreen()))),
+          _actionTile(Icons.grid_view_rounded, 'Tools', 'Wallet', () => widget.onNavigate?.call(1)),
         ]),
         const SizedBox(height: 10),
         Row(children: [
