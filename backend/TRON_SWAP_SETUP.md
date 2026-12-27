@@ -21,7 +21,7 @@ TRON_SWAP_ENABLED=false
 TRON_USDT_CONTRACT_ADDRESS=
 ```
 
-The quote API base URL is required and has no hard-coded fallback. Set `TRON_SWAP_QUOTE_API_URL=https://open.sun.io` or another trusted HTTPS SUN-compatible endpoint. For read-only quotes, set `TRON_SWAP_QUOTES_ENABLED=true` and set `TRON_USDT_CONTRACT_ADDRESS` to the canonical Mainnet USDT contract:
+The quote API base URL is required and has no hard-coded fallback. Set `TRON_SWAP_QUOTE_API_URL=https://open.sun.io` and keep it on the official SUN.io host. For read-only quotes, set `TRON_SWAP_QUOTES_ENABLED=true` and set `TRON_USDT_CONTRACT_ADDRESS` to the canonical Mainnet USDT contract:
 
 `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`
 
