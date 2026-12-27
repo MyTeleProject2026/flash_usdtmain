@@ -69,20 +69,26 @@ async function readPools(web,config) {
   const factory=await web.contract(FACTORY_ABI,config.factoryAddress);
   const count=Number(await factory.allPoolsLength().call());
   const maximum=Math.max(1,Math.min(Number(process.env.TRON_VEXASWAP_MAX_POOLS)||1000,5000));
-  if(!Number.isSafeInteger(count)||count<0||count>maximum) {
-    const error=new Error("VexaSwap pool registry exceeds the configured safe discovery limit.");
-    error.status=503;error.expose=true;throw error;
+  if(!Number.isSafeInteger(count)||count<0) {
+    const error=new Error("VexaSwap factory returned an invalid pool count.");
+    error.status=502;error.expose=true;throw error;
   }
+  // Permissionless pool creation means the registry can grow indefinitely.
+  // Scan a bounded rolling window of the newest pools instead of disabling
+  // every quote once the registry passes the configured discovery budget.
+  // Operators can raise TRON_VEXASWAP_MAX_POOLS (up to 5000) when needed.
+  const start=Math.max(0,count-maximum);
   const addresses=[];
-  for(let offset=0;offset<count;offset+=20) {
+  for(let offset=start;offset<count;offset+=20) {
     const end=Math.min(count,offset+20);
     const batch=await Promise.all(Array.from({length:end-offset},(_,i)=>factory.allPools(offset+i).call()));
     addresses.push(...batch.map(address=>normalizeAddress(web,address)));
   }
-  return addresses;
+  return {addresses,totalPools:count,scannedFrom:start};
 }
 async function discoverGraph(web,config) {
-  const poolAddresses=await readPools(web,config);
+  const discovery=await readPools(web,config);
+  const poolAddresses=discovery.addresses;
   const graph=new Map();
   for(let offset=0;offset<poolAddresses.length;offset+=10) {
     const batch=await Promise.all(poolAddresses.slice(offset,offset+10).map(async address=>{
@@ -98,17 +104,27 @@ async function discoverGraph(web,config) {
       }
     }
   }
-  return {graph,poolCount:poolAddresses.length};
+  return {graph,poolCount:poolAddresses.length,totalPools:discovery.totalPools,scannedFrom:discovery.scannedFrom};
 }
-export function findVexaSwapPaths(graph,start,end,maxHops=4,maxRoutes=20) {
+export function findVexaSwapPaths(graph,start,end,maxHops=4,maxRoutes=5000) {
   const found=[];
+  let expansions=0;
+  const maxExpansions=100000;
   const walk=(current,path,pools,seen)=>{
-    if(found.length>=maxRoutes)return;
     if(pools.length>0&&current.toLowerCase()===end.toLowerCase()) {
+      if(found.length>=maxRoutes) {
+        const error=new Error("Too many possible VexaSwap routes to quote safely. Narrow the token pair or reduce pool discovery scope.");
+        error.status=503;error.expose=true;throw error;
+      }
       found.push({path,pools});return;
     }
     if(pools.length>=maxHops)return;
     for(const edge of graph.get(current.toLowerCase())||[]) {
+      expansions++;
+      if(expansions>maxExpansions) {
+        const error=new Error("VexaSwap route search exceeded its safe computation budget; no partial or potentially inferior quote was returned.");
+        error.status=503;error.expose=true;throw error;
+      }
       if(seen.has(edge.to.toLowerCase()))continue;
       const nextSeen=new Set(seen);nextSeen.add(edge.to.toLowerCase());
       walk(edge.to,[...path,edge.to],[...pools,edge],nextSeen);
