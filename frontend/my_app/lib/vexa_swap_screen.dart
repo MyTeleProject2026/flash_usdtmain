@@ -11,6 +11,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
   final _amount=TextEditingController();
   final _liquidityAmount0=TextEditingController();
   final _liquidityAmount1=TextEditingController();
+  final _liquidityShares=TextEditingController();
   List<Map<String,dynamic>> _tokens=[];
   Map<String,dynamic>? _quote,_capabilities,_poolInfo;
   String? _from,_to,_error,_message,_quotedAmount;
@@ -22,7 +23,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
   Map<String,dynamic>? tokenByAddress(String? a){for(final t in _tokens){if(addr(t).toLowerCase()==(a??'').toLowerCase())return t;}return null;}
   int decimals(Map<String,dynamic>? t)=>int.tryParse(t?['decimals']?.toString()??'')??6;
   @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>load());}
-  @override void dispose(){_amount.dispose();_liquidityAmount0.dispose();_liquidityAmount1.dispose();super.dispose();}
+  @override void dispose(){_amount.dispose();_liquidityAmount0.dispose();_liquidityAmount1.dispose();_liquidityShares.dispose();super.dispose();}
   Future<void> load()async{
     setState(()=>_busy=true);
     try{
@@ -133,6 +134,33 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
         throw Exception(result['message']??'Liquidity deposit has not been verified against updated pool reserves.');
       }
       if(mounted)setState(()=>_message='Liquidity deposit confirmed. The pool reserves and LP supply were verified on-chain.');
+      await checkPool();
+    }catch(e){
+      if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+    }finally{if(mounted)setState(()=>_poolBusy=false);}
+  }
+
+  Future<void> removeLiquidity()async{
+    final info=_poolInfo;
+    if(info==null||info['exists']!=true)return;
+    setState(()=>_poolBusy=true);
+    try{
+      final auth=context.read<authprovider>();
+      final wallet=auth.walletAddress;
+      if(wallet==null)throw Exception('Import or restore your wallet first.');
+      final liquidity=authprovider.parseUnits(_liquidityShares.text.trim(),18);
+      final available=BigInt.tryParse(info['lpBalanceRaw']?.toString()??'0')??BigInt.zero;
+      if(BigInt.parse(liquidity)<=BigInt.zero||BigInt.parse(liquidity)>available){
+        throw Exception('Enter a positive LP amount no greater than your verified LP share balance.');
+      }
+      final result=await auth.executeTokenAction('vexaswap-remove-liquidity',{
+        'tokenA':info['token0'],'tokenB':info['token1'],
+        'liquidityRaw':liquidity,'slippageBps':_slippage,
+      });
+      if(result['confirmed']!=true||result['vexaSwapEffect']?['verified']!=true){
+        throw Exception(result['message']??'LP withdrawal has not been verified against updated pool reserves.');
+      }
+      if(mounted)setState(()=>_message='LP withdrawal confirmed. Pool reserves and LP supply were verified on-chain.');
       await checkPool();
     }catch(e){
       if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
@@ -292,6 +320,17 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
               onPressed:_poolBusy||_capabilities?['vexaswapLiquidity']!=true?null:addLiquidity,
               icon:_poolBusy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_chart_rounded),
               label:const Text('Approve and add liquidity'),
+            ),
+            const Divider(color:Colors.white12,height:24),
+            const Text('REMOVE LIQUIDITY',style:TextStyle(color:VexaColors.cyan,fontSize:10,fontWeight:FontWeight.w700,letterSpacing:1)),
+            const SizedBox(height:8),
+            Text('LP balance: '+formatRaw(_poolInfo?['lpBalanceRaw']?.toString()??'0',18)+' VEXA-LP',style:const TextStyle(color:VexaColors.muted,fontSize:10)),
+            TextField(controller:_liquidityShares,keyboardType:const TextInputType.numberWithOptions(decimal:true),style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'LP shares to withdraw')),
+            const SizedBox(height:12),
+            FilledButton.icon(
+              onPressed:_poolBusy||_capabilities?['vexaswapLiquidityWithdraw']!=true?null:removeLiquidity,
+              icon:_poolBusy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.remove_circle_outline_rounded),
+              label:const Text('Withdraw LP shares'),
             ),
           ],
         ])),
