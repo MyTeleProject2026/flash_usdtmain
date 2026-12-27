@@ -7,27 +7,11 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
-// Short-lived request coalescing prevents dashboard refreshes and token
-// registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
-const providerReadCache = new Map();
-const providerReadInFlight = new Map();
-const PROVIDER_READ_CACHE_TTL_MS = 4000;
-const PROVIDER_READ_CACHE_MAX = 500;
-const cachedProviderRead = async (key, load) => {
- const now=Date.now(),cached=providerReadCache.get(key);
- if(cached&&cached.expiresAt>now)return cached.value;
- if(providerReadInFlight.has(key))return providerReadInFlight.get(key);
- const pending=Promise.resolve().then(load).then(value=>{
-  if(providerReadCache.size>=PROVIDER_READ_CACHE_MAX){
-   const oldest=providerReadCache.keys().next().value;
-   if(oldest)providerReadCache.delete(oldest);
-  }
-  providerReadCache.set(key,{value,expiresAt:Date.now()+PROVIDER_READ_CACHE_TTL_MS});
-  return value;
- }).finally(()=>providerReadInFlight.delete(key));
- providerReadInFlight.set(key,pending);
- return pending;
-};
+import { createProviderReadCache } from "../services/providerReadCache.js";
+// Coalesce dashboard RPC reads and cool down throttled provider calls using
+// Retry-After. This helper is read-only and is never used for transactions.
+const providerReadCache = createProviderReadCache({ ttlMs: 4000, failureTtlMs: 1500, maxEntries: 500 });
+const cachedProviderRead = providerReadCache.read;
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const resolveAccountWallet=(req,web,requestedAddress)=>{
  const registered=String(req.user?.walletAddress||"").trim();
