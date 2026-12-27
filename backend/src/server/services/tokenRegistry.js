@@ -3,6 +3,26 @@ import { getNetworkProfile, getNetworkEnvValue } from "./tronService.js";
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,30})?$/;
 const priceCache = new Map();
 
+// A custom token is eligible for this user's transaction flow only after it
+// has been validated and persisted on the authenticated user's token list.
+// The allowlist exception is scoped to that user and active Render network.
+export function isUserRegisteredCustomToken({ customTokens, contractAddress, network, tronWeb }) {
+  if (!Array.isArray(customTokens) || !contractAddress || !network ||
+      !tronWeb || typeof tronWeb.isAddress !== "function" || !tronWeb.isAddress(contractAddress)) {
+    return false;
+  }
+  const normalize = value => {
+    try { return tronWeb.address.toHex(value).toLowerCase(); }
+    catch { return ""; }
+  };
+  const target = normalize(contractAddress);
+  if (!target) return false;
+  return customTokens.some(token =>
+    token && String(token.network || "") === String(network) &&
+    normalize(token.contractAddress) === target
+  );
+}
+
 function normalizeDecimal(value) {
   const raw = String(value ?? "").trim();
   if (!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(raw)) return null;

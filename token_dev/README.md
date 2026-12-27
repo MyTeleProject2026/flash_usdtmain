@@ -14,7 +14,7 @@ Set these values on the backend service in Render. The application does not sele
 - TRON_API_KEY and TRON_API_KEY_HEADER: optional provider credential and its header name, both supplied by the operator.
 - TRON_CONTRACT_ADDRESS: default contract address.
 - TRON_ALLOWED_CONTRACT_ADDRESSES: comma-separated additional contract addresses.
-- TRON_CONTRACT_ALLOWLIST_ENABLED: when enabled, only the configured default and listed addresses are accepted.
+- TRON_CONTRACT_ALLOWLIST_ENABLED: when enabled, the configured default and globally listed addresses are accepted. A valid custom token that an authenticated user has added to their own token list can also be used by that user; this exception does not grant permissions to other accounts.
 - TRON_TOKEN_DECIMALS: fallback decimal precision when the contract does not return it.
 - TRON_FEE_LIMIT: maximum transaction fee limit.
 - TRON_DAPP_URL and TRON_WALLET_CALLBACK_URL: wallet connection and signing callback URLs.
@@ -78,7 +78,7 @@ Authenticated routes require a valid app session. The wallet callback is the cal
 
 The existing `contracts/FlashUSDT.sol` is a test-network token named **MTP Test Dollar (TSTUSD)**. It is not official Tether USD, is not affiliated with Tether, and has no guaranteed USD redemption or market value. Do not label this contract or its balances as official USDT.
 
-The contract implements the TRC-20 read/write interface plus `owner`, `mint(address,uint256)`, `burn(uint256)` and `transferOwnership(address)`. The backend's standard TRC-20 fallback ABI exposes these existing contract methods so the existing balance, allowance, transfer, approve, transferFrom, mint and burn transaction builders can target a deployed instance. The contract itself still enforces its own execution rules.
+The contract implements the TRC-20 read/write interface plus `owner`, `mint(address,uint256)`, `burn(uint256)` and `transferOwnership(address)`. The backend's standard TRC-20 fallback ABI exposes these existing contract methods so the existing balance, allowance, transfer, approve, transferFrom, mint and burn transaction builders can target a deployed instance. The contract itself still enforces its own execution rules. A registered custom token can use the app's existing transfer, approve, transferFrom, mint and burn transaction builders without being added to the global contract allowlist. The global TRON_WRITES_ENABLED switch, per-operation switches, authenticated-account wallet match, wallet signature, fee limit, and on-chain contract rules still apply. Standard TRC-20 tokens generally do not define mint or burn; those actions work only when the selected contract actually implements the configured method.
 
 After deploying the contract to the network selected by Render, register its returned contract address in the existing `TRON_CONTRACT_ADDRESS` setting or the existing `TRON_TOKENS_JSON` array. Configure its actual on-chain precision as `6` decimals. A configured `TRON_TOKEN_PRICE_USD=1` is only an operator-entered display valuation; it does not create liquidity, redemption rights or a market price.
 

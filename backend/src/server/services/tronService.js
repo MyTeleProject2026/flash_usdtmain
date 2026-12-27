@@ -504,7 +504,7 @@ export function getTokenActionFeatureFlag(action) {
   return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
 }
 
-export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
+export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network, allowRegisteredCustomToken = false }) {
   assertBalanceWriteEnabled(action, network);
   assertNetworkWritesEnabled(action, network);
   const enabledName = getTokenActionFeatureFlag(action);
@@ -516,7 +516,7 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
     error.expose = true;
     throw error;
   }
-  const { tronWeb, contractAddress: target } = await getTokenContract(contractAddress, network);
+  const { tronWeb, contractAddress: target } = await getTokenContract(contractAddress, network, { enforceAllowlist: !allowRegisteredCustomToken });
   const address = value => typeof value === "string" && tronWeb.isAddress(value);
   if (!address(signerAddress)) throw new Error("A valid connected wallet signer address is required");
   if (!/^\d+$/.test(String(amountRaw || "")) || (action !== "approve" && BigInt(amountRaw) <= 0n)) throw new Error("amountRaw must be a non-negative integer for approval, and positive for other actions");
