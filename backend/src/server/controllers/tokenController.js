@@ -283,6 +283,16 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const feeLimitConfigured=config.feeLimit!=null;
  const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled,feeLimitConfigured});
  const tokenActionReady=name=>getTokenWriteReadiness({writesEnabled,feeLimitConfigured,actionEnabled:enabled(name)}).enabled;
+ const tokenPriceApiUrl=String(process.env.TRON_TOKEN_PRICE_API_URL||"").trim();
+ const tokenPriceConfigured=config.priceEnabled!==false&&(
+  config.priceSource==="operator-configured"
+    ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
+    :["coingecko","geckoterminal"].includes(config.priceSource)&&Boolean(config.priceNetwork&&tokenPriceApiUrl.includes("{network}")&&tokenPriceApiUrl.includes("{addresses}"))
+ );
+ const readinessWarnings=[];
+ if(!config.contractAddress&&!String(process.env.TRON_TOKENS_JSON||"").trim())readinessWarnings.push("No default token contract is configured. Add a custom TRC-20 token or set TRON_CONTRACT_ADDRESS / TRON_TOKENS_JSON in Render.");
+ if(!config.apiUrl)readinessWarnings.push("TRON_API_URL is not configured; account transaction history is unavailable.");
+ if(!tokenPriceConfigured)readinessWarnings.push("A reliable token price is not configured. For market quotes, configure TRON_TOKEN_PRICE_SOURCE=geckoterminal, TRON_TOKEN_PRICE_NETWORK=tron and a TRON_TOKEN_PRICE_API_URL template containing {network} and {addresses}. Operator-configured prices are display valuations only.");
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -295,9 +305,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   contractConfigured:Boolean(config.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
   feeLimitConfigured,
   tokenPriceSource:config.priceSource,
-  tokenPriceConfigured:config.priceSource==="operator-configured"
-    ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
-    :config.priceSource==="coingecko"&&Boolean(config.priceNetwork),
+  tokenPriceConfigured,
+  readinessWarnings,
   networkEnabled:enabled("TRON_NETWORK_ENABLED",false),
   balanceRead:enabled("TRON_BALANCE_READ_ENABLED"),
   nativeBalanceRead:enabled("TRON_NATIVE_BALANCE_READ_ENABLED"),
