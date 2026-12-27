@@ -23,6 +23,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   bool _authorizationReady = false;
   bool _approvalPending = false;
   String? _pendingApprovalStage;
+  String? _pendingApprovalTxID;
   String? _message;
   bool? _confirmed;
   int _slippageBips = 50;
@@ -72,6 +73,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       _authorizationReady = false;
       _approvalPending = false;
       _pendingApprovalStage = null;
+      _pendingApprovalTxID = null;
       _amountRaw = null;
       _message = null;
       _confirmed = null;
@@ -136,6 +138,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         setState(() {
           _approvalPending = !confirmed;
           _pendingApprovalStage = confirmed ? null : result['stage']?.toString();
+          _pendingApprovalTxID = confirmed ? null : result['transactionHash']?.toString();
           _message = confirmed
               ? '${result['stage']} confirmed on-chain: ${result['transactionHash']}. Select Authorize next step again to check the remaining permission.'
               : '${result['message'] ?? 'Approval submitted but not yet confirmed.'} Transaction ID: ${result['transactionHash'] ?? 'Unavailable'}';
@@ -151,6 +154,29 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   Future<void> _checkApprovalStatus() async {
     setState(() { _busy = true; _message = null; });
     try {
+      final pendingTxID = _pendingApprovalTxID;
+      if (pendingTxID != null && pendingTxID.isNotEmpty) {
+        final txStatus = await context.read<authprovider>().refreshTransactionStatus(pendingTxID);
+        final chainStatus = txStatus['status']?.toString();
+        if (chainStatus == 'failed') {
+          if (!mounted) return;
+          setState(() {
+            _approvalPending = false;
+            _pendingApprovalStage = null;
+            _pendingApprovalTxID = null;
+            _message = 'The previous approval transaction failed on-chain. Review the failure in History before retrying.';
+          });
+          return;
+        }
+        if (chainStatus != 'confirmed') {
+          if (!mounted) return;
+          setState(() {
+            _approvalPending = true;
+            _message = 'Approval transaction is still awaiting solidified confirmation: $pendingTxID';
+          });
+          return;
+        }
+      }
       final raw = _amountRaw ?? await _readAmountRaw();
       final status = await context.read<authprovider>().getSwapAllowance(
         contractAddress: _contract.text.trim(),
@@ -165,7 +191,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
             : _pendingApprovalStage == 'permit2-approval'
                 ? permit2ApprovalRequired
                 : false;
-        if (!stillPending) _pendingApprovalStage = null;
+        if (!stillPending) { _pendingApprovalStage = null; _pendingApprovalTxID = null; }
         _approvalPending = stillPending;
         _authorizationReady = !tokenApprovalRequired && !permit2ApprovalRequired;
         _message = _authorizationReady
@@ -260,7 +286,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
           DropdownMenuItem(value: 100, child: Text('1.00%')),
           DropdownMenuItem(value: 300, child: Text('3.00%')),
         ],
-        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; _pendingApprovalStage = null; }),
+        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; _pendingApprovalStage = null; _pendingApprovalTxID = null; }),
       ),
       const SizedBox(height: 14),
       OutlinedButton.icon(onPressed: _busy || !_quotesEnabled ? null : _getQuote,
