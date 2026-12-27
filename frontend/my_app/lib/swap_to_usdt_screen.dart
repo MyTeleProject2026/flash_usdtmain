@@ -242,9 +242,9 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         const SizedBox(height: 14),
         VexaPanel(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const VexaSectionTitle('SUN.io route preview', subtitle: 'Estimated output from current pool liquidity'),
-          VexaInfoRow(label: 'Expected USDT', value: '${_quote!['amountOut'] ?? _quote!['expectedOutputRaw'] ?? 'Unavailable'}', icon: Icons.account_balance_wallet_outlined),
+          VexaInfoRow(label: 'Expected USDT', value: '${_quote!['amountOut'] ?? _quote!['expectedOutput'] ?? _quote!['expectedOutputRaw'] ?? 'Unavailable'}', icon: Icons.account_balance_wallet_outlined),
           const Divider(color: Colors.white12, height: 18),
-          VexaInfoRow(label: 'Minimum USDT', value: '${_quote!['amountOutMinimum'] ?? _quote!['minimumOutputRaw'] ?? 'Unavailable'}', icon: Icons.verified_outlined),
+          VexaInfoRow(label: 'Minimum USDT', value: '${_quote!['amountOutMinimum'] ?? _quote!['minimumOutput'] ?? _quote!['minimumOutputRaw'] ?? 'Unavailable'}', icon: Icons.verified_outlined),
           const Divider(color: Colors.white12, height: 18),
           VexaInfoRow(label: 'Price impact', value: '${_quote!['priceImpact'] ?? 'Not supplied'}', icon: Icons.show_chart_rounded),
           const Divider(color: Colors.white12, height: 18),
