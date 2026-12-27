@@ -5,10 +5,10 @@ import { findVexaSwapPaths, verifyVexaSwapOutput } from "../src/server/services/
 const edge=(from,to,address)=>({from,to,address});
 test("VexaSwap route discovery finds direct and multi-hop routes without cycles",()=>{
   const graph=new Map([
-    ["A",[edge("A","B","AB"),edge("A","C","AC")]],
-    ["B",[edge("B","A","AB"),edge("B","C","BC"),edge("B","D","BD")]],
-    ["C",[edge("C","A","AC"),edge("C","B","BC"),edge("C","D","CD")]],
-    ["D",[edge("D","B","BD"),edge("D","C","CD")]]
+    ["a",[edge("A","B","AB"),edge("A","C","AC")]],
+    ["b",[edge("B","A","AB"),edge("B","C","BC"),edge("B","D","BD")]],
+    ["c",[edge("C","A","AC"),edge("C","B","BC"),edge("C","D","CD")]],
+    ["d",[edge("D","B","BD"),edge("D","C","CD")]]
   ]);
   const paths=findVexaSwapPaths(graph,"A","D",4,20);
   assert.deepEqual(paths.map(item=>item.path),[
