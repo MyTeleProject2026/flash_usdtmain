@@ -362,15 +362,6 @@ class authprovider with ChangeNotifier {
     final authAddress=_walletAddress;
     if(authAddress==null)throw Exception('Import or restore your TRON wallet first.');
     final status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
-    if(status['tokenApprovalRequired']==true){
-      final result=await executeTokenAction('approve',{
-        'contractAddress':contractAddress.trim(),
-        'ownerAddress':authAddress,
-        'spenderAddress':status['permit2Address']?.toString(),
-        'amountRaw':amountRaw,
-      });
-      return {...result,'stage':'token-approval','ready':false};
-    }
     if(status['permit2ApprovalRequired']==true){
       final network=status['network']?.toString()??_selectedNetwork;
       final prepared=await _request('POST','/api/token/swap/prepare-permit2-approval',body:{
@@ -380,6 +371,15 @@ class authprovider with ChangeNotifier {
       });
       final result=await executePreparedTransaction(prepared);
       return {...result,'stage':'permit2-approval','ready':false};
+    }
+    if(status['tokenApprovalRequired']==true){
+      final result=await executeTokenAction('approve',{
+        'contractAddress':contractAddress.trim(),
+        'ownerAddress':authAddress,
+        'spenderAddress':status['permit2Address']?.toString(),
+        'amountRaw':amountRaw,
+      });
+      return {...result,'stage':'token-approval','ready':false};
     }
     return {...status,'ready':true,'stage':'authorized'};
   }
