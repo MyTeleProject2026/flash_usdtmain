@@ -167,6 +167,7 @@ export async function getVexaSwapPoolInfo({tokenA,tokenB,signerAddress=null,netw
 }
 export async function buildUnsignedVexaPoolCreation({tokenA,tokenB,signerAddress,network=null}){
   const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
+  if(config.feeLimit==null)throw Object.assign(new Error("TRON_FEE_LIMIT must be configured before preparing pool creation."),{status:503,expose:true});
   if(!networkFeatureEnabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",config.network,false)){
     const error=new Error("VexaSwap pool creation is disabled by TRON_VEXASWAP_POOL_CREATE_ENABLED.");
     error.status=403;error.expose=true;throw error;
@@ -190,7 +191,8 @@ export async function buildUnsignedVexaPoolCreation({tokenA,tokenB,signerAddress
     signingRequired:true,broadcastByServer:false};
 }
 export async function buildUnsignedVexaAddLiquidity({tokenA,tokenB,amount0Raw,amount1Raw,slippageBps=100,signerAddress,network=null}){
-  const config=getVexaSwapConfig(network,{requireSwap:true}),web=getTronWeb(config.network);
+  const config=getVexaSwapConfig(network),web=getTronWeb(config.network);
+  if(config.feeLimit==null)throw Object.assign(new Error("TRON_FEE_LIMIT must be configured before preparing liquidity transactions."),{status:503,expose:true});
   if(!networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",config.network,false)){
     const error=new Error("VexaSwap liquidity deposits are disabled by TRON_VEXASWAP_LIQUIDITY_ENABLED.");
     error.status=403;error.expose=true;throw error;
@@ -211,7 +213,6 @@ export async function buildUnsignedVexaAddLiquidity({tokenA,tokenB,amount0Raw,am
   const bps=Number(slippageBps);
   if(!Number.isInteger(bps)||bps<1||bps>5000)throw Object.assign(new Error("Slippage tolerance must be between 1 and 5000 basis points."),{status:400,expose:true});
   const minLiquidity=expected*BigInt(10000-bps)/10000n;
-  const pool=await web.contract(POOL_ABI,info.poolAddress);
   const built=await web.transactionBuilder.triggerSmartContract(
     info.poolAddress,"addLiquidity(uint256,uint256,uint256,address)",
     {feeLimit:config.feeLimit,callValue:0,shouldPollResponse:false},
