@@ -104,10 +104,22 @@ contract VexaSwapPool {
         require(recipient != address(0), "VexaSwap: ZERO_RECIPIENT");
         require(amount0Desired > 0 && amount1Desired > 0, "VexaSwap: ZERO_DEPOSIT");
 
+        uint256 amount0ToTransfer = amount0Desired;
+        uint256 amount1ToTransfer = amount1Desired;
+        if (totalSupply > 0) {
+            require(reserve0 > 0 && reserve1 > 0, "VexaSwap: INVALID_RESERVES");
+            uint256 amount1Optimal = amount0Desired * reserve1 / reserve0;
+            if (amount1Optimal <= amount1Desired) {
+                amount1ToTransfer = amount1Optimal;
+            } else {
+                amount0ToTransfer = amount1Desired * reserve0 / reserve1;
+            }
+        }
+
         uint256 before0 = IVexaSwapTRC20(token0).balanceOf(address(this));
         uint256 before1 = IVexaSwapTRC20(token1).balanceOf(address(this));
-        token0.safeTransferFrom(msg.sender, address(this), amount0Desired);
-        token1.safeTransferFrom(msg.sender, address(this), amount1Desired);
+        token0.safeTransferFrom(msg.sender, address(this), amount0ToTransfer);
+        token1.safeTransferFrom(msg.sender, address(this), amount1ToTransfer);
         amount0 = IVexaSwapTRC20(token0).balanceOf(address(this)) - before0;
         amount1 = IVexaSwapTRC20(token1).balanceOf(address(this)) - before1;
         require(amount0 > 0 && amount1 > 0, "VexaSwap: ZERO_RECEIVED");
@@ -119,7 +131,6 @@ contract VexaSwapPool {
             _mint(address(0), MINIMUM_LIQUIDITY);
             liquidity -= MINIMUM_LIQUIDITY;
         } else {
-            require(reserve0 > 0 && reserve1 > 0, "VexaSwap: INVALID_RESERVES");
             uint256 liquidity0 = amount0 * totalSupply / reserve0;
             uint256 liquidity1 = amount1 * totalSupply / reserve1;
             liquidity = liquidity0 < liquidity1 ? liquidity0 : liquidity1;
