@@ -103,6 +103,7 @@ contract VexaSwapPool {
     ) external lock returns (uint256 amount0, uint256 amount1, uint256 liquidity) {
         require(recipient != address(0), "VexaSwap: ZERO_RECIPIENT");
         require(amount0Desired > 0 && amount1Desired > 0, "VexaSwap: ZERO_DEPOSIT");
+        require(amount0Desired <= type(uint112).max && amount1Desired <= type(uint112).max, "VexaSwap: DEPOSIT_TOO_LARGE");
 
         uint256 amount0ToTransfer = amount0Desired;
         uint256 amount1ToTransfer = amount1Desired;
