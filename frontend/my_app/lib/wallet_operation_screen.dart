@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
 import 'package:my_app/wallet_swap_screen.dart';
+import 'package:my_app/operation_manager_screen.dart';
 import 'package:provider/provider.dart';
 
 class WalletOperationScreen extends StatefulWidget {
@@ -477,6 +478,19 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           ])),
         ));
       }),
+      const SizedBox(height: 18),
+      VexaPanel(child: Row(children: [
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
+          child: const Icon(Icons.settings_suggest_rounded, color: VexaColors.cyan)),
+        const SizedBox(width: 13),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Operations manager', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+          SizedBox(height: 3),
+          Text('Owner-authenticated Render settings and market-price provider controls', style: TextStyle(color: VexaColors.muted, fontSize: 11)),
+        ])),
+        IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OperationManagerScreen())),
+          icon: const Icon(Icons.chevron_right_rounded, color: VexaColors.cyan)),
+      ])),
     ])),
   );
 }
