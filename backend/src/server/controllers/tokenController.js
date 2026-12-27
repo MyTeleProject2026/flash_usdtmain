@@ -342,7 +342,22 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   resourceWarning
  });
 });
-export const getHistory=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED", req.query.network))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
+export const getHistory=asyncHandler(async(req,res)=>{
+ if(!networkFeatureEnabled("TRON_TRANSACTION_HISTORY_ENABLED",req.query.network))return res.status(403).json({message:"Transaction history is disabled by Render environment settings"});
+ const config=getNetworkConfig(req.query.network);
+ const web=getTronWeb(config.network);
+ const address=resolveAccountWallet(req,web,req.query.address);
+ const limit=Math.max(1,Math.min(Number(req.query.limit)||20,100));
+ if(!config.apiUrl){
+  return res.json({
+   network:config.network,address,transactions:[],tokenTransactions:[],
+   historyAvailable:false,
+   warnings:[{source:"configuration",message:"TRON_API_URL is not configured. Add your TRON provider's REST API base URL in Render to load account history."}]
+  });
+ }
+ const data=await getAccountHistory(address,limit,config.network);
+ res.json({network:config.network,address,historyAvailable:true,...data});
+});
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
