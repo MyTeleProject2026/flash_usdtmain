@@ -791,7 +791,7 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   }
   const allowedStatuses=prepared.status==="broadcast_unknown"?["broadcast_unknown"]:["signed"];
   const claim=await PreparedTransaction.updateOne(
-    {_id:prepared._id,userId:req.user._id,status:{$in:allowedStatuses},expiresAt:{$gt:new Date()}},
+    {_id:prepared._id,userId:req.user._id,status:{$in:allowedStatuses}},
     {$set:{status:"broadcasting"}}
   );
   if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
