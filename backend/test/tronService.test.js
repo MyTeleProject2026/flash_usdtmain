@@ -376,6 +376,12 @@ test("current FlashUSDT source interface is used instead of stale checked-in ABI
   }
   assert.ok(FLASHUSDT_ARTIFACT_ABI.some(entry => entry.name === "mint"));
   assert.ok(TOKEN_DEV_FLASHUSDT_SOURCE_ABI.some(entry => entry.name === "mint"));
+  const sourceEvents = new Set(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
+    .filter(entry => entry.type === "event")
+    .map(entry => entry.name));
+  for (const eventName of ["Transfer", "Approval", "OwnershipTransferred"]) {
+    assert.ok(sourceEvents.has(eventName), `missing FlashUSDT source event: ${eventName}`);
+  }
 });
 
 test("standard TRC-20 fallback exposes required read and write methods", () => {
