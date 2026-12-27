@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, getTokenActionFeatureFlag, getTokenWriteReadiness, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenActionFeatureFlag, getTokenWriteReadiness, assertBalanceWriteEnabled, assertNetworkWritesEnabled, getProviderFailureDiagnostic } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
@@ -363,7 +363,9 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
   }
   const expiresAt=new Date(Date.now()+5*60*1000);
-  await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,expiresAt});
+  await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
+    operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:null,
+    expiresAt});
   res.status(200).json(result);
 });
 export const createWalletConnect=asyncHandler(async(req,res)=>{const network=String(req.body?.network||"").trim()||null;if(!networkFeatureEnabled("TRON_WALLET_CONNECT_ENABLED", network, false))return res.status(403).json({message:"Wallet connection is disabled by Render environment settings"});getTronWeb(network);const c=getWalletDappConfig(network),actionId=randomUUID(),callbackToken=randomBytes(32).toString("base64url"),callbackUrl=new URL(c.callbackUrl);callbackUrl.searchParams.set("token",callbackToken);const expiresAt=new Date(Date.now()+5*60*1000);await WalletRequest.create({actionId,userId:req.user._id,action:"login",network:c.network,chainId:c.chainId,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),expiresAt});const request={url:c.dappUrl,callbackUrl:callbackUrl.toString(),dappName:process.env.TRON_DAPP_NAME||"VexaWallet",protocol:"TronLink",version:"1.0",chainId:c.chainId,action:"login",actionId};res.json({actionId,network:c.network,chainId:c.chainId,deepLink:createTronLinkDeepLink(request),expiresAt});});
@@ -558,14 +560,29 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   const info=await web.trx.getTransactionInfo(txID);
   if(!info?.id||String(info.id).toLowerCase()!==txID)return res.status(502).json({message:"Confirmed transaction receipt is not available from the configured node"});
   const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"").toUpperCase();
-  const status=classifyConfirmedReceipt(receiptResult);
+  let status=classifyConfirmedReceipt(receiptResult);
+  let effectVerification=null;
+  // A successful solidified APPROVE receipt is not enough by itself: verify
+  // the actual allowance state against the exact amount prepared by this user.
+  if(status==="confirmed"&&prepared.action==="approve"){
+    const operation=prepared.operation||{};
+    const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:false});
+    effectVerification=await verifyApprovalAllowance({
+      contract,ownerAddress:prepared.signerAddress,
+      spenderAddress:operation.spenderAddress,
+      expectedAllowanceRaw:operation.amountRaw
+    });
+    if(!effectVerification.verified)status="pending";
+  }
   if(status!=="pending"){
     await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
     if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
-    txID,network,status,confirmed:status==="confirmed",
-    finality:status==="pending"?"solidified_receipt_pending":status==="confirmed"?"solidified":"failed",
+    txID,network:prepared.network,status,confirmed:status==="confirmed",
+    receiptStatus:classifyConfirmedReceipt(receiptResult),
+    finality:status==="pending"?(effectVerification?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
+    effectVerification,
     broadcastSeen:true,receiptResult:receiptResult||null,
     blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null
   });
