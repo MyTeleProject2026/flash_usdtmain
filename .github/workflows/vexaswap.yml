@@ -1,0 +1,33 @@
+name: VexaSwap contract compilation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vexaswap/**"
+      - ".github/workflows/vexaswap.yml"
+  pull_request:
+    paths:
+      - "vexaswap/**"
+      - ".github/workflows/vexaswap.yml"
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install isolated VexaSwap toolchain
+        working-directory: vexaswap
+        run: npm install --no-audit --no-fund
+      - name: Compile VexaSwap contracts
+        working-directory: vexaswap
+        env:
+          TRON_NETWORK: ci
+          TRON_RPC_URL: https://nile.trongrid.io
+          TRON_CHAIN_ID: nile
+          TRON_DEPLOYER_PRIVATE_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
+          TRON_FEE_LIMIT: "100000000"
+        run: npm run compile

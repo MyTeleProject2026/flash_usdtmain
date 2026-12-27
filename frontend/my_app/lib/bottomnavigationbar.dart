@@ -6,6 +6,7 @@ import 'package:my_app/wallet_backup_screen.dart';
 import 'package:my_app/vexa_ui.dart';
 import 'package:my_app/transaction_history_screen.dart';
 import 'package:my_app/wallet_operation_screen.dart';
+import 'package:my_app/vexa_swap_screen.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -25,7 +26,11 @@ class _HomePageState extends State<HomePage> {
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'History'),
   ];
   void _openOperation(String action) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => WalletOperationScreen(action: action)));
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => action == 'vexaswap'
+          ? const VexaSwapScreen()
+          : WalletOperationScreen(action: action),
+    ));
   }
   void _selectTab(int index) {
     if (index < 0 || index >= _screens.length) return;

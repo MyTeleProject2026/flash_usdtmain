@@ -24,6 +24,17 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
+  String _formatRawAmount(Object? rawValue,Object? decimalsValue){
+    final raw=BigInt.tryParse(rawValue?.toString()??'');
+    final decimals=int.tryParse(decimalsValue?.toString()??'')??0;
+    if(raw==null||decimals<0||decimals>30)return '';
+    final scale=BigInt.from(10).pow(decimals);
+    final whole=raw~/scale;
+    var fraction=(raw%scale).toString().padLeft(decimals,'0');
+    while(fraction.endsWith('0')&&fraction.isNotEmpty){fraction=fraction.substring(0,fraction.length-1);}
+    return fraction.isEmpty?whole.toString():whole.toString()+'.'+fraction;
+  }
+
   Future<void> _refresh() async {
     if (_loading) return;
     setState(() {
@@ -47,6 +58,20 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
       final savedItems = await auth.loadTransactionHistory();
       var merged = <Map<String, dynamic>>[...savedItems];
+      try{
+        final tokenItems=await auth.getConfiguredTokens();
+        for(final item in merged){
+          if(item['action']?.toString()!='vexaswap'||item['actualAmountOutRaw']==null)continue;
+          final outputAddress=item['tokenOut']?.toString().toLowerCase()??'';
+          for(final token in tokenItems){
+            if((token['contractAddress']?.toString().toLowerCase()??'')==outputAddress){
+              final amount=_formatRawAmount(item['actualAmountOutRaw'],token['decimals']);
+              if(amount.isNotEmpty)item['actualAmountLabel']=amount+' '+(token['symbol']?.toString()??'TOKEN');
+              break;
+            }
+          }
+        }
+      }catch(_){/* History remains usable if token metadata is temporarily unavailable. */}
       String? accountHistoryWarning;
       final walletAddress = auth.walletAddress;
       if (walletAddress != null && walletAddress.trim().isNotEmpty) {
@@ -224,9 +249,22 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     }
     setState(() => _refreshingTxIds.add(hash));
     try {
-      final verified = await context
-          .read<authprovider>()
-          .refreshTransactionStatus(hash);
+      final auth=context.read<authprovider>();
+      final verified=await auth.refreshTransactionStatus(hash);
+      String? actualAmountLabel;
+      if(verified['actualAmountOutRaw']!=null){
+        try{
+          final tokenItems=await auth.getConfiguredTokens();
+          final outputAddress=item['tokenOut']?.toString().toLowerCase()??'';
+          for(final token in tokenItems){
+            if((token['contractAddress']?.toString().toLowerCase()??'')==outputAddress){
+              final amount=_formatRawAmount(verified['actualAmountOutRaw'],token['decimals']);
+              if(amount.isNotEmpty)actualAmountLabel=amount+' '+(token['symbol']?.toString()??'TOKEN');
+              break;
+            }
+          }
+        }catch(_){}
+      }
       if (!mounted) return;
       setState(() {
         final index = _transactions.indexWhere(
@@ -238,6 +276,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
             'status': verified['status'] ?? _transactions[index]['status'],
             'network': verified['network'] ?? _transactions[index]['network'],
             'blockNumber': verified['blockNumber'],
+            'actualAmountOutRaw':verified['actualAmountOutRaw']??_transactions[index]['actualAmountOutRaw'],
+            if(actualAmountLabel!=null)'actualAmountLabel':actualAmountLabel,
             'confirmed': verified['confirmed'] == true,
             'finality': verified['finality'],
           };
@@ -246,6 +286,44 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       final status = verified['status']?.toString() ?? 'pending';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Transaction status: ' + status.toUpperCase())),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshingTxIds.remove(hash));
+    }
+  }
+
+  Future<void> _resumeTransaction(Map<String, dynamic> item) async {
+    final hash = item['transactionHash']?.toString() ?? '';
+    if (hash.isEmpty || _refreshingTxIds.contains(hash)) return;
+    setState(() => _refreshingTxIds.add(hash));
+    try {
+      final auth = context.read<authprovider>();
+      final result = await auth.resumeSignedTransaction(hash);
+      if (!mounted) return;
+      setState(() {
+        final index = _transactions.indexWhere(
+          (entry) => entry['transactionHash']?.toString() == hash,
+        );
+        if (index >= 0) {
+          _transactions[index] = {
+            ..._transactions[index],
+            'status': result['status'] ?? _transactions[index]['status'],
+            'finality': result['finality'],
+            'confirmed': result['confirmed'] == true,
+          };
+        }
+      });
+      final status = result['status']?.toString() ?? 'pending';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Recovery result: ' + status.toUpperCase())),
       );
     } catch (error) {
       if (!mounted) return;
@@ -425,6 +503,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                           : const Icon(Icons.verified_outlined, size: 15),
                       label: Text(refreshing ? 'Checking network…' : 'Verify on-chain status'),
                     ),
+                  if (status == 'signed' || status == 'broadcast_unknown')
+                    TextButton.icon(
+                      onPressed: refreshing ? null : () => _resumeTransaction(item),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                      label: const Text('Resume signed transaction'),
+                    ),
                   TextButton.icon(
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: hash));
@@ -455,6 +539,16 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               Text(
                 'Amount: ' + item['amountLabel'].toString(),
                 style: const TextStyle(color: Colors.white70, fontSize: 10),
+              ),
+            if(item['actualAmountLabel']!=null)
+              Text(
+                'Actual received: '+item['actualAmountLabel'].toString(),
+                style:const TextStyle(color:VexaColors.green,fontSize:11,fontWeight:FontWeight.w700),
+              )
+            else if(item['action']=='vexaswap'&&item['status']=='confirmed')
+              const Text(
+                'Swap receipt confirmed; output transfer amount is not yet available for display.',
+                style:TextStyle(color:Colors.orangeAccent,fontSize:10),
               ),
             if (item['fromAddress'] != null || item['toAddress'] != null)
               Text(

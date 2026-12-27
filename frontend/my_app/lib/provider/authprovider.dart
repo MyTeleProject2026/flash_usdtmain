@@ -266,6 +266,13 @@ class authprovider with ChangeNotifier {
     return metadata;
   }
 
+  Future<Map<String,dynamic>> setCustomTokenMarketQuotes(String contractAddress,bool enabled) async {
+    final address=contractAddress.trim();
+    if(address.isEmpty)throw Exception('A custom-token contract address is required.');
+    return _request('PUT','/api/token/tokens/${Uri.encodeComponent(address)}/market-price',
+      body:{'enabled':enabled});
+  }
+
   Future<void> removeCustomToken(String contractAddress,{String? network}) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = await getSavedCustomTokens();
@@ -292,15 +299,65 @@ class authprovider with ChangeNotifier {
 
   Future<Map<String, dynamic>> getTokenBalance(String address, {String? contractAddress}) async {
     final query = <String, String>{'address': address.trim()};
-    if (contractAddress != null && contractAddress.trim().isNotEmpty) {
-      query['contractAddress'] = contractAddress.trim();
+    final selectedContract = contractAddress?.trim().isNotEmpty == true
+        ? contractAddress!.trim()
+        : _selectedTokenContract?.trim();
+    if (selectedContract != null && selectedContract.isNotEmpty) {
+      query['contractAddress'] = selectedContract;
     }
-    return _request('GET', Uri(path: '/api/token/balance', queryParameters: query).toString());
+    final uri=Uri(path:'/api/token/balance',queryParameters:query).toString();
+    Map<String,dynamic>? direct;
+    Object? directError;
+    try{
+      direct=await _request('GET',uri);
+      if(direct['balanceAvailable']==true)return direct;
+    }catch(error){directError=error;}
+    // The token registry batches exact-contract balances and market quotes.
+    // Use it as a read fallback when the single-token endpoint is unavailable,
+    // without ever converting a missing balance into zero.
+    try{
+      final registry=await getConfiguredTokens();
+      final wanted=selectedContract?.toLowerCase();
+      for(final item in registry){
+        if((item['contractAddress']?.toString().toLowerCase()??'')==wanted&&item['balanceAvailable']==true){
+          return item;
+        }
+      }
+    }catch(_){}
+    if(direct!=null)return direct;
+    throw Exception(directError?.toString().replaceFirst('Exception: ','')??'The TRON token balance could not be verified by either wallet read endpoint.');
   }
 
   Future<Map<String, dynamic>> getNativeBalance(String address) async {
     return _request('GET', Uri(path: '/api/token/native-balance',
       queryParameters: {'address': address.trim()}).toString());
+  }
+
+  Future<Map<String,dynamic>> getVexaSwapPoolInfo({
+    required String tokenA,
+    required String tokenB,
+    required String signerAddress,
+  }) async {
+    final query=Uri(path:'/api/token/swap/pool',queryParameters:{
+      'tokenA':tokenA,
+      'tokenB':tokenB,
+      'signerAddress':signerAddress,
+    }).toString();
+    return _request('GET',query);
+  }
+
+  Future<Map<String,dynamic>> getVexaSwapQuote({
+    required String tokenIn,
+    required String tokenOut,
+    required String amountInRaw,
+    required String signerAddress,
+  }) async {
+    return _request('POST','/api/token/swap/quote',body:{
+      'tokenIn':tokenIn,
+      'tokenOut':tokenOut,
+      'amountInRaw':amountInRaw,
+      'signerAddress':signerAddress,
+    });
   }
 
   Future<Map<String, dynamic>> getTokenAllowance(String owner, String spender, {String? contractAddress}) async {
@@ -409,7 +466,7 @@ class authprovider with ChangeNotifier {
       } catch (error) {
         if (error.toString().contains('failed transaction')) rethrow;
         verificationError = error.toString().replaceFirst('Exception: ', '');
-        if (RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError)) {
+        if (RegExp(r'HTTP (400|401|403|404)').hasMatch(verificationError)) {
           break;
         }
       }
@@ -424,6 +481,50 @@ class authprovider with ChangeNotifier {
       'confirmed': false,
       'verificationError': verificationError,
       'message': message,
+    };
+  }
+
+  /// Resume the exact signed payload already persisted by the backend.
+  /// This never creates a new signature or substitutes transaction bytes.
+  Future<Map<String, dynamic>> resumeSignedTransaction(String transactionHash) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final hash = transactionHash.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+      throw const FormatException('Invalid transaction hash.');
+    }
+
+    await _request('POST', '/api/token/transactions/$hash/broadcast');
+    var lastStatus = 'pending';
+    var lastFinality = 'not_yet_observed';
+    String? verificationError;
+    for (var i = 0; i < 30; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      try {
+        final verified = await _request('GET', '/api/token/transactions/$hash');
+        lastStatus = verified['status']?.toString() ?? 'pending';
+        lastFinality = verified['finality']?.toString() ?? lastFinality;
+        verificationError = null;
+        if (lastStatus == 'confirmed') {
+          return {...verified, 'transactionHash': hash};
+        }
+        if (lastStatus == 'failed') {
+          throw Exception('The TRON network reported a failed transaction.');
+        }
+      } catch (error) {
+        if (error.toString().contains('failed transaction')) rethrow;
+        verificationError = error.toString().replaceFirst('Exception: ', '');
+        if (RegExp(r'HTTP (400|401|403|404)').hasMatch(verificationError)) {
+          break;
+        }
+      }
+    }
+    return {
+      'transactionHash': hash,
+      'status': lastStatus,
+      'finality': lastFinality,
+      'confirmed': false,
+      'verificationError': verificationError,
+      'message': 'Transaction recovery did not establish confirmation. Check its status again; no new signature was created.',
     };
   }
 

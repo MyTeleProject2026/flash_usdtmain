@@ -33,6 +33,16 @@ test("rejects a missing, malformed or multiple signature set", () => {
   }
 });
 
+test("rejects signed metadata that differs from the exact unsigned transaction", () => {
+  const input = fixture();
+  const expectedTransaction = structuredClone(input.transaction);
+  input.transaction.raw_data.contract[0].parameter.value.contract_address = "41" + "d".repeat(40);
+  assert.throws(
+    () => validateSignedTransaction({...input, expectedTransaction}),
+    /changed the exact unsigned transaction/
+  );
+});
+
 test("rejects changed raw transaction data and mismatched owner", () => {
   const changed = fixture(); changed.transaction.raw_data_hex = "0d0e0f";
   assert.throws(() => validateSignedTransaction(changed), /does not match/);
@@ -46,7 +56,7 @@ test("rejects wrong network, chain, status, contract, and expired authorization"
     x => x.prepared.chainId = "0x2b6653dc",
     x => x.prepared.status = "submitted",
     x => x.prepared.contractAddress = "TOtherContract",
-    x => x.prepared.expiresAt = new Date(now)
+    x => { x.prepared.status = "prepared"; x.prepared.expiresAt = new Date(now); }
   ]) {
     const input = fixture(); change(input);
     assert.throws(() => validateSignedTransaction(input));

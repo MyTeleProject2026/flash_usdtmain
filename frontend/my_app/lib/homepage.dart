@@ -101,9 +101,6 @@ class _HomeScreenState extends State<HomeScreen>{
     throw Exception(detail?.isNotEmpty==true?detail:'The Render-selected network is not ready. Check TRON_RPC_URL and TRON_CHAIN_ID in Render.');
    }
    setState(()=>_networks=configuredNetworks);
-   final q={'address':address};
-   if(_contract.text.trim().isNotEmpty)q['contractAddress']=_contract.text.trim();
-   final tokenPath=Uri(path:'/api/token/balance',queryParameters:q).toString();
    final nativePath=Uri(path:'/api/token/native-balance',queryParameters:{'address':address}).toString();
    final historyPath=Uri(path:'/api/token/history',queryParameters:{'address':address,'limit':'15'}).toString();
    final failures=<String>[];
@@ -122,12 +119,13 @@ class _HomeScreenState extends State<HomeScreen>{
    final results=await Future.wait([
     policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['balanceRead']==true?loadSection('TRC20 balance',tokenPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
+    policyReady&&capabilityResult?['balanceRead']==true
+      ?loadSection('Token balances and market quotes','/api/token/tokens')
+      :Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
-   final configuredTokenItems=results[3]?['tokens'] is List
-     ? (results[3]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
+   final configuredTokenItems=results[2]?['tokens'] is List
+     ? (results[2]!['tokens'] as List).whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList()
      : <Map<String,dynamic>>[];
    final allTokenItems=<Map<String,dynamic>>[...configuredTokenItems,...savedCustomTokens];
    final seenTokenAddresses=<String>{};
@@ -135,25 +133,41 @@ class _HomeScreenState extends State<HomeScreen>{
     final address=item['contractAddress']?.toString().trim()??'';
     return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
    }).toList();
+   // /api/token/tokens already returns every configured and user-added
+   // contract's on-chain balance plus batched exact-address market quotes.
+   // Do not fan out another /balance request per token: that duplicates RPC
+   // traffic and defeats GeckoTerminal's batch endpoint/rate-limit protection.
+   final registryAddresses=configuredTokenItems
+     .map((item)=>item['contractAddress']?.toString().toLowerCase()??'')
+     .toSet();
    final tokenBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
-     ? await Future.wait(uniqueTokenItems.map((item) async {
+     ? uniqueTokenItems.map((item){
         final contractAddress=item['contractAddress']?.toString()??'';
-        try {
-         final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
-         return <String,dynamic>{...item,...balance,'available':true};
-        } catch(error) {
-         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
-        }
-       }))
+        if(registryAddresses.contains(contractAddress.toLowerCase()))return item;
+        return <String,dynamic>{
+         ...item,'contractAddress':contractAddress,'available':false,
+         'balanceAvailable':false,
+         'balanceError':'This token is saved on this device but its on-chain balance has not been returned by the backend token registry. Re-add and verify the contract.'
+        };
+       }).toList(growable:false)
      : <Map<String,dynamic>>[];
    if(!mounted)return;
+   final selectedAddress=_contract.text.trim().toLowerCase();
+   Map<String,dynamic>? selectedToken;
+   if(selectedAddress.isEmpty){
+    if(configuredTokenItems.isNotEmpty)selectedToken=configuredTokenItems.first;
+   }else{
+    for(final item in configuredTokenItems){
+     if((item['contractAddress']?.toString().toLowerCase()??'')==selectedAddress){selectedToken=item;break;}
+    }
+   }
    var needsDefaultTokenRefresh=false;
    setState(() {
     _native=results[0];
     _history=results[1];
-    _token=results[2];
-    if(results[3]!=null){
-     final configured=results[3]!['tokens'];
+    _token=selectedToken;
+    if(results[2]!=null){
+     final configured=results[2]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
     }
     // Custom-token registration is a separate authenticated capability. It
@@ -163,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen>{
     _customTokens=savedCustomTokens;
     _tokenBalances=tokenBalanceResults;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
-     final options=[..._tokens,..._customTokens].where((item)=>item['available']!=false).toList();
+     final options=configuredTokenItems.where((item)=>item['available']!=false).toList();
      final first=options.isEmpty?null:options.first;
      final firstAddress=first?['contractAddress']?.toString();
      if(firstAddress!=null&&firstAddress.isNotEmpty){_contract.text=firstAddress;needsDefaultTokenRefresh=true;}
@@ -249,7 +263,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenBalance=_token?['balance']?.toString() ?? '—';
   final marketPrice=_token?['marketPriceUsd'];
   final usdValue=_token?['usdValue'];
-  final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
+  final configuredPrice=_token?['priceQuoteType']?.toString()=='operator_valuation' ||
+    _token?['priceSource']?.toString()=='operator-configured';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
@@ -259,6 +274,8 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdCents = pricedTokenCents.isEmpty
     ? null
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+  final readinessWarnings = (_capabilities?['readinessWarnings'] as List?)
+      ?.whereType<String>().toList(growable: false) ?? const <String>[];
   return Scaffold(
     backgroundColor: VexaColors.navy,
     body: VexaBackground(child: SafeArea(child: RefreshIndicator(
@@ -300,6 +317,15 @@ class _HomeScreenState extends State<HomeScreen>{
           ]),
         ]),
         const SizedBox(height: 14),
+        if (availableTokens.isEmpty && !_loading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: VexaNotice(
+              message: 'No TRC-20 token is registered for this wallet yet. Enter a deployed TRON token contract above and select “Add and verify token”, or configure TRON_CONTRACT_ADDRESS / TRON_TOKENS_JSON in Render.',
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          ),
         if (_networks.isNotEmpty && !_networks.any((item)=>item['enabled']==true))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -402,7 +428,7 @@ class _HomeScreenState extends State<HomeScreen>{
               Expanded(child: Text(_formatAmount(tokenBalance)+' '+symbol, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
             ]),
             const SizedBox(height: 7),
-            Text(_token == null ? 'Refresh to load your on-chain token balance' : (_token?['balanceAvailable'] == false ? (_token?['balanceUnavailableReason']?.toString() ?? 'Balance provider is unavailable; configured valuation is shown separately.') : 'Verified TRC20 token balance · live network data'), style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            Text(_token == null ? 'Refresh to load your on-chain token balance' : (_token?['balanceAvailable'] == false ? (_token?['balanceUnavailableReason']?.toString() ?? _token?['balanceError']?.toString() ?? _token?['error']?.toString() ?? 'Balance provider is unavailable; configured valuation is shown separately.') : 'Verified TRC20 token balance · live network data'), style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
             const SizedBox(height: 14),
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
@@ -413,9 +439,9 @@ class _HomeScreenState extends State<HomeScreen>{
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                  Text(configuredPrice ? 'OPERATOR VALUATION / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null ? 'Not configured' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(marketPrice == null ? 'Price unavailable' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ])),
               ])),
             if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
@@ -450,7 +476,7 @@ if (combinedUsdCents != null) ...[
               final name=item['name']?.toString()??'Unknown token';
               final address=item['contractAddress']?.toString()??'';
               final balance=item['balance']?.toString();
-              final error=item['balanceError']?.toString();
+              final error=item['balanceError']?.toString()??item['error']?.toString();
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Row(children: [
@@ -466,16 +492,43 @@ if (combinedUsdCents != null) ...[
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null)
                       Text('${_formatPrice(item['marketPriceUsd'])} / token',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['priceQuoteType']!=null)
+                      Text(item['priceQuoteType']=='operator_valuation'?'Operator valuation':'Market quote',style:const TextStyle(color:VexaColors.muted,fontSize:8)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
+                    if(item['isCustomToken']==true)
+                      SizedBox(height:28,child:Row(mainAxisSize:MainAxisSize.min,children:[
+                        const Text('Market quote',style:TextStyle(color:VexaColors.muted,fontSize:9)),
+                        Switch.adaptive(
+                          value:item['marketPriceEnabled']!=false,
+                          activeColor:VexaColors.cyan,
+                          onChanged:_loading?null:(enabled)async{
+                            try{
+                              await context.read<authprovider>().setCustomTokenMarketQuotes(address,enabled);
+                              await _refresh();
+                            }catch(e){
+                              if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));
+                            }
+                          },
+                        ),
+                      ])),
                   ]),
                 ]),
               );
             }),
           ])),
         ],
+        if (readinessWarnings.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: VexaNotice(
+              message: readinessWarnings.join(' '),
+              icon: Icons.settings_suggest_outlined,
+              color: Colors.orangeAccent,
+            ),
+          ),
         if (_capabilities != null && _capabilities!['writes'] != true)
           const Padding(padding: EdgeInsets.only(top: 12), child: VexaNotice(
             message: 'Transaction writing is disabled by the operator configuration. Balance and history reads can remain available independently.',
@@ -532,7 +585,15 @@ if (combinedUsdCents != null) ...[
             message: 'Refresh your wallet to load recent on-chain activity.',
             icon: Icons.history_rounded,
           ),
-          if (_history != null && txs.isEmpty && tokenTxs.isEmpty) const VexaNotice(
+          if (_history != null && _history?['historyAvailable'] == false)
+            VexaNotice(
+              message: ((_history?['warnings'] as List?)?.whereType<Map>().map((item)=>item['message']?.toString()).whereType<String>().join(' ') ?? '').isEmpty
+                ? 'Transaction history is not configured. Set TRON_API_URL in Render to the provider REST API base URL.'
+                : (_history?['warnings'] as List).whereType<Map>().map((item)=>item['message']?.toString()).whereType<String>().join(' '),
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          if (_history != null && _history?['historyAvailable'] != false && txs.isEmpty && tokenTxs.isEmpty) const VexaNotice(
             message: 'No recent transactions were returned for this address.',
             icon: Icons.inbox_outlined,
           ),

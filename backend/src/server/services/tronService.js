@@ -111,6 +111,12 @@ export function getNetworkConfig(networkOverride = null) {
     priceUsd: process.env.TRON_TOKEN_PRICE_USD ?? null,
     priceEnabled: envEnabled("TRON_TOKEN_PRICE_ENABLED", true),
     priceNetwork: String(process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    customTokenPriceSource: String(process.env.TRON_CUSTOM_TOKEN_PRICE_SOURCE || "").trim(),
+    customTokenPriceNetwork: String(process.env.TRON_CUSTOM_TOKEN_PRICE_NETWORK || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    customTokenPriceApiUrl: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_URL || process.env.TRON_TOKEN_PRICE_API_URL || "").trim(),
+    customTokenPriceApiKey: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY || process.env.TRON_TOKEN_PRICE_API_KEY || "").trim(),
+    customTokenPriceApiKeyHeader: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER || process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "").trim(),
+    customTokenPriceEnabled: envEnabled("TRON_CUSTOM_TOKEN_PRICE_ENABLED", true),
     allowedContractAddresses: String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "")
       .split(",").map(value => value.trim()).filter(Boolean),
     permissions: {}
@@ -243,7 +249,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   ).trim();
   if (!apiKey) return {};
 
-  const headerName = String(isHistory
+  let headerName = String(isHistory
     ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
        process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
@@ -253,16 +259,15 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     const error = new Error(isHistory
       ? "The configured TRON history API header name is invalid"
       : "TRON_API_KEY_HEADER must be a valid HTTP header name");
-    error.status = 503;
+    error.status = 409;
     error.expose = true;
     throw error;
   }
-  if ((endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
-       endpointHost === "api.shasta.trongrid.io") && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TronGrid requires the header name TRON-PRO-API-KEY. Configure the matching TRON API header variable in Render.");
-    error.status = 503;
-    error.expose = true;
-    throw error;
+  // TronGrid accepts its API key only under this exact header. Normalize a
+  // common Render misconfiguration instead of failing every balance/history read.
+  if (endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
+      endpointHost === "api.shasta.trongrid.io") {
+    headerName = "TRON-PRO-API-KEY";
   }
   return { [headerName]: apiKey };
 }
@@ -330,7 +335,8 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   const contractAddress = String(addressOverride || config.contractAddress || "").trim();
   if (!contractAddress) {
     const error = new Error("No token contract is configured. Set TRON_CONTRACT_ADDRESS or add a token to TRON_TOKENS_JSON.");
-    error.status = 503;
+    error.status = 409;
+    error.expose = true;
     throw error;
   }
   const tronWeb = getTronWeb(config.network);
@@ -508,8 +514,16 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   const warnings = [];
   const native = results[0].status === "fulfilled" ? results[0].value : null;
   const trc20 = results[1].status === "fulfilled" ? results[1].value : null;
-  if (!native) warnings.push({ source: "native", message: results[0].reason?.message || "Native history is unavailable" });
-  if (!trc20) warnings.push({ source: "trc20", message: results[1].reason?.message || "TRC-20 history is unavailable" });
+  if (!native) warnings.push({
+    source: "native",
+    message: results[0].reason?.message || "Native history is unavailable",
+    providerDiagnostic: getProviderFailureDiagnostic(results[0].reason, config.apiUrl, "native_history")
+  });
+  if (!trc20) warnings.push({
+    source: "trc20",
+    message: results[1].reason?.message || "TRC-20 history is unavailable",
+    providerDiagnostic: getProviderFailureDiagnostic(results[1].reason, config.apiUrl, "trc20_history")
+  });
   if (!native && !trc20) {
     const rateLimited = results
       .map(result => result.status === "rejected" ? result.reason : null)
@@ -520,6 +534,9 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.status = rateLimited ? 429 : 502;
     error.expose = true;
     error.retryAfter = rateLimited?.retryAfter || null;
+    const firstFailure=results.find(result=>result.status==="rejected")?.reason;
+    error.providerDiagnostic=getProviderFailureDiagnostic(firstFailure,config.apiUrl,"account_history");
+    error.upstreamStatus=error.providerDiagnostic.upstreamStatus;
     throw error;
   }
   const value = {
@@ -554,7 +571,7 @@ export function assertBalanceWriteEnabled(action, networkOverride = null) {
 }
 
 export function getTokenActionFeatureFlag(action) {
-  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
+  return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED", vexaswap: "TRON_VEXASWAP_SWAP_ENABLED", "vexaswap-create-pool": "TRON_VEXASWAP_POOL_CREATE_ENABLED", "vexaswap-add-liquidity": "TRON_VEXASWAP_LIQUIDITY_ENABLED", "vexaswap-remove-liquidity": "TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED" })[action] || null;
 }
 
 export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, actionEnabled = true }) {

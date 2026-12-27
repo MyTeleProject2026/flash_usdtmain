@@ -95,4 +95,46 @@ void main() {
       throwsFormatException,
     );
   });
+  test('rejects tampered canonical raw transaction bytes', () {
+    final key = TronPrivateKey.fromHex(privateKey);
+    final address = key.publicKey().toAddress().address;
+    key.dispose();
+    final unsigned = unsignedTransaction(address);
+    final raw = unsigned['raw_data_hex'].toString();
+    unsigned['raw_data_hex'] = '${raw.substring(0, raw.length - 2)}00';
+
+    expect(
+      () => TronLocalTransactionSigner.signTransaction(
+        transaction: unsigned,
+        privateKeyHex: privateKey,
+        expectedAddress: address,
+        expectedNetwork: 'nile',
+        transactionNetwork: 'nile',
+        expectedChainId: 'nile-chain',
+        transactionChainId: 'nile-chain',
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('refuses to sign a transaction that already contains a signature', () {
+    final key = TronPrivateKey.fromHex(privateKey);
+    final address = key.publicKey().toAddress().address;
+    key.dispose();
+    final unsigned = unsignedTransaction(address)..['signature'] = ['00'];
+
+    expect(
+      () => TronLocalTransactionSigner.signTransaction(
+        transaction: unsigned,
+        privateKeyHex: privateKey,
+        expectedAddress: address,
+        expectedNetwork: 'nile',
+        transactionNetwork: 'nile',
+        expectedChainId: 'nile-chain',
+        transactionChainId: 'nile-chain',
+      ),
+      throwsFormatException,
+    );
+  });
+
 }
