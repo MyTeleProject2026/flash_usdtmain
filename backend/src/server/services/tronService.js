@@ -257,13 +257,19 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
        process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
-  // Strip a conventional trailing colon before removing optional paired quotes,
-  // so values such as '"TRON-PRO-API-KEY":' normalize correctly.
-  let normalizedHeaderName = configuredHeaderName;
-  if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
+  // Accept common dashboard copy/paste forms without ever forwarding a
+  // complete "Header: value" line as a field name. The credential itself must
+  // still come from the dedicated API-key variable above.
+  let normalizedHeaderName = configuredHeaderName.trim();
   const hasMatchingQuotes = (normalizedHeaderName.startsWith('"') && normalizedHeaderName.endsWith('"')) ||
     (normalizedHeaderName.startsWith("'") && normalizedHeaderName.endsWith("'"));
   if (hasMatchingQuotes) normalizedHeaderName = normalizedHeaderName.slice(1, -1).trim();
+
+  // Some operators paste "Header: value" or "Header=value" into the
+  // header-name field. Keep only the valid field-name portion; never use the
+  // pasted value as a credential.
+  const pastedHeader = normalizedHeaderName.match(/^([!#$%&'*+.^_`|~0-9A-Za-z-]+)\\s*[:=]\\s*.+$/);
+  if (pastedHeader) normalizedHeaderName = pastedHeader[1];
   if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
   const headerName = normalizedHeaderName;
   // RFC 9110 token grammar for HTTP field names.
