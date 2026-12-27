@@ -24,6 +24,8 @@ A contract address being syntactically valid does not make its token safe or tra
 
 Use a separate TronBox project/configuration and separate deployment address records for VexaSwap. Never overwrite `token_dev/contracts/FlashUSDT.sol`, existing `token_dev/build/contracts` artifacts, or existing Mainnet token configuration as part of deploying VexaSwap. Never place deployer keys in source control.
 
-## Separate deployment
+## Separate build and deployment
 
-This directory has its own TronBox configuration and migration. Compile and deploy it separately from `token_dev`; do not point its build output at the existing token artifact directories. Set `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_FEE_LIMIT` in a private deployment environment. Install a TRON-compatible TronBox CLI in that environment, then run `npm run compile` and `npm run migrate` from this directory. Record the deployed factory and router addresses securely. Deployment is not performed by CI.
+This directory pins TronBox 4.13.0 and compiles with the TRON-supported Solidity 0.8.31 compiler. Use Node.js 24. The dedicated GitHub Actions workflow compiles these contracts using a dummy compile-only key and never runs migrations.
+
+For a private deployment, set `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_FEE_LIMIT` in a secure deployment environment. Run `npm install`, then `npm run compile` and `npm run migrate` from this directory. Record the deployed factory and router addresses securely. Do not reuse the test compile key or place deployer keys in source control. Deployment is not performed by CI.
