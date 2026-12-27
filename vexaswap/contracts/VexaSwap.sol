@@ -147,6 +147,23 @@ contract VexaSwapPool {
             uint256 liquidity0 = amount0 * totalSupply / reserve0;
             uint256 liquidity1 = amount1 * totalSupply / reserve1;
             liquidity = liquidity0 < liquidity1 ? liquidity0 : liquidity1;
+            require(liquidity > 0, "VexaSwap: INSUFFICIENT_LIQUIDITY_MINTED");
+
+            // Mint only against the reserve-ratio amounts represented by the
+            // LP shares. Return any rounding or transfer-tax imbalance instead
+            // of silently donating excess assets to existing liquidity providers.
+            uint256 used0 = liquidity * reserve0 / totalSupply;
+            uint256 used1 = liquidity * reserve1 / totalSupply;
+            require(used0 > 0 && used1 > 0 && used0 <= amount0 && used1 <= amount1, "VexaSwap: INVALID_DEPOSIT_RATIO");
+            if (amount0 > used0) token0.safeTransfer(msg.sender, amount0 - used0);
+            if (amount1 > used1) token1.safeTransfer(msg.sender, amount1 - used1);
+            require(
+                IVexaSwapTRC20(token0).balanceOf(address(this)) == before0 + used0 &&
+                IVexaSwapTRC20(token1).balanceOf(address(this)) == before1 + used1,
+                "VexaSwap: NON_STANDARD_REFUND"
+            );
+            amount0 = used0;
+            amount1 = used1;
         }
         require(liquidity > 0 && liquidity >= minLiquidity, "VexaSwap: INSUFFICIENT_LIQUIDITY_MINTED");
         _mint(recipient, liquidity);
@@ -162,13 +179,28 @@ contract VexaSwapPool {
     ) external lock returns (uint256 amount0, uint256 amount1) {
         require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
         require(liquidity > 0 && totalSupply > 0, "VexaSwap: ZERO_LIQUIDITY");
-        amount0 = liquidity * reserve0 / totalSupply;
-        amount1 = liquidity * reserve1 / totalSupply;
-        require(amount0 >= minAmount0 && amount1 >= minAmount1, "VexaSwap: SLIPPAGE");
-        require(amount0 > 0 && amount1 > 0, "VexaSwap: INSUFFICIENT_OUTPUT");
+        uint256 amount0ToSend = liquidity * reserve0 / totalSupply;
+        uint256 amount1ToSend = liquidity * reserve1 / totalSupply;
+        require(amount0ToSend > 0 && amount1ToSend > 0, "VexaSwap: INSUFFICIENT_OUTPUT");
         _burn(msg.sender, liquidity);
-        token0.safeTransfer(recipient, amount0);
-        token1.safeTransfer(recipient, amount1);
+
+        uint256 recipientBefore0 = IVexaSwapTRC20(token0).balanceOf(recipient);
+        uint256 recipientBefore1 = IVexaSwapTRC20(token1).balanceOf(recipient);
+        uint256 poolBefore0 = IVexaSwapTRC20(token0).balanceOf(address(this));
+        uint256 poolBefore1 = IVexaSwapTRC20(token1).balanceOf(address(this));
+        token0.safeTransfer(recipient, amount0ToSend);
+        token1.safeTransfer(recipient, amount1ToSend);
+
+        amount0 = IVexaSwapTRC20(token0).balanceOf(recipient) - recipientBefore0;
+        amount1 = IVexaSwapTRC20(token1).balanceOf(recipient) - recipientBefore1;
+        require(amount0 >= minAmount0 && amount1 >= minAmount1, "VexaSwap: SLIPPAGE");
+        require(
+            poolBefore0 >= IVexaSwapTRC20(token0).balanceOf(address(this)) &&
+            poolBefore1 >= IVexaSwapTRC20(token1).balanceOf(address(this)) &&
+            poolBefore0 - IVexaSwapTRC20(token0).balanceOf(address(this)) == amount0ToSend &&
+            poolBefore1 - IVexaSwapTRC20(token1).balanceOf(address(this)) == amount1ToSend,
+            "VexaSwap: NON_STANDARD_OUTPUT_TRANSFER"
+        );
         _updateReserves();
         emit LiquidityRemoved(msg.sender, amount0, amount1, liquidity, recipient);
     }
