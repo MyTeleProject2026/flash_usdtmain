@@ -397,8 +397,8 @@ class _HomeScreenState extends State<HomeScreen>{
             dropdownColor: VexaColors.panel,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-              labelText: 'Configured token contracts',
-              helperText: 'Choose a configured token or enter a verified TRC-20 contract address.',
+              labelText: 'Detected TRC-20 token contracts',
+              helperText: 'Automatically detected from this wallet, plus any saved token contracts.',
               prefixIcon: Icon(Icons.token_rounded),
             ),
             items: availableTokens.where((item)=>item['available']!=false).map((item){
