@@ -85,34 +85,42 @@ export function getConfiguredTokens(network) {
     const key = contractAddress.toLowerCase();
     if (seen.has(key)) throw new Error("TRON_TOKENS_JSON contains duplicate contract addresses for the selected network");
     seen.add(key);
+    const isPrimaryContract = Boolean(legacyAddress && contractAddress.toLowerCase() === legacyAddress.toLowerCase());
     return {
       id: String(item.id || contractAddress), network: selectedNetwork, contractAddress,
       name: String(item.name || ""), symbol: String(item.symbol || ""),
       decimals: item.decimals == null ? null : Number(item.decimals),
-      priceSource: String(item.priceSource || profilePriceSource),
+      // The deployment-wide operator price belongs only to its primary contract.
+      // Other configured contracts must carry their own explicit price settings.
+      priceSource: String(item.priceSource || (isPrimaryContract ? profilePriceSource : "none")),
       priceNetwork: String(item.priceNetwork || profilePriceNetwork),
       priceApiUrl: String(item.priceApiUrl || ""),
       priceApiKey: String(item.priceApiKey || ""),
       priceApiKeyHeader: String(item.priceApiKeyHeader || ""),
       priceEnabled: profilePriceEnabled && item.priceEnabled !== false && !["false", "0", "off", "no"].includes(String(item.priceEnabled).trim().toLowerCase()),
-      priceUsd: item.priceUsd == null ? (profilePriceUsd == null ? null : String(profilePriceUsd)) : String(item.priceUsd),
+      priceUsd: item.priceUsd == null ? (isPrimaryContract && profilePriceUsd != null ? String(profilePriceUsd) : null) : String(item.priceUsd),
       legacy: item.legacy === true
     };
   });
 }
 
 export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
-  const network = String(tokenConfig?.network || process.env.TRON_NETWORK || "").trim();
+  // A registered user-added token has no implicit price merely because the
+  // deployment's primary token has an operator-configured valuation.
+  if (!tokenConfig) {
+    return { priceUsd: null, source: null, updatedAt: null, unavailableReason: "No price is configured for this token" };
+  }
+  const network = String(tokenConfig.network || process.env.TRON_NETWORK || "").trim();
   const networkValue = (name, fallback = "") => network
     ? getNetworkEnvValue(name, network, fallback)
     : (process.env[name] == null ? fallback : process.env[name]);
-  const source = String(tokenConfig?.priceSource || networkValue("TRON_TOKEN_PRICE_SOURCE", "none") || "none").trim().toLowerCase();
+  const source = String(tokenConfig.priceSource || "none").trim().toLowerCase();
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
   }
 
   if (source === "operator-configured") {
-    const configured = tokenConfig?.priceUsd ?? process.env.TRON_TOKEN_PRICE_USD;
+    const configured = tokenConfig.priceUsd ?? null;
     const price = configured == null ? null : normalizeDecimal(configured);
     if (configured == null || String(configured).trim() === "") return { priceUsd: null, source, updatedAt: null };
     if (price == null) throw new Error("Configured token price must be a non-negative decimal");
