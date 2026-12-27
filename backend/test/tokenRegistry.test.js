@@ -71,13 +71,15 @@ test("market quote requests honor Retry-After after HTTP 429", async () => {
   let calls=0;
   globalThis.fetch=async()=>{calls++;return {ok:false,status:429,headers:{get:name=>String(name).toLowerCase()==="retry-after"?"60":null}};};
   try {
-    const tokenConfig={network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}"};
-    const first=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
-    const second=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
-    assert.equal(calls,1);
-    assert.equal(first.priceUsd,null);
-    assert.equal(second.unavailableReason,first.unavailableReason);
-    assert.match(first.unavailableReason,/HTTP 429/);
+    await withEnv({TRON_NETWORK:"nile"},async()=>{
+      const tokenConfig={network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}"};
+      const first=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
+      const second=await getTokenMarketPrice({contractAddress:"TRetryAfterUnique9001",tokenConfig});
+      assert.equal(calls,1);
+      assert.equal(first.priceUsd,null);
+      assert.equal(second.unavailableReason,first.unavailableReason);
+      assert.match(first.unavailableReason,/HTTP 429/);
+    });
   } finally {globalThis.fetch=oldFetch;}
 });
 
