@@ -336,6 +336,13 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
  if(!web.isAddress(usdtAddress)||web.address.toHex(usdtAddress).toLowerCase()!==web.address.toHex(SUN_TRON_MAINNET_USDT).toLowerCase())return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must equal the canonical TRON Mainnet USDT contract"});
  if(web.address.toHex(inputAddress).toLowerCase()===web.address.toHex(usdtAddress).toLowerCase())return res.status(400).json({message:"Input token is already the configured USDT output token"});
  const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
+ const pendingSwap=await PreparedTransaction.findOne({
+  userId:req.user._id,action:"swap",network:config.network,signerAddress:owner,
+  "operation.inputContractAddress":input.contractAddress,
+  status:{$in:["prepared","signing","signed","broadcasting","broadcast_unknown","submitted"]},
+  $or:[{expiresAt:{$gt:new Date()}},{status:{$in:["broadcasting","broadcast_unknown","submitted"]}}]
+ }).sort({createdAt:-1});
+ if(pendingSwap)return res.status(409).json({message:"A swap for this input token is already prepared or awaiting confirmation. Check the existing transaction instead of preparing another.",txID:pendingSwap.txID,status:pendingSwap.status});
  const output=await getTokenContract(usdtAddress,config.network,{enforceAllowlist:false});
  const [inputDecimalsRaw,outputDecimalsRaw,inputBalance,inputSymbol,outputSymbol]=await Promise.all([
   readTokenDecimals(input.contract,input.config,input.contractAddress,input.tokenConfig),
@@ -416,6 +423,13 @@ export const preparePermit2Approval=asyncHandler(async(req,res)=>{
  const isConfigured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(tokenAddress).toLowerCase());
  if(!isCustom&&!isConfigured)return res.status(403).json({message:"Register this token in VexaWallet before preparing a Permit2 approval"});
  const token=await getTokenContract(tokenAddress,config.network,{enforceAllowlist:false});
+ const pendingApproval=await PreparedTransaction.findOne({
+  userId:req.user._id,action:"permit2-approve",network:config.network,signerAddress:owner,
+  "operation.tokenAddress":token.contractAddress,
+  status:{$in:["prepared","signing","signed","broadcasting","broadcast_unknown","submitted"]},
+  $or:[{expiresAt:{$gt:new Date()}},{status:{$in:["broadcasting","broadcast_unknown","submitted"]}}]
+ }).sort({createdAt:-1});
+ if(pendingApproval)return res.status(409).json({message:"A Permit2 approval for this token is already prepared or awaiting confirmation. Check the existing transaction instead of creating another.",txID:pendingApproval.txID,status:pendingApproval.status});
  const expiration=Math.floor(Date.now()/1000)+600;
  const built=await web.transactionBuilder.triggerSmartContract(
   SUN_TRON_MAINNET_PERMIT2,"approve(address,address,uint160,uint48)",
