@@ -249,7 +249,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    items.push(itemResult);
   }catch(error){
    const diagnostic=error.providerDiagnostic||(
-    error.cause?getProviderFailureDiagnostic(error.cause,config.fullHost,"token_registry_read"):null
+    error.cause||error.response||error.code
+      ?getProviderFailureDiagnostic(error.cause||error,config.fullHost,"token_registry_read")
+      :null
    );
    items.push({
     contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
@@ -455,7 +457,7 @@ export const getHistory=asyncHandler(async(req,res)=>{
    warnings:[{
     source:"provider",
     message:error.expose===true?error.message:"The configured TRON history provider could not return account activity.",
-    upstreamStatus:error.status||null,
+    upstreamStatus:diagnostic?.upstreamStatus||error.upstreamStatus||error.status||null,
     retryAfter:error.retryAfter||null,
     providerDiagnostic:diagnostic
    }]
