@@ -409,6 +409,7 @@ export const prepareSwapTransaction=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
  assertSwapMainnet(config);
  if(!networkFeatureEnabled("TRON_SWAP_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap transactions are disabled by Render environment settings"});
+ if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",config.network,false))return res.status(403).json({message:"TRON_SWAP_QUOTES_ENABLED must also be enabled before preparing a swap"});
  assertNetworkWritesEnabled("swap",config.network);
  if(config.feeLimit==null)return res.status(503).json({message:"TRON_FEE_LIMIT must be configured before preparing a swap"});
  const owner=resolveAccountWallet(req,web,req.user.walletAddress);
