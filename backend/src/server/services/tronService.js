@@ -257,7 +257,11 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
        process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
-  const unquotedHeaderName = configuredHeaderName.replace(/^(['"])(.*)\\1$/, "$2").trim();
+  const hasMatchingQuotes = (configuredHeaderName.startsWith('"') && configuredHeaderName.endsWith('"')) ||
+    (configuredHeaderName.startsWith("'") && configuredHeaderName.endsWith("'"));
+  const unquotedHeaderName = (hasMatchingQuotes
+    ? configuredHeaderName.slice(1, -1)
+    : configuredHeaderName).trim();
   const headerName = unquotedHeaderName.endsWith(":")
     ? unquotedHeaderName.slice(0, -1).trim()
     : unquotedHeaderName;
