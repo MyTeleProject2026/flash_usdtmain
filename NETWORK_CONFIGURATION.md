@@ -107,8 +107,6 @@ Keep all writes disabled while validating provider reads and test-network transa
 
 ```env
 TRON_WRITES_ENABLED=false
-TRON_BALANCE_WRITE_ENABLED=false
-TRON_NATIVE_BALANCE_WRITE_ENABLED=false
 TRON_TRANSFER_ENABLED=false
 TRON_TOKEN_WITHDRAW_ENABLED=false
 TRON_TRX_TRANSFER_ENABLED=false
@@ -118,7 +116,7 @@ TRON_MINT_ENABLED=false
 TRON_BURN_ENABLED=false
 ```
 
-A write operation requires the global `TRON_WRITES_ENABLED=true` switch, the matching operation-specific switch, and a locally signed transaction from the registered wallet. TRC-20 contract calls also require a valid `TRON_FEE_LIMIT`; native TRX transfers use the network's native transaction fee. The legacy `TRON_BALANCE_WRITE_ENABLED` and `TRON_NATIVE_BALANCE_WRITE_ENABLED` variables are ignored by this build. Enabling an environment switch does not grant contract owner/minter permissions or create token balances. The contract and chain remain authoritative.
+A write operation requires the global `TRON_WRITES_ENABLED=true` switch, the matching operation-specific switch, and a locally signed transaction from the registered wallet. TRC-20 contract calls also require a valid `TRON_FEE_LIMIT`; native TRX transfers use the network's native transaction fee. Enabling an environment switch does not grant contract owner/minter permissions or create token balances. The contract and chain remain authoritative.
 
 Only after live read checks and a successful test-network prepare → local sign → broadcast → transaction lookup → solidified receipt verification should the relevant write switches be enabled. Do not enable mint or burn unless the selected contract supports the configured method and the signer has the required on-chain role.
 
