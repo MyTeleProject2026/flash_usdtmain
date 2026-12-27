@@ -260,7 +260,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
           DropdownMenuItem(value: 100, child: Text('1.00%')),
           DropdownMenuItem(value: 300, child: Text('3.00%')),
         ],
-        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; }),
+        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; _pendingApprovalStage = null; }),
       ),
       const SizedBox(height: 14),
       OutlinedButton.icon(onPressed: _busy || !_quotesEnabled ? null : _getQuote,
