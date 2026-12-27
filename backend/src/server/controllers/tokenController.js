@@ -66,6 +66,13 @@ export const formatUsdValue=(raw,decimals,price)=>{
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
+const effectiveMarketPriceConfig=(tokenConfig,config)=>{
+ const configuredSource=String(tokenConfig?.priceSource||"").trim().toLowerCase();
+ if(configuredSource&&configuredSource!=="none"&&configuredSource!=="disabled")return tokenConfig;
+ const deploymentSource=String(config?.priceSource||"").trim().toLowerCase();
+ if(!["geckoterminal","coingecko"].includes(deploymentSource))return tokenConfig;
+ return {...(tokenConfig||{}),network:config.network,priceSource:deploymentSource,priceNetwork:config.priceNetwork,priceEnabled:config.priceEnabled!==false};
+};
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
  let availableNetworks;
@@ -128,7 +135,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  // A configured operator valuation is independent of RPC balance availability.
  // Return it even when the provider is down, while never inventing a zero balance.
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+ try { price=await getTokenMarketPrice({contractAddress,tokenConfig:effectiveMarketPriceConfig(tokenConfig,config)}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
@@ -198,7 +205,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
    let price;
-   try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
+   try { price=await getTokenMarketPrice({contractAddress,tokenConfig:effectiveMarketPriceConfig(tokenConfig,config)}); }
    catch(error) {
     console.warn("Token market-price lookup unavailable:", error.message);
     price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
