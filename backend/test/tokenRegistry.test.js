@@ -82,9 +82,9 @@ test("batches exact custom-token quotes through GeckoTerminal simple token-price
     ]);
     assert.equal(requestedUrl,"https://prices.example/simple/tron/TCustomOne,TCustomTwo");
     assert.match(requestedAccept,/20230203/);
-    assert.equal(result.get("tcustomone").priceUsd,"0.125");
-    assert.equal(result.get("tcustomtwo").priceUsd,"2.75");
-    assert.equal(result.get("tcustomone").quoteType,"external_market_quote");
+    assert.equal(result.get("TCustomOne").priceUsd,"0.125");
+    assert.equal(result.get("TCustomTwo").priceUsd,"2.75");
+    assert.equal(result.get("TCustomOne").quoteType,"external_market_quote");
   } finally { globalThis.fetch=oldFetch; }
 });
 
@@ -108,7 +108,7 @@ test("per-token market quote preference can disable a quote without affecting on
       tokenConfig:{network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}",marketPriceEnabled:false}
     }]);
     assert.equal(fetchCalled,false);
-    assert.equal(result.get("tdisabled").priceUsd,null);
-    assert.match(result.get("tdisabled").unavailableReason,/disabled/);
+    assert.equal(result.get("TDisabled").priceUsd,null);
+    assert.match(result.get("TDisabled").unavailableReason,/disabled/);
   } finally { globalThis.fetch=oldFetch; }
 });
