@@ -159,7 +159,7 @@ export async function getVexaSwapPoolInfo({tokenA,tokenB,signerAddress=null,netw
     signerAddress?pool.balanceOf(normalizeAddress(web,signerAddress)).call():Promise.resolve(null)
   ]);
   return {
-    network:config.network,exists:true,poolAddress,
+    network:config.network,exists:true,poolAddress,tokenA:a,tokenB:b,
     token0:normalizeAddress(web,token0),token1:normalizeAddress(web,token1),
     reserve0Raw:String(reserves[0]),reserve1Raw:String(reserves[1]),
     totalSupplyRaw:String(totalSupply),lpBalanceRaw:lpBalance==null?null:String(lpBalance)
