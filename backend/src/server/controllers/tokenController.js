@@ -169,7 +169,9 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
  res.json({network:config.network,chainId:config.chainId,contractAddress,name,symbol,decimals});
 });
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
- if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network))return res.status(403).json({message:"Token registry and metadata reads are disabled by Render environment settings"});
+ // The registry is also the dashboard balance source. Keep it available when
+ // optional on-chain metadata reads are disabled; configured token labels are
+ // used as fallbacks below, while balance reads retain their own permission.
  const config=getNetworkConfig(req.query.network);
  const walletWeb=getTronWeb(config.network);
  const walletAddress=resolveAccountWallet(req,walletWeb,req.query.address);
