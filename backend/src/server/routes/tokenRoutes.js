@@ -1,6 +1,6 @@
 import express from "express";
 import auth from "../middleware/auth.js";
-import { getNetwork,getBalance,getTokenMetadata,getTokenRegistry,getWalletCapabilities,registerCustomToken,setCustomTokenMarketPrice,getAllowance,getNativeBalance,getHistory,verifyTransaction,prepareTransaction,createWalletConnect,createWalletSign,walletCallback,getWalletRequest,listPreparedTransactions,broadcastPreparedTransaction } from "../controllers/tokenController.js";
+import { getNetwork,getBalance,getTokenMetadata,getTokenRegistry,getWalletCapabilities,registerCustomToken,setCustomTokenMarketPrice,getVexaSwapQuote,getAllowance,getNativeBalance,getHistory,verifyTransaction,prepareTransaction,createWalletConnect,createWalletSign,walletCallback,getWalletRequest,listPreparedTransactions,broadcastPreparedTransaction } from "../controllers/tokenController.js";
 const router=express.Router();
 router.post("/wallet/callback",walletCallback);
 router.get("/network",auth,getNetwork);
@@ -8,6 +8,7 @@ router.get("/capabilities",auth,getWalletCapabilities);
 router.get("/tokens",auth,getTokenRegistry);
 router.post("/tokens",auth,registerCustomToken);
 router.put("/tokens/:contractAddress/market-price",auth,setCustomTokenMarketPrice);
+router.post("/swap/quote",auth,getVexaSwapQuote);
 router.get("/balance",auth,getBalance);
 router.get("/metadata",auth,getTokenMetadata);
 router.get("/native-balance",auth,getNativeBalance);
