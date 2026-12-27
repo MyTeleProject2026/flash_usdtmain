@@ -522,7 +522,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(!web.isAddress(web.address.fromHex(v.to_address||""))||!/^[0-9]+$/.test(String(v.amount||""))||BigInt(v.amount)<=0n)return res.status(400).json({message:"Invalid native TRX transfer"});
   }else if(contract.type==="TriggerSmartContract"){
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
-    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
+    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...(prepared.action==="swap"?[SUN_TRON_MAINNET_UNIVERSAL_ROUTER]:[]),...(prepared.action==="permit2-approve"?[SUN_TRON_MAINNET_PERMIT2]:[]),...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
   }
@@ -702,6 +702,30 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       spenderAddress:operation.spenderAddress,
       expectedAllowanceRaw:operation.amountRaw
     });
+    if(!effectVerification.verified)status="pending";
+  }
+  if(status==="confirmed"&&prepared.action==="permit2-approve"){
+    const operation=prepared.operation||{};
+    const allowance=await readPermit2Allowance(web,prepared.signerAddress,operation.tokenAddress,operation.spenderAddress);
+    const verified=allowance.amount>=BigInt(operation.amountRaw)&&allowance.expiration>=BigInt(operation.expiration);
+    effectVerification={verified,allowanceRaw:allowance.amount.toString(),expiration:allowance.expiration.toString(),expectedAmountRaw:operation.amountRaw,expectedExpiration:String(operation.expiration)};
+    if(!verified)status="pending";
+  }
+  if(status==="confirmed"&&prepared.action==="swap"){
+    const operation=prepared.operation||{};
+    const ownerHex=web.address.toHex(prepared.signerAddress).replace(/^41/i,"").toLowerCase();
+    const outputHex=web.address.toHex(operation.outputContractAddress).replace(/^41/i,"").toLowerCase();
+    const transferTopic="ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+    let received=0n;
+    for(const log of Array.isArray(info.log)?info.log:[]){
+      const logAddress=String(log.address||"").replace(/^41/i,"").replace(/^0x/i,"").toLowerCase();
+      const topics=Array.isArray(log.topics)?log.topics.map(value=>String(value||"").replace(/^0x/i,"").toLowerCase()):[];
+      if(logAddress!==outputHex||topics[0]!==transferTopic||topics.length<3||topics[2].slice(-40)!==ownerHex)continue;
+      const data=String(log.data||"").replace(/^0x/i,"");
+      if(/^[0-9a-f]{64}$/i.test(data))received+=BigInt("0x"+data);
+    }
+    const minimum=BigInt(operation.amountOutMinimumRaw||"0");
+    effectVerification={verified:received>=minimum,receivedRaw:received.toString(),minimumRaw:minimum.toString(),outputContractAddress:operation.outputContractAddress,recipientAddress:prepared.signerAddress};
     if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
