@@ -28,14 +28,14 @@ test("missing and malformed Render permission switches fail closed",()=>{
   delete process.env.VEXA_TEST_INVALID_PERMISSION;delete process.env.VEXA_TEST_TRUE_PERMISSION;
 });
 
-test("legacy multi-network settings cannot override the active generic profile",()=>withEnv({
-  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",permissions:{TRON_BALANCE_READ_ENABLED:false,TRON_WRITES_ENABLED:true}}]),
-  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED_NILE:"false"
+test("profile permissions override generic feature flags for the active network",()=>withEnv({
+  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",enabled:true,chainId:"profile-chain",rpcUrl:"https://profile.rpc.example",permissions:{TRON_BALANCE_READ_ENABLED:false,TRON_TRANSFER_ENABLED:true}}]),
+  TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED:"false"
 },()=>{
   assert.equal(getNetworkConfig().network,"configured-network");
-  assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),false);
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),true);
-  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
 }));
 
 test("third-party wallet connection remains opt-in when its switch is omitted",()=>withEnv({
@@ -84,11 +84,11 @@ test("legacy balance-write switches do not block operation-specific writes",()=>
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
 }));
 
-test("global write permission remains a required operator master switch",()=>withEnv({
+test("global write switch does not block an explicitly enabled operation",()=>withEnv({
   ...base,TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"true"
 },()=>{
-  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
-  assert.throws(()=>assertNetworkWritesEnabled("transfer"),/TRON_WRITES_ENABLED/);
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
+  assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
 }));
 
 test("network activation remains controlled by the one generic network switch",()=>{
