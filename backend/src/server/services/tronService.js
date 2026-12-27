@@ -491,7 +491,10 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
+  // Scope cached history to the exact REST provider and credential set. This
+  // prevents stale activity from surviving a Render provider/key rotation.
+  const credentialScope = Object.keys(headers).sort().map(name => `${name}:${headers[name]}`).join("|");
+  const cacheKey = `${config.network}:${config.apiUrl}:${credentialScope}:${address.toLowerCase()}:${safeLimit}`;
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
   const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl, "history") };
@@ -548,7 +551,9 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     const oldestKey = historyCache.keys().next().value;
     if (oldestKey) historyCache.delete(oldestKey);
   }
-  historyCache.set(cacheKey, { at: Date.now(), value });
+  // A partial response is useful to display, but must not suppress retries for
+  // the provider that failed. Cache only complete native + TRC-20 history.
+  if (warnings.length === 0) historyCache.set(cacheKey, { at: Date.now(), value });
   return value;
 }
 
