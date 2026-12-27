@@ -170,7 +170,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  if(includeBalances&&!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED",config.network)){
   return res.status(403).json({message:"Token balance reads are disabled by Render environment settings"});
  }
- const tokens=getConfiguredTokens(config.network);
+ const configuredTokens=getConfiguredTokens(config.network);
+ const userTokens=Array.isArray(req.user?.customTokens)?req.user.customTokens.filter(item=>String(item.network||"")===config.network):[];
+ const known=new Set(configuredTokens.map(item=>String(item.contractAddress||"").toLowerCase()));
+ const tokens=[...configuredTokens,...userTokens.filter(item=>!known.has(String(item.contractAddress||"").toLowerCase()))];
  const items=[];
  for(const item of tokens){
   try{
@@ -206,6 +209,30 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }
  res.json({network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,customTokenRegistrationEnabled:!networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", config.network, false)});
 });
+export const registerCustomToken=asyncHandler(async(req,res)=>{
+ const config=getNetworkConfig();
+ const web=getTronWeb(config.network);
+ const contractAddress=String(req.body?.contractAddress||"").trim();
+ if(!validAddress(web,contractAddress))return res.status(400).json({message:"A valid TRON token contract address is required"});
+ const normalized=web.address.toHex(contractAddress).toLowerCase();
+ const user=await User.findById(req.user?._id||req.user?.id);
+ if(!user)return res.status(404).json({message:"Authenticated user was not found"});
+ const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
+ if(existing)return res.status(200).json({message:"Token is already registered",token:existing});
+ const {contract,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,config.network);
+ const [decimalsRaw,symbol,name]=await Promise.all([
+  contract.decimals().call(),
+  typeof contract.symbol==="function"?contract.symbol().call().catch(()=>""):Promise.resolve(""),
+  typeof contract.name==="function"?contract.name().call().catch(()=>""):Promise.resolve("")
+ ]);
+ const decimals=Number(decimalsRaw);
+ if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,addedAt:new Date()};
+ user.customTokens.push(token);
+ await user.save();
+ return res.status(201).json({message:"Custom TRC-20 token registered",token});
+});
+
 export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
  let availableNetworks=[];
