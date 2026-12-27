@@ -21,6 +21,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   bool _swapsEnabled = false;
   bool _policyLoading = true;
   bool _authorizationReady = false;
+  bool _approvalPending = false;
   String? _message;
   bool? _confirmed;
   int _slippageBips = 50;
@@ -46,7 +47,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       if (!mounted) return;
       setState(() {
         _quotesEnabled = policy['configurationReady'] == true && policy['swapQuotes'] == true;
-        _swapsEnabled = policy['configurationReady'] == true && policy['swapTransactions'] == true && policy['writes'] == true;
+        _swapsEnabled = policy['configurationReady'] == true && policy['swapTransactions'] == true && policy['writes'] == true && policy['tokenWrite'] == true;
       });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
@@ -75,7 +76,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   }
 
   Future<void> _getQuote() async {
-    setState(() { _busy = true; _message = null; _confirmed = null; _prepared = null; _authorizationReady = false; });
+    setState(() { _busy = true; _message = null; _confirmed = null; _prepared = null; _authorizationReady = false; _approvalPending = false; });
     try {
       if (!_quotesEnabled) throw Exception('Swap quotes are disabled by the Render operator.');
       final raw = await _readAmountRaw();
@@ -118,11 +119,36 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       } else {
         final confirmed = result['confirmed'] == true;
         setState(() {
+          _approvalPending = !confirmed;
           _message = confirmed
               ? '${result['stage']} confirmed on-chain: ${result['transactionHash']}. Select Authorize next step again to check the remaining permission.'
               : '${result['message'] ?? 'Approval submitted but not yet confirmed.'} Transaction ID: ${result['transactionHash'] ?? 'Unavailable'}';
         });
       }
+    } catch (error) {
+      if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkApprovalStatus() async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      final raw = _amountRaw ?? await _readAmountRaw();
+      final status = await context.read<authprovider>().getSwapAllowance(
+        contractAddress: _contract.text.trim(),
+        amountRaw: raw,
+      );
+      if (!mounted) return;
+      setState(() {
+        _approvalPending = false;
+        _authorizationReady = status['tokenApprovalRequired'] != true &&
+            status['permit2ApprovalRequired'] != true;
+        _message = _authorizationReady
+            ? 'Both required approvals are confirmed and ready.'
+            : 'The approval is not visible on-chain yet. Wait for confirmation, then check again. No duplicate approval was sent.';
+      });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -207,7 +233,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
           DropdownMenuItem(value: 100, child: Text('1.00%')),
           DropdownMenuItem(value: 300, child: Text('3.00%')),
         ],
-        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; }),
+        onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; }),
       ),
       const SizedBox(height: 14),
       OutlinedButton.icon(onPressed: _busy || !_quotesEnabled ? null : _getQuote,
@@ -227,8 +253,8 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       ],
       if (_quote != null && !_authorizationReady && _prepared == null) ...[
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: _busy || !_swapsEnabled ? null : _authorizeNextStep,
-          icon: const Icon(Icons.verified_user_outlined), label: const Text('Authorize next required step')),
+        FilledButton.icon(onPressed: _busy || !_swapsEnabled ? null : (_approvalPending ? _checkApprovalStatus : _authorizeNextStep),
+          icon: const Icon(Icons.verified_user_outlined), label: Text(_approvalPending ? 'Check approval confirmation' : 'Authorize next required step')),
       ],
       if (_authorizationReady && _prepared == null) ...[
         const SizedBox(height: 12),
