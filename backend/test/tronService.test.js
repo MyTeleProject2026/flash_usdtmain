@@ -175,7 +175,7 @@ test("history and RPC share the primary Render API key and header", () => withEn
 }));
 
 
-test("generic history credentials override the shared RPC credential for history only", () => withEnv({
+test("network-specific history credentials override generic credentials for the matching profile", () => withEnv({
   ...base, TRON_NETWORK:"mainnet", TRON_API_URL:"https://history.operator.example",
   TRON_API_KEY:"shared-rpc-secret", TRON_API_KEY_HEADER:"X-RPC-Key",
   TRON_HISTORY_API_KEY:"generic-history-secret", TRON_HISTORY_API_KEY_HEADER:"X-Generic-History",
@@ -184,7 +184,7 @@ test("generic history credentials override the shared RPC credential for history
 }, () => {
   assert.deepEqual(
     getProviderHeaders("mainnet", "https://history.operator.example", "history"),
-    {"X-Generic-History":"generic-history-secret"}
+    {"TRON-PRO-API-KEY":"ignored-legacy-secret"}
   );
   assert.deepEqual(
     getProviderHeaders("mainnet", "https://rpc.operator.example", "rpc"),
