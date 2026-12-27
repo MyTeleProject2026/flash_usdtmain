@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getAccountHistory, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -249,6 +249,62 @@ test("legacy provider-specific keys stay ignored while suffixed profile credenti
 }, () => {
   assert.deepEqual(getProviderHeaders("mainnet", "https://rpc.operator.example"), {});
   assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {"TRON-PRO-API-KEY":"legacy-history-secret"});
+}));
+
+test("history cache is isolated by provider endpoint and history credentials", async () => withEnvAsync({
+  ...base,
+  TRON_API_URL:"https://rpc.operator.example",
+  TRON_HISTORY_API_URL:"https://history-one.operator.example",
+  TRON_HISTORY_API_KEY:"history-key-one",
+  TRON_HISTORY_API_KEY_HEADER:"X-History-Key"
+}, async () => {
+  const oldFetch=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return {
+    ok:true,status:200,
+    headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+    text:async()=>JSON.stringify({data:[]})
+  };};
+  try {
+    const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+    await getAccountHistory(address,10);
+    await getAccountHistory(address,10);
+    assert.equal(calls,2,"identical provider configuration should use the cache");
+    process.env.TRON_HISTORY_API_URL="https://history-two.operator.example";
+    await getAccountHistory(address,10);
+    assert.equal(calls,4,"a different history endpoint must not reuse the previous provider cache");
+    process.env.TRON_HISTORY_API_KEY="history-key-two";
+    await getAccountHistory(address,10);
+    assert.equal(calls,6,"rotating the history credential must invalidate provider-scoped cached history");
+  } finally {globalThis.fetch=oldFetch;}
+}));
+
+test("partial history results are not cached so a failed source can recover on refresh", async () => withEnvAsync({
+  ...base,TRON_API_URL:"https://rpc.operator.example",
+  TRON_HISTORY_API_URL:"https://history.operator.example"
+},async()=>{
+  const oldFetch=globalThis.fetch;
+  let failTrc20=true;
+  let trc20Calls=0;
+  globalThis.fetch=async(url)=>{
+    const isTrc20=String(url).includes("/trc20");
+    if(isTrc20)trc20Calls++;
+    return {
+      ok:!(failTrc20&&isTrc20),
+      status:failTrc20&&isTrc20?503:200,
+      headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+      text:async()=>JSON.stringify({data:[]})
+    };
+  };
+  try {
+    const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+    const first=await getAccountHistory(address,11);
+    assert.equal(first.warnings.length,1);
+    failTrc20=false;
+    const second=await getAccountHistory(address,11);
+    assert.equal(second.warnings.length,0);
+    assert.equal(trc20Calls,2,"the next refresh must retry the previously failed TRC-20 source");
+  } finally {globalThis.fetch=oldFetch;}
 }));
 
 test("provider diagnostics classify HTTP 405 as an incompatible endpoint method", () => {
