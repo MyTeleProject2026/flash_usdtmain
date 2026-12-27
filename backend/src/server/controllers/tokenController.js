@@ -359,6 +359,16 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const feeLimitConfigured=config.feeLimit!=null;
  const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured});
  const tokenActionReady=tokenWriteReadiness.enabled;
+ const vexaswapFactoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
+ const vexaswapRouterAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
+ let vexaswapConfigured=false;
+ if(networkFeatureEnabled("TRON_VEXASWAP_ENABLED",config.network,false)&&vexaswapFactoryAddress&&vexaswapRouterAddress){
+  try{const swapWeb=getTronWeb(config.network);vexaswapConfigured=swapWeb.isAddress(vexaswapFactoryAddress)&&swapWeb.isAddress(vexaswapRouterAddress);}catch{vexaswapConfigured=false;}
+ }
+ const vexaswapSwap=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_SWAP_ENABLED",config.network,false);
+ const vexaswapPoolCreate=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",config.network,false);
+ const vexaswapLiquidity=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",config.network,false);
+ const vexaswapLiquidityWithdraw=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED",config.network,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -797,7 +807,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",
     receiptStatus:classifyConfirmedReceipt(receiptResult),
-    finality:status==="pending"?(effectVerification?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
+    finality:status==="pending"?(effectVerification||vexaSwapEffect?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
     effectVerification,vexaSwapEffect,
     actualAmountOutRaw:vexaSwapEffect?.verified?vexaSwapEffect.amountOutRaw:null,
     broadcastSeen:true,receiptResult:receiptResult||null,
