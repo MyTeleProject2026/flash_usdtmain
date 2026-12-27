@@ -1,6 +1,6 @@
 # VexaSwap AMM (independent TRON contracts)
 
-VexaSwap is a VexaWallet-owned, permissionless constant-product AMM. It does not call SUN.io or any external DEX. The Solidity source is isolated in this directory; it does not replace, regenerate, or modify the existing `token_dev` contracts or checked-in artifacts.
+VexaSwap is a VexaWallet-owned, permissionless constant-product AMM with its own factory, liquidity pools, and router. The Solidity source is isolated in this directory; it does not replace, regenerate, or modify the existing `token_dev` contracts or checked-in artifacts.
 
 ## Contract model
 
