@@ -11,12 +11,13 @@ The backend never receives a wallet private key. It prepares unsigned transactio
 Leave these disabled until the Mainnet RPC and contract configuration have been independently verified:
 
 ```env
+TRON_SWAP_QUOTE_API_URL=https://open.sun.io
 TRON_SWAP_QUOTES_ENABLED=false
 TRON_SWAP_ENABLED=false
 TRON_USDT_CONTRACT_ADDRESS=
 ```
 
-For read-only quotes, set `TRON_SWAP_QUOTES_ENABLED=true` and set `TRON_USDT_CONTRACT_ADDRESS` to the canonical Mainnet USDT contract:
+The quote API base URL is required and has no hard-coded fallback. Set `TRON_SWAP_QUOTE_API_URL=https://open.sun.io` or another trusted HTTPS SUN-compatible endpoint. For read-only quotes, set `TRON_SWAP_QUOTES_ENABLED=true` and set `TRON_USDT_CONTRACT_ADDRESS` to the canonical Mainnet USDT contract:
 
 `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`
 
