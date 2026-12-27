@@ -20,7 +20,7 @@ This version includes direct token-pair pools and a router for paths of up to fo
 
 ## Important token compatibility limits
 
-A contract address being syntactically valid does not make its token safe or transferable. Tokens with transfer restrictions, rebasing, malicious callbacks, blacklist rules, or non-standard behavior may not work. Fee-on-transfer input is accounted for by the actual received amount; fee-on-transfer output is rejected when the recipient receives less than the requested minimum. Users must inspect the token contract and pool liquidity before trading.
+A contract address being syntactically valid does not make its token safe or transferable. Tokens with transfer restrictions, rebasing, malicious callbacks, blacklist rules, or non-standard behavior may not work. Fee-on-transfer and rebasing tokens are not guaranteed to be compatible. Their transfer behavior can make an off-chain quote differ from execution; use only tokens whose transfer semantics have been reviewed. Output transfers that deliver less than the requested minimum are rejected. Users must inspect the token contract and pool liquidity before trading.
 
 ## Deployment isolation
 
