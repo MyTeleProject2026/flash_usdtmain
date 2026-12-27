@@ -331,7 +331,88 @@ class authprovider with ChangeNotifier {
     return (BigInt.parse(whole) * scale + fractionalUnits).toString();
   }
 
+  Future<Map<String,dynamic>> getSwapQuote({
+    required String contractAddress,
+    required String amountRaw,
+    int slippageBips = 50,
+  }) {
+    final uri=Uri(path:'/api/token/swap/quote',queryParameters:{
+      'contractAddress':contractAddress.trim(),
+      'amountRaw':amountRaw,
+      'slippageBips':slippageBips.toString(),
+    });
+    return _request('GET',uri.toString());
+  }
+
+  Future<Map<String,dynamic>> getSwapAllowance({
+    required String contractAddress,
+    required String amountRaw,
+  }) {
+    final uri=Uri(path:'/api/token/swap/allowance',queryParameters:{
+      'contractAddress':contractAddress.trim(),
+      'amountRaw':amountRaw,
+    });
+    return _request('GET',uri.toString());
+  }
+
+  Future<Map<String,dynamic>> advanceSwapAuthorization({
+    required String contractAddress,
+    required String amountRaw,
+  }) async {
+    final authAddress=_walletAddress;
+    if(authAddress==null)throw Exception('Import or restore your TRON wallet first.');
+    final status=await getSwapAllowance(contractAddress:contractAddress,amountRaw:amountRaw);
+    if(status['tokenApprovalRequired']==true){
+      final result=await executeTokenAction('approve',{
+        'contractAddress':contractAddress.trim(),
+        'ownerAddress':authAddress,
+        'spenderAddress':status['permit2Address']?.toString(),
+        'amountRaw':amountRaw,
+      });
+      return {...result,'stage':'token-approval','ready':false};
+    }
+    if(status['permit2ApprovalRequired']==true){
+      final network=status['network']?.toString()??_selectedNetwork;
+      final prepared=await _request('POST','/api/token/swap/prepare-permit2-approval',body:{
+        'contractAddress':contractAddress.trim(),
+        'amountRaw':amountRaw,
+        if(network!=null)'network':network,
+      });
+      final result=await executePreparedTransaction(prepared);
+      return {...result,'stage':'permit2-approval','ready':false};
+    }
+    return {...status,'ready':true,'stage':'authorized'};
+  }
+
+  Future<Map<String,dynamic>> prepareSwapToUsdt({
+    required String contractAddress,
+    required String amountRaw,
+    int slippageBips = 50,
+  }) async {
+    final networkInfo=await getNetworkConfiguration();
+    final network=networkInfo['network']?.toString();
+    if(network==null||network.isEmpty)throw Exception('The Render-selected network is unavailable.');
+    return _request('POST','/api/token/swap/prepare',body:{
+      'contractAddress':contractAddress.trim(),
+      'amountRaw':amountRaw,
+      'slippageBips':slippageBips,
+      'network':network,
+    });
+  }
+
   Future<Map<String,dynamic>> executeTokenAction(String action,Map<String,dynamic> params) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final address = _walletAddress;
+    if (address == null) throw Exception('Import or restore your TRON wallet first.');
+    final prepared = await _request(
+      'POST',
+      '/api/token/prepare/$action',
+      body: {...params, 'signerAddress': address},
+    );
+    return executePreparedTransaction(prepared);
+  }
+
+  Future<Map<String,dynamic>> executePreparedTransaction(Map<String,dynamic> prepared) async {
     if (_token == null) throw Exception('Please sign in first.');
     final address = _walletAddress;
     if (address == null) throw Exception('Import or restore your TRON wallet first.');
@@ -339,12 +420,6 @@ class authprovider with ChangeNotifier {
     if (privateKey == null || privateKey.trim().isEmpty) {
       throw Exception('No locally stored wallet key is available. Restore your encrypted wallet backup first.');
     }
-
-    final prepared = await _request(
-      'POST',
-      '/api/token/prepare/$action',
-      body: {...params, 'signerAddress': address},
-    );
     final transaction = Map<String,dynamic>.from(prepared['transaction'] as Map);
     final network = prepared['network']?.toString();
     final chainId = prepared['chainId']?.toString();
@@ -354,9 +429,6 @@ class authprovider with ChangeNotifier {
     if (_selectedNetwork != null && _selectedNetwork != network) {
       throw Exception('The prepared transaction does not match the selected TRON network.');
     }
-
-    // Sign locally with the imported key. The private key is never included in
-    // the request body or sent to the VexaWallet backend.
     final signedTransaction = TronLocalTransactionSigner.signTransaction(
       transaction: transaction,
       privateKeyHex: privateKey,
@@ -370,9 +442,6 @@ class authprovider with ChangeNotifier {
     if (hash == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
       throw Exception('The local signer did not return a valid transaction ID.');
     }
-
-    // The backend revalidates the unsigned preparation and the signed payload,
-    // then atomically marks it signed before the existing broadcast workflow.
     await _request(
       'POST',
       '/api/token/wallet/sign',
@@ -380,7 +449,7 @@ class authprovider with ChangeNotifier {
         'transaction': transaction,
         'signedTransaction': signedTransaction,
         'loginAddress': address,
-        'method': prepared['method'],
+        'method': prepared['method']??prepared['action']??'TRON contract transaction',
         'localSigning': true,
       },
     );
@@ -389,7 +458,6 @@ class authprovider with ChangeNotifier {
       '/api/token/transactions/$hash/broadcast',
       body: {'transaction': signedTransaction},
     );
-
     var lastStatus = 'pending';
     var lastFinality = 'not_yet_observed';
     String? verificationError;
@@ -409,9 +477,7 @@ class authprovider with ChangeNotifier {
       } catch (error) {
         if (error.toString().contains('failed transaction')) rethrow;
         verificationError = error.toString().replaceFirst('Exception: ', '');
-        if (RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError)) {
-          break;
-        }
+        if (RegExp(r'HTTP (400|401|403|404)\\b').hasMatch(verificationError)) break;
       }
     }
     final message = verificationError == null
