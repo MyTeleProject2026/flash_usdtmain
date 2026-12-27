@@ -775,7 +775,7 @@ export function getSunSwapV2RouterAddress(networkOverride = null) {
 
 export async function getSunSwapV2Quote({ tokenIn, tokenOut, amountInRaw, slippageBps = 50, network }) {
   const { config, tronWeb, routerAddress } = getSunSwapV2RouterAddress(network);
-  if (!/^\\d+$/.test(String(amountInRaw ?? "")) || BigInt(amountInRaw) <= 0n) {
+  if (!/^\d+$/.test(String(amountInRaw ?? "")) || BigInt(amountInRaw) <= 0n) {
     const error = new Error("Enter a positive input amount in the token's raw integer units");
     error.status = 400;
     throw error;
