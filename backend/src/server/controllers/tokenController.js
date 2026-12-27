@@ -396,8 +396,13 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
   }
   const expiresAt=new Date(Date.now()+5*60*1000);
+  if(!result.transaction?.txID||!result.transaction?.raw_data_hex||!result.transaction?.raw_data){
+    return res.status(502).json({message:"TRON node returned an incomplete unsigned transaction; no signing authorization was stored"});
+  }
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:null,
+    unsignedRawDataHex:String(result.transaction.raw_data_hex).toLowerCase(),
+    unsignedRawData:result.transaction.raw_data,
     expiresAt});
   res.status(200).json(result);
 });
@@ -538,7 +543,18 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   );
   if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
   try{
-    const result=await broadcastSignedTransaction({transaction,prepared:{...prepared.toObject(),status:"signed"},web,network:config.network,chainId:config.chainId});
+    const persisted=prepared.toObject();
+    if(!persisted.unsignedRawDataHex||!persisted.unsignedRawData){
+      const error=new Error("This prepared transaction predates immutable payload protection. Prepare a new transaction before signing or broadcasting.");
+      error.status=409;
+      throw error;
+    }
+    const result=await broadcastSignedTransaction({
+      transaction,
+      prepared:{...persisted,status:"signed"},
+      expectedTransaction:{txID:persisted.txID,raw_data_hex:persisted.unsignedRawDataHex,raw_data:persisted.unsignedRawData},
+      web,network:config.network,chainId:config.chainId
+    });
     await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
     return res.status(202).json(result);
   }catch(error){
