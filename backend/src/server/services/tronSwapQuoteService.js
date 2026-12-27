@@ -11,7 +11,7 @@ function positiveRaw(value, field) {
 
 const sameAddress = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 
-export function validateUniversalRouterQuote(body, { fromToken, toToken, amountIn }) {
+export function validateUniversalRouterQuote(body, { fromToken, toToken, amountIn, slippageBips = 50 }) {
   if (!body || body.code !== 0 || !Array.isArray(body.data)) {
     throw new Error(body?.message || "SUN.io could not find a valid swap route");
   }
@@ -19,15 +19,18 @@ export function validateUniversalRouterQuote(body, { fromToken, toToken, amountI
   const routes = body.data.filter(route => {
     if (!Array.isArray(route?.tokens) || route.tokens.length < 2 ||
         !Array.isArray(route?.poolVersions) || !route.poolVersions.length ||
+        route.tokens.length !== route.poolVersions.length + 1 ||
         !Array.isArray(route?.poolFees) || route.poolFees.length < route.poolVersions.length ||
-        !Array.isArray(route?.poolKeys)) return false;
+        !Array.isArray(route?.poolKeys) || !route.poolKeys.length ||
+        route.containsUnverifiedHook !== false) return false;
     if (!sameAddress(route.tokens[0], fromToken) || !sameAddress(route.tokens.at(-1), toToken)) return false;
     if (String(route.amountInRaw || "") !== requestedIn) return false;
     if (route.containsUnverifiedHook === true) return false;
     try {
       const output = positiveRaw(route.amountOutRaw, "output amount");
       const minimum = positiveRaw(route.amountOutMinimumRaw, "minimum output amount");
-      return BigInt(minimum) <= BigInt(output);
+      const floor = BigInt(output) * BigInt(10000 - slippageBips) / 10000n;
+      return BigInt(minimum) >= floor && BigInt(minimum) <= BigInt(output);
     } catch {
       return false;
     }
@@ -64,7 +67,7 @@ export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, sl
     throw error;
   }
   const body = await response.json();
-  return validateUniversalRouterQuote(body, { fromToken, toToken, amountIn });
+  return validateUniversalRouterQuote(body, { fromToken, toToken, amountIn, slippageBips });
 }
 
 export async function buildUniversalRouterTransaction({ tronWeb, route, ownerAddress, routerAddress, feeLimit, now = Date.now() }) {
