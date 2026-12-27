@@ -231,7 +231,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    ]);
    const decimals=Number(chainDecimals);
    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
-   const price=priceByAddress.get(contractAddress.toLowerCase())||{
+   const price=priceByAddress.get(contractAddress)||{
     priceUsd:null,source:null,updatedAt:null,
     unavailableReason:"No market quote is available for this exact contract"
    };
