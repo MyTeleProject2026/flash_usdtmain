@@ -8,6 +8,7 @@ import { validatePreparedWalletAuthorization } from "../services/walletAuthoriza
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
+import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
@@ -356,22 +357,42 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_NATIVE_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});
- const web=getTronWeb(req.query.network);
+ const config=getNetworkConfig(req.query.network);
+ const web=getTronWeb(config.network);
  const address=resolveAccountWallet(req,web,req.query.address);
- const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
- let sun;
- try { sun=await cachedProviderRead(`native:${getNetworkConfig(req.query.network).network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address)); }
- catch(cause) {
-  const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
+ const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",config.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network);
+ let balance;
+ try {
+  balance=await cachedProviderRead(
+   `native:${config.network}:${address.toLowerCase()}`,
+   ()=>readNativeTrxBalance({
+    address,
+    rpcRead:()=>web.trx.getBalance(address),
+    restApiUrl:config.apiUrl,
+    restHeaders:getProviderHeaders(config.network,config.apiUrl,"rpc")
+   })
+  );
+ } catch(cause) {
+  const error=new Error("Native TRX balance could not be read from the configured RPC or REST account endpoint.");
+  error.status=502;error.expose=true;error.cause=cause;
+  if(cause.restCause){
+   error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,config.apiUrl,"native_balance_rest_fallback");
+   error.rpcDiagnostic=getProviderFailureDiagnostic(cause.rpcCause,config.fullHost,"native_balance_rpc");
+  }else{
+   error.providerDiagnostic=getProviderFailureDiagnostic(cause.rpcCause||cause,config.fullHost,"native_balance");
+  }
+  throw error;
  }
+ const sun=balance.sun;
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
   try{resources=await web.trx.getAccountResources(address);}
   catch(error){resourceWarning="Account resource data is temporarily unavailable from the configured provider";}
  }
+ const rawSun=BigInt(sun);
+ const trx=(rawSun/1000000n).toString()+"."+(rawSun%1000000n).toString().padStart(6,"0");
  res.json({
-  network:getNetworkConfig(req.query.network).network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),
+  network:config.network,address,trxSun:sun,trx,balanceSource:balance.source,
   bandwidth:needBandwidth?{freeNetUsed:resources.freeNetUsed||0,freeNetLimit:resources.freeNetLimit||0,netUsed:resources.NetUsed||0,netLimit:resources.NetLimit||0}:null,
   energy:needEnergy?{energyUsed:resources.EnergyUsed||0,energyLimit:resources.EnergyLimit||0}:null,
   resourceWarning
