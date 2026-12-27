@@ -456,7 +456,7 @@ export const getHistory=asyncHandler(async(req,res)=>{const web=getTronWeb(req.q
 export const getVexaSwapPool=asyncHandler(async(req,res)=>{
  const pool=await getVexaSwapPoolInfo({
   tokenA:req.query.tokenA,tokenB:req.query.tokenB,
-  signerAddress:req.query.signerAddress||req.user?.walletAddress,
+  signerAddress:resolveAccountWallet(req,getTronWeb(req.query.network),req.query.signerAddress),
   network:req.query.network
  });
  res.json(pool);
@@ -468,7 +468,6 @@ export const getVexaSwapQuote=asyncHandler(async(req,res)=>{
  const quote=await quoteVexaSwap({
   tokenIn:req.body?.tokenIn,tokenOut:req.body?.tokenOut,
   amountInRaw:req.body?.amountInRaw,network:req.body?.network,
-  signerAddress,
   signerAddress
  });
  res.json({...quote,signerAddress});
