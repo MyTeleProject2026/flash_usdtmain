@@ -367,7 +367,11 @@ export async function buildUnsignedVexaSwap({tokenIn,tokenOut,amountInRaw,minAmo
   const config=getVexaSwapConfig(network,{requireSwap:true});
   const web=getTronWeb(config.network);
   const signer=normalizeAddress(web,signerAddress);
-  const quote=await quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network:config.network});
+  const quote=await quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network:config.network,signerAddress:signer});
+  if(quote.requiresApproval===true){
+    const error=new Error("VexaSwap router allowance is insufficient. Confirm the exact input-token approval before preparing this swap.");
+    error.status=403;error.expose=true;throw error;
+  }
   const amountIn=asBigInt(amountInRaw,"amountInRaw");
   const minOut=asBigInt(minAmountOutRaw,"minAmountOutRaw");
   const quotedOut=BigInt(quote.amountOutRaw);
