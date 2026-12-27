@@ -127,7 +127,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
-  price={priceUsd:null,source:tokenConfig?.priceSource||process.env.TRON_TOKEN_PRICE_SOURCE||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
+  price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
  const balance=formatUnits(raw,decimals);
  res.json({
