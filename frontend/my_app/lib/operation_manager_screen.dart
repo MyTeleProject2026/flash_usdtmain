@@ -142,15 +142,19 @@ class _OperationManagerScreenState extends State<OperationManagerScreen> {
       if (_variables.isNotEmpty) ...[
         const SizedBox(height: 18),
         const VexaSectionTitle('Render environment variables', subtitle: 'Names and configured status only. Secret values are never displayed.'),
-        ..._variables.map((item) => Padding(padding: const EdgeInsets.only(bottom: 8), child: VexaPanel(padding: const EdgeInsets.all(12), child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(item['key']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-            const SizedBox(height: 4),
-            Text(item['configured'] == true ? 'Configured · value masked' : 'Not configured', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
-          ])),
-          IconButton(tooltip: 'Update', onPressed: _loading ? null : () => _edit(item), icon: const Icon(Icons.edit_outlined, color: VexaColors.cyan)),
-          IconButton(tooltip: 'Delete', onPressed: _loading ? null : () => _delete(item), icon: const Icon(Icons.delete_outline, color: Colors.orangeAccent)),
-        ])))),
+        ..._variables.map((item) {
+          final key = item['key']?.toString() ?? '';
+          final protected = key == 'RENDER_API_KEY' || key == 'RENDER_ENV_MANAGER_TOKEN';
+          return Padding(padding: const EdgeInsets.only(bottom: 8), child: VexaPanel(padding: const EdgeInsets.all(12), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(key, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(protected ? 'Protected bootstrap credential · manage in Render Dashboard' : item['configured'] == true ? 'Configured · value masked' : 'Not configured', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+            ])),
+            IconButton(tooltip: 'Update', onPressed: _loading || protected ? null : () => _edit(item), icon: const Icon(Icons.edit_outlined, color: VexaColors.cyan)),
+            IconButton(tooltip: 'Delete', onPressed: _loading || protected ? null : () => _delete(item), icon: const Icon(Icons.delete_outline, color: Colors.orangeAccent)),
+          ])));
+        }),
       ],
       const SizedBox(height: 12),
       const VexaNotice(message: 'This page updates existing variables only. Add brand-new environment variable names from the Render Dashboard, then return here to manage them. Network selection remains controlled by Render.', icon: Icons.info_outline_rounded),
