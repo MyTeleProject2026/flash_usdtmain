@@ -543,6 +543,19 @@ export function getTokenActionFeatureFlag(action) {
   return ({ transfer: "TRON_TRANSFER_ENABLED", "token-withdraw": "TRON_TOKEN_WITHDRAW_ENABLED", transferFrom: "TRON_TRANSFER_FROM_ENABLED", approve: "TRON_APPROVE_ENABLED", mint: "TRON_MINT_ENABLED", burn: "TRON_BURN_ENABLED" })[action] || null;
 }
 
+export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, actionEnabled = true }) {
+  if (!writesEnabled) {
+    return { enabled: false, reason: "Token writes are disabled by TRON_WRITES_ENABLED" };
+  }
+  if (!feeLimitConfigured) {
+    return { enabled: false, reason: "TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions" };
+  }
+  if (!actionEnabled) {
+    return { enabled: false, reason: "This token action is disabled by its Render environment setting" };
+  }
+  return { enabled: true, reason: null };
+}
+
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network, allowRegisteredCustomToken = false }) {
   assertBalanceWriteEnabled(action, network);
   assertNetworkWritesEnabled(action, network);
