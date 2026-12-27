@@ -14,42 +14,20 @@ Do not reuse a Mainnet token contract on a test network. Keep provider credentia
 
 ## Select an active network profile
 
-Set `TRON_NETWORK_ENABLED=true`, enable the matching `TRON_MAINNET_ENABLED` or `TRON_TESTNET_ENABLED` gate for recognized profiles, and define one or more profiles in `TRON_NETWORKS_JSON`. `TRON_NETWORK` is an optional default profile; users can switch between profiles that are enabled:
+Set `TRON_NETWORK` to the profile label that should be active by default. Every profile used by the app must have `enabled: true`. In multi-profile mode, `TRON_NETWORK_ENABLED` is not a global gate; it is only required by legacy single-network mode. If no default `TRON_NETWORK` is set, API operations that do not include an explicit network cannot select a profile reliably.
 
-```json
-[
-  {
-    "network": "operator-network-a",
-    "chainId": "YOUR_CHAIN_ID_A",
-    "rpcUrl": "https://YOUR_RPC_PROVIDER_A",
-    "apiUrl": "https://YOUR_REST_PROVIDER_A",
-    "enabled": true,
-    "apiKeyEnv": "TRON_PROVIDER_A_KEY",
-    "apiKeyHeader": "TRON-PRO-API-KEY",
-    "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_A",
-    "feeLimit": 100000000,
-    "decimals": 6,
-    "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
-  },
-  {
-    "network": "operator-network-b",
-    "chainId": "YOUR_CHAIN_ID_B",
-    "rpcUrl": "https://YOUR_RPC_PROVIDER_B",
-    "apiUrl": "https://YOUR_REST_PROVIDER_B",
-    "enabled": true,
-    "apiKeyEnv": "TRON_PROVIDER_B_KEY",
-    "apiKeyHeader": "TRON-PRO-API-KEY",
-    "contractAddress": "YOUR_DEFAULT_TOKEN_CONTRACT_B",
-    "feeLimit": 100000000,
-    "decimals": 6,
-    "priceNetwork": "YOUR_COINGECKO_NETWORK_SLUG"
-  }
-]
-```
+A profile may contain `rpcUrl`, `apiUrl`, and `historyApiUrl`. The RPC endpoint is used for contract reads and transaction operations. The REST API endpoint is used for native-account fallback reads. The history endpoint must expose the TRON account-history REST routes used by this backend; it can be a different provider from the RPC endpoint.
 
-The app can select any profile marked `enabled: true` in `TRON_NETWORKS_JSON`; the selected profile is sent with each read and transaction request. `TRON_NETWORK` is the default profile when a request does not specify one. In multi-profile mode, each profile's `enabled` property controls its availability; `TRON_NETWORK_ENABLED` is not a global gate for this mode. Each profile supplies its own RPC URL, REST API URL, chain ID, optional provider-key environment-variable name, default contract, decimals, price-network identifier and fee limit. Provider keys remain separate Render secrets; the JSON stores only environment-variable names. If `TRON_NETWORKS_JSON` is unset, the legacy single-network variables (`TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, `TRON_CONTRACT_ADDRESS`) remain supported and `TRON_NETWORK_ENABLED=true` is required.
+Provider credentials are Render environment variables, not profile JSON values or URL query parameters:
 
-RPC and REST endpoints must use HTTPS. The REST endpoint is required for account history; the RPC endpoint is required for contract reads and transactions.
+- `TRON_API_KEY` and `TRON_API_KEY_HEADER` configure the non-history provider requests.
+- `TRON_HISTORY_API_KEY` and `TRON_HISTORY_API_KEY_HEADER` configure the account-history provider.
+- Network-specific forms are supported, for example `TRON_MAINNET_API_KEY`, `TRON_MAINNET_HISTORY_API_KEY`, `TRON_MAINNET_API_KEY_HEADER`, and `TRON_MAINNET_HISTORY_API_KEY_HEADER`. The suffix form is also supported, such as `TRON_API_KEY_MAINNET`.
+- When the history endpoint and RPC endpoint use the same hostname, the history request may reuse the generic API key and header if dedicated history values are absent. When they use different hosts, the RPC key and header are not forwarded to the history provider; configure the dedicated history key and header if that provider requires authentication.
+
+Header names are provider-specific. For example, `TRON-PRO-API-KEY` is commonly used with TronGrid, while another provider may require a different header. Set the exact header required by the selected provider in the corresponding Render variable. Do not assume the RPC provider's header is also valid for a separate history provider.
+
+For a separate history provider, set `TRON_HISTORY_API_URL` or the profile's `historyApiUrl` to its HTTPS REST API base URL. Do not point it at an RPC-only URL unless that provider explicitly supports the account-history routes. Keep all API keys in Render secrets and never place them in `TRON_NETWORKS_JSON` or a URL.
 
 ## Configure multiple token contracts
 
