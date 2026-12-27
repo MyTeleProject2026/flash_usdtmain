@@ -732,7 +732,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   }
   if(status!=="pending"){
     await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
-    if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
+    if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:prepared.action==="swap"?(prepared.operation?.outputContractAddress||actualContract||prepared.contractAddress):actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",
