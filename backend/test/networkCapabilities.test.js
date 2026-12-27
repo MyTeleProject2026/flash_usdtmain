@@ -9,3 +9,6 @@ const base={TRON_NETWORK:"configured-network",TRON_NETWORK_ENABLED:"true",TRON_C
 test("capabilities expose supported reads by default for the enabled Render network",async()=>withEnv(base,async()=>{const res=responseRecorder();await getWalletCapabilities({query:{network:"mainnet"}},res);assert.equal(res.body.configurationReady,true);assert.equal(res.body.network,"configured-network");assert.equal(res.body.allowanceRead,true);assert.equal(res.body.contractAllowlist,false);assert.equal(res.body.customTokenRegistration,true);}));
 test("an explicit Render false disables an optional read",async()=>withEnv({...base,TRON_ALLOWANCE_ENABLED:"false"},async()=>{const res=responseRecorder();await getWalletCapabilities({query:{}},res);assert.equal(res.body.allowanceRead,false);}));
 test("generic Render permission explicitly enables allowance reads",async()=>withEnv({...base,TRON_ALLOWANCE_ENABLED:"true"},async()=>{const res=responseRecorder();await getWalletCapabilities({query:{}},res);assert.equal(res.body.allowanceRead,true);}));
+
+
+test("contract allowlist does not disable personal custom-token registration",async()=>withEnv({...base,TRON_CONTRACT_ALLOWLIST_ENABLED:"true"},async()=>{const res=responseRecorder();await getWalletCapabilities({query:{}},res);assert.equal(res.body.contractAllowlist,true);assert.equal(res.body.customTokenRegistration,true);}));
