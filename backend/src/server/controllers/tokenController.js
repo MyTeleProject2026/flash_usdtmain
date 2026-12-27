@@ -7,6 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetwork
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
@@ -445,16 +446,45 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  });
 });
 export const getHistory=asyncHandler(async(req,res)=>{const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
+export const getVexaSwapPool=asyncHandler(async(req,res)=>{
+ const pool=await getVexaSwapPoolInfo({
+  tokenA:req.query.tokenA,tokenB:req.query.tokenB,
+  signerAddress:req.query.signerAddress||req.user?.walletAddress,
+  network:req.query.network
+ });
+ res.json(pool);
+});
+
+export const getVexaSwapQuote=asyncHandler(async(req,res)=>{
+ const web=getTronWeb(req.body?.network);
+ const signerAddress=resolveAccountWallet(req,web,req.body?.signerAddress);
+ const quote=await quoteVexaSwap({
+  tokenIn:req.body?.tokenIn,tokenOut:req.body?.tokenOut,
+  amountInRaw:req.body?.amountInRaw,network:req.body?.network,
+  signerAddress,
+  signerAddress
+ });
+ res.json({...quote,signerAddress});
+});
+
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
-  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"];
+  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap","vexaswap-create-pool","vexaswap-add-liquidity","vexaswap-remove-liquidity"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
-      : await (async()=>{
+    : action==="vexaswap"
+      ? await buildUnsignedVexaSwap({...req.body,network:req.body?.network})
+      : action==="vexaswap-create-pool"
+        ? await buildUnsignedVexaPoolCreation({...req.body,network:req.body?.network})
+        : action==="vexaswap-add-liquidity"
+          ? await buildUnsignedVexaAddLiquidity({...req.body,network:req.body?.network})
+          : action==="vexaswap-remove-liquidity"
+            ? await buildUnsignedVexaRemoveLiquidity({...req.body,network:req.body?.network})
+            : await (async()=>{
         const config=getNetworkConfig(req.body?.network);
         return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
       })();
@@ -470,7 +500,13 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"
       ?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}
-        :null,
+      :action==="vexaswap"?{
+        tokenIn:result.quote.tokenIn,tokenOut:result.quote.tokenOut,
+        amountInRaw:result.quote.amountInRaw,quotedAmountOutRaw:result.quote.amountOutRaw,
+        minAmountOutRaw:result.quote.minAmountOutRaw,path:result.quote.path,
+        poolAddresses:result.quote.poolAddresses,slippageBps:result.quote.slippageBps,
+        deadline:result.quote.deadline,routerAddress:result.contractAddress
+      }:action.startsWith("vexaswap-")?result.operation:null,
     unsignedRawDataHex:String(result.transaction.raw_data_hex).toLowerCase(),
     unsignedRawData:result.transaction.raw_data,
     expiresAt});
