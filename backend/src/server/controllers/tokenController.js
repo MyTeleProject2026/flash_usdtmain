@@ -333,7 +333,7 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
  if(!/^[1-9][0-9]*$/.test(amountInRaw)||BigInt(amountInRaw)>=(1n<<160n))return res.status(400).json({message:"amountRaw must be a positive uint160 integer in token base units for Permit2"});
  if(!Number.isInteger(slippageBips)||slippageBips<1||slippageBips>500)return res.status(400).json({message:"slippageBips must be an integer from 1 to 500 (0.01% to 5%)"});
  const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
- if(!web.isAddress(usdtAddress))return res.status(503).json({message:"Set TRON_USDT_CONTRACT_ADDRESS in Render to the verified USDT contract for the configured TRON network"});
+ if(!web.isAddress(usdtAddress)||web.address.toHex(usdtAddress).toLowerCase()!==web.address.toHex(SUN_TRON_MAINNET_USDT).toLowerCase())return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must equal the canonical TRON Mainnet USDT contract"});
  if(web.address.toHex(inputAddress).toLowerCase()===web.address.toHex(usdtAddress).toLowerCase())return res.status(400).json({message:"Input token is already the configured USDT output token"});
  const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
  const output=await getTokenContract(usdtAddress,config.network,{enforceAllowlist:false});
