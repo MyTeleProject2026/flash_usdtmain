@@ -307,8 +307,8 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,s
     const error=new Error("Enter a positive swap amount.");
     error.status=400;error.expose=true;throw error;
   }
-  const {graph,poolCount}=await discoverGraph(web,config);
-  const routes=findVexaSwapPaths(graph,input,output,4,40);
+  const {graph,poolCount,totalPools,scannedFrom}=await discoverGraph(web,config);
+  const routes=findVexaSwapPaths(graph,input,output,4,5000);
   if(!routes.length) {
     const error=new Error("No VexaSwap liquidity route exists between these contracts. A pool path with real reserves must be created and funded first.");
     error.status=404;error.expose=true;throw error;
@@ -343,7 +343,7 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,s
     requiresApproval:allowanceRaw==null?null:BigInt(allowanceRaw)<amountIn,
     amountInRaw:amountIn.toString(),amountOutRaw:best.amountOut.toString(),
     amountsRaw:best.amounts,path:best.path,poolAddresses:best.pools.map(pool=>pool.address),
-    hops:best.pools.length,poolCount,feeBps:30,
+    hops:best.pools.length,poolCount,totalPools,scannedFrom,feeBps:30,
     quoteSource:"vexaswap_onchain_pool_reserves",
     priceImpactWarning:"Output is an on-chain pool quote and may change before confirmation. Minimum output is enforced by the router."
   };
