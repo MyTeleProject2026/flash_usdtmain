@@ -313,6 +313,19 @@ class authprovider with ChangeNotifier {
       queryParameters: {'address': address.trim()}).toString());
   }
 
+  Future<Map<String,dynamic>> getVexaSwapPoolInfo({
+    required String tokenA,
+    required String tokenB,
+    required String signerAddress,
+  }) async {
+    final query=Uri(path:'/api/token/swap/pool',queryParameters:{
+      'tokenA':tokenA,
+      'tokenB':tokenB,
+      'signerAddress':signerAddress,
+    }).toString();
+    return _request('GET',query);
+  }
+
   Future<Map<String,dynamic>> getVexaSwapQuote({
     required String tokenIn,
     required String tokenOut,
