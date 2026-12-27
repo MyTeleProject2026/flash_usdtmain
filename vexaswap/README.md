@@ -14,7 +14,7 @@ VexaSwap is a VexaWallet-owned, permissionless constant-product AMM. It does not
 
 The executable spot price is derived from pool reserves. A token can be swapped to TRON USDT only when a pool containing that token and the canonical USDT contract has enough USDT liquidity. A custom token's displayed operator valuation is not a redemption promise. The UI must distinguish (1) an external market quote, (2) an AMM pool spot price, (3) the estimated output after fees/price impact, and (4) actual USDT received after a successful on-chain receipt.
 
-This first contract version supports direct token-pair pools. Multi-hop routing, TWAP/oracle protection, protocol-fee accounting, and a formal independent security audit are not included. Do not enable mainnet swaps until the bytecode has been compiled with the pinned TRON-compatible toolchain, tested on a TRON test network, independently reviewed, and deployed. The source is not evidence of a deployed or audited exchange.
+This version includes direct token-pair pools and a router for paths of up to four pool hops. Each hop must have an existing pool with sufficient reserves. TWAP/oracle protection, protocol-fee accounting, and a formal independent security audit are not included. Do not enable mainnet swaps until the bytecode has been compiled with the pinned TRON-compatible toolchain, tested on a TRON test network, independently reviewed, and deployed. The source is not evidence of a deployed or audited exchange.
 
 ## Important token compatibility limits
 
@@ -23,3 +23,7 @@ A contract address being syntactically valid does not make its token safe or tra
 ## Deployment isolation
 
 Use a separate TronBox project/configuration and separate deployment address records for VexaSwap. Never overwrite `token_dev/contracts/FlashUSDT.sol`, existing `token_dev/build/contracts` artifacts, or existing Mainnet token configuration as part of deploying VexaSwap. Never place deployer keys in source control.
+
+## Separate deployment
+
+This directory has its own TronBox configuration and migration. Compile and deploy it separately from `token_dev`; do not point its build output at the existing token artifact directories. Set `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_FEE_LIMIT` in a private deployment environment. Install a TRON-compatible TronBox CLI in that environment, then run `npm run compile` and `npm run migrate` from this directory. Record the deployed factory and router addresses securely. Deployment is not performed by CI.
