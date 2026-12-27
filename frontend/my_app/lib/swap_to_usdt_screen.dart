@@ -53,7 +53,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       if (!mounted) return;
       setState(() {
         _quotesEnabled = policy['configurationReady'] == true && policy['swapQuotes'] == true;
-        _swapsEnabled = policy['configurationReady'] == true && policy['swapTransactions'] == true && policy['writes'] == true && policy['tokenWrite'] == true;
+        _swapsEnabled = policy['configurationReady'] == true && policy['swapTransactions'] == true && policy['writes'] == true && policy['tokenWrite'] == true && policy['approve'] == true;
       });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
