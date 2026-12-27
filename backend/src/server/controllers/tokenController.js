@@ -388,7 +388,13 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const vexaswapSwapEnabled=vexaswapEnabled&&enabled("TRON_VEXASWAP_SWAP_ENABLED",false);
  const vexaswapFactoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
  const vexaswapRouterAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
- const vexaswapConfigured=Boolean(vexaswapEnabled&&vexaswapFactoryAddress&&vexaswapRouterAddress);
+ let vexaswapConfigured=false;
+ if(vexaswapEnabled&&vexaswapFactoryAddress&&vexaswapRouterAddress){
+  try{
+   const swapWeb=getTronWeb(config.network);
+   vexaswapConfigured=swapWeb.isAddress(vexaswapFactoryAddress)&&swapWeb.isAddress(vexaswapRouterAddress);
+  }catch{vexaswapConfigured=false;}
+ }
  const customTokenPriceConfigured=config.customTokenPriceEnabled!==false&&
   ["coingecko","geckoterminal"].includes(String(config.customTokenPriceSource||"").toLowerCase())&&
   Boolean(config.customTokenPriceNetwork&&customTokenPriceApiUrl.includes("{network}")&&customTokenPriceApiUrl.includes("{addresses}"));
@@ -764,7 +770,13 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       );
     }
     if(prepared.status==="confirmed"||prepared.status==="failed"){
-      return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",finality:prepared.status==="confirmed"?"solidified":"failed",broadcastSeen:true,blockNumber:prepared.blockNumber??null});
+      return res.json({
+       txID,network:prepared.network,status:prepared.status,
+       confirmed:prepared.status==="confirmed",
+       finality:prepared.status==="confirmed"?"solidified":"failed",
+       actualAmountOutRaw:prepared.operation?.actualAmountOutRaw??null,
+       broadcastSeen:true,blockNumber:prepared.blockNumber??null
+      });
     }
     return res.json({
       txID,network:prepared.network,status:"pending",confirmed:false,
@@ -804,13 +816,22 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
-    await PreparedTransaction.updateOne({txID,userId:req.user._id},{$set:{status,blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null}});
+    const transactionUpdate={$set:{
+      status,blockNumber:info.blockNumber??null,
+      blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,
+      failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null
+    }};
+    if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
+      transactionUpdate.$set["operation.actualAmountOutRaw"]=vexaSwapEffect.amountOutRaw;
+      transactionUpdate.$set["operation.actualOutputVerifiedAt"]=new Date();
+    }
+    await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
     if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",
     receiptStatus:classifyConfirmedReceipt(receiptResult),
-    finality:status==="pending"?(effectVerification?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
+    finality:status==="pending"?(effectVerification||vexaSwapEffect?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
     effectVerification,vexaSwapEffect,
     actualAmountOutRaw:vexaSwapEffect?.verified?vexaSwapEffect.amountOutRaw:null,
     broadcastSeen:true,receiptResult:receiptResult||null,
@@ -823,12 +844,14 @@ export const listPreparedTransactions=asyncHandler(async(req,res)=>{
   const limit=Math.max(1,Math.min(Number(req.query.limit)||50,100));
   const records=await PreparedTransaction.find({userId:req.user._id})
     .sort({createdAt:-1}).limit(limit)
-    .select("txID action network chainId signerAddress contractAddress status createdAt updatedAt expiresAt")
+    .select("txID action network chainId signerAddress contractAddress operation status createdAt updatedAt expiresAt")
     .lean();
   res.json({network:process.env.TRON_NETWORK||null,transactions:records.map(record=>({
     transactionHash:record.txID,action:record.action,network:record.network,
     chainId:record.chainId,signerAddress:record.signerAddress,
     contractAddress:record.contractAddress,status:record.status,
+    actualAmountOutRaw:record.operation?.actualAmountOutRaw??null,
+    tokenIn:record.operation?.tokenIn??null,tokenOut:record.operation?.tokenOut??null,
     createdAt:record.createdAt,updatedAt:record.updatedAt,expiresAt:record.expiresAt
   }))});
 });
