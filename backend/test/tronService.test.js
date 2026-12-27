@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
   getProviderHeaders, getAccountHistory, getAccountTokenHoldings, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
-  assertNetworkWritesEnabled, getProviderFailureDiagnostic, getSunSwapV2RouterAddress, SUNSWAP_V2_MAINNET_ROUTER, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
+  assertNetworkWritesEnabled, getProviderFailureDiagnostic, getSunSwapV2RouterAddress, SUNSWAP_V2_MAINNET_ROUTER, SUNSWAP_V2_NILE_ROUTER, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
 const keys = [
@@ -89,6 +89,16 @@ test("uses the published SunSwap V2 router on Mainnet without per-token configur
 }, () => {
   const result=getSunSwapV2RouterAddress();
   assert.equal(result.tronWeb.address.fromHex(result.routerAddress),SUNSWAP_V2_MAINNET_ROUTER);
+}));
+
+test("uses the published SunSwap V2 Nile router without a per-token setting", () => withEnv({
+  ...base,
+  TRON_NETWORK:"nile",
+  TRON_CHAIN_ID:"0x123",
+  TRON_RPC_URL:"https://api.nile.example"
+}, () => {
+  const result=getSunSwapV2RouterAddress();
+  assert.equal(result.tronWeb.address.fromHex(result.routerAddress),SUNSWAP_V2_NILE_ROUTER);
 }));
 
 test("requires one network-level SunSwap router setting for non-Mainnet profiles", () => withEnv({
