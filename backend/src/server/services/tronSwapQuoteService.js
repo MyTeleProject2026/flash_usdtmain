@@ -9,14 +9,18 @@ function positiveRaw(value, field) {
   return raw;
 }
 
+const sameAddress = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+
 export function validateUniversalRouterQuote(body, { fromToken, toToken, amountIn }) {
   if (!body || body.code !== 0 || !Array.isArray(body.data)) {
     throw new Error(body?.message || "SUN.io could not find a valid swap route");
   }
   const requestedIn = positiveRaw(amountIn, "input amount");
-  const sameAddress = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
   const routes = body.data.filter(route => {
-    if (!Array.isArray(route?.tokens) || route.tokens.length < 2) return false;
+    if (!Array.isArray(route?.tokens) || route.tokens.length < 2 ||
+        !Array.isArray(route?.poolVersions) || !route.poolVersions.length ||
+        !Array.isArray(route?.poolFees) || route.poolFees.length < route.poolVersions.length ||
+        !Array.isArray(route?.poolKeys)) return false;
     if (!sameAddress(route.tokens[0], fromToken) || !sameAddress(route.tokens.at(-1), toToken)) return false;
     if (String(route.amountInRaw || "") !== requestedIn) return false;
     if (route.containsUnverifiedHook === true) return false;
@@ -38,10 +42,6 @@ export function validateUniversalRouterQuote(body, { fromToken, toToken, amountI
 }
 
 export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, slippageBips = 50, fetchImpl = fetch }) {
-  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(fromToken)) ||
-      !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(toToken))) {
-    throw new Error("Valid TRON token contract addresses are required for a swap quote");
-  }
   positiveRaw(amountIn, "input amount");
   if (!Number.isInteger(slippageBips) || slippageBips < 1 || slippageBips > 500) {
     throw new Error("slippageBips must be an integer from 1 to 500");
@@ -66,3 +66,49 @@ export async function getUniversalRouterQuote({ fromToken, toToken, amountIn, sl
   const body = await response.json();
   return validateUniversalRouterQuote(body, { fromToken, toToken, amountIn });
 }
+
+export async function buildUniversalRouterTransaction({ tronWeb, route, ownerAddress, routerAddress, feeLimit, now = Date.now() }) {
+  if (!tronWeb?.isAddress?.(ownerAddress) || !tronWeb?.isAddress?.(routerAddress)) {
+    throw new Error("Valid TRON owner and Universal Router addresses are required");
+  }
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error("A positive configured TRON fee limit is required");
+  if (!route || !Array.isArray(route.tokens) || !Array.isArray(route.poolVersions) ||
+      !Array.isArray(route.poolFees) || !Array.isArray(route.poolKeys)) {
+    throw new Error("A complete validated SUN.io route is required to build a swap");
+  }
+  const { parseRouteAPIResponse, TradePlanner, Address } = await import("@sun-protocol/universal-router-sdk");
+  const trade = parseRouteAPIResponse(route, false);
+  if (trade.minimumAmountOut !== BigInt(route.amountOutMinimumRaw)) {
+    throw new Error("SUN.io SDK minimum output does not match the validated quote");
+  }
+  trade.recipient = new Address(ownerAddress);
+  const planner = new TradePlanner([trade]);
+  planner.encode();
+  if (typeof planner.commands !== "string" || !/^0x[0-9a-f]+$/i.test(planner.commands) ||
+      !Array.isArray(planner.inputs) || !planner.inputs.length ||
+      planner.inputs.some(input => typeof input !== "string" || !/^0x[0-9a-f]*$/i.test(input))) {
+    throw new Error("SUN.io SDK returned invalid Universal Router command encoding");
+  }
+  const deadline = Math.floor(now / 1000) + 120;
+  const built = await tronWeb.transactionBuilder.triggerSmartContract(
+    routerAddress,
+    "execute(bytes,bytes[],uint256)",
+    { feeLimit, callValue: 0, shouldPollResponse: false },
+    [
+      { type: "bytes", value: planner.commands },
+      { type: "bytes[]", value: planner.inputs },
+      { type: "uint256", value: String(deadline) }
+    ],
+    ownerAddress
+  );
+  if (!built?.result?.result || !built.transaction?.txID || !built.transaction?.raw_data) {
+    throw new Error("Configured TRON RPC did not build the unsigned Universal Router transaction");
+  }
+  const call = built.transaction.raw_data.contract?.[0]?.parameter?.value || {};
+  const actualTarget = call.contract_address ? tronWeb.address.fromHex(call.contract_address) : "";
+  if (actualTarget !== routerAddress) throw new Error("Unsigned swap transaction targets an unexpected contract");
+  return { transaction: built.transaction, deadline, commands: planner.commands, inputs: planner.inputs };
+}
+
+export const SUN_TRON_MAINNET_UNIVERSAL_ROUTER = "TQqgNg13s2DjvXhW1ky4v6TsR8wZGvb7Y4";
+export const SUN_TRON_MAINNET_PERMIT2 = "TTJxU3P8rHycAyFY4kVtGNfmnMH4ezcuM9";
