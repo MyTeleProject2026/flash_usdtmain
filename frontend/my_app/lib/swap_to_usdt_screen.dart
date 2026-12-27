@@ -305,7 +305,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       if (_policyLoading) const VexaNotice(message: 'Checking Render swap permissions…', icon: Icons.hourglass_top_rounded),
       if (!_policyLoading && !_quotesEnabled) const VexaNotice(message: 'Swap quotes are disabled by Render. Enable TRON_SWAP_QUOTES_ENABLED after verifying the Mainnet RPC and USDT contract.', icon: Icons.lock_outline_rounded),
       if (!_policyLoading && _quotesEnabled && !_swapsEnabled) const VexaNotice(message: 'Quote lookup is available, but swap transactions are disabled by Render. Transaction signing and broadcast remain locked.', icon: Icons.lock_outline_rounded),
-      TextField(controller: _contract, readOnly: _approvalPending, style: const TextStyle(color: Colors.white), onChanged: (_) => _invalidateQuote(),
+      TextField(controller: _contract, readOnly: _approvalPending || _pendingSwapTxID != null, style: const TextStyle(color: Colors.white), onChanged: (_) => _invalidateQuote(),
         decoration: const InputDecoration(labelText: 'Input TRC-20 contract address', helperText: 'Import/register this token in VexaWallet before authorizing it.')),
       const SizedBox(height: 12),
       TextField(controller: _amount, readOnly: _approvalPending, style: const TextStyle(color: Colors.white), keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => _invalidateQuote(),
@@ -325,7 +325,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         onChanged: _busy ? null : (value) => setState(() { _slippageBips = value ?? 50; _quote = null; _prepared = null; _authorizationReady = false; _approvalPending = false; _pendingApprovalStage = null; _pendingApprovalTxID = null; }),
       ),
       const SizedBox(height: 14),
-      OutlinedButton.icon(onPressed: _busy || !_quotesEnabled ? null : _getQuote,
+      OutlinedButton.icon(onPressed: _busy || !_quotesEnabled || _pendingSwapTxID != null ? null : _getQuote,
         icon: const Icon(Icons.search_rounded), label: const Text('Get live swap quote')),
       if (_quote != null) ...[
         const SizedBox(height: 14),
