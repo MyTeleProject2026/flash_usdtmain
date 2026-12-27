@@ -399,6 +399,13 @@ export const getSwapAllowance=asyncHandler(async(req,res)=>{
   token.contract.allowance(owner,SUN_TRON_MAINNET_PERMIT2).call(),
   readPermit2Allowance(web,owner,token.contractAddress,SUN_TRON_MAINNET_UNIVERSAL_ROUTER)
  ]);
+ const pendingStatuses=["prepared","signing","signed","broadcasting","broadcast_unknown","submitted"];
+ const pendingFilter={$or:[{expiresAt:{$gt:new Date()}},{status:{$in:["broadcasting","broadcast_unknown","submitted"]}}]};
+ const [pendingTokenApproval,pendingPermit2Approval,pendingSwap]=await Promise.all([
+  PreparedTransaction.findOne({userId:req.user._id,action:"approve",network:config.network,signerAddress:owner,contractAddress:token.contractAddress,"operation.spenderAddress":SUN_TRON_MAINNET_PERMIT2,status:{$in:pendingStatuses},...pendingFilter}).sort({createdAt:-1}),
+  PreparedTransaction.findOne({userId:req.user._id,action:"permit2-approve",network:config.network,signerAddress:owner,"operation.tokenAddress":token.contractAddress,status:{$in:pendingStatuses},...pendingFilter}).sort({createdAt:-1}),
+  PreparedTransaction.findOne({userId:req.user._id,action:"swap",network:config.network,signerAddress:owner,"operation.inputContractAddress":token.contractAddress,status:{$in:pendingStatuses},...pendingFilter}).sort({createdAt:-1})
+ ]);
  const required=amountRaw?BigInt(amountRaw):0n,now=BigInt(Math.floor(Date.now()/1000));
  res.json({
   network:config.network,ownerAddress:owner,tokenContractAddress:token.contractAddress,
@@ -406,7 +413,13 @@ export const getSwapAllowance=asyncHandler(async(req,res)=>{
   tokenAllowanceRaw:String(tokenAllowance),permit2AllowanceRaw:permitAllowance.amount.toString(),
   permit2Expiration:permitAllowance.expiration.toString(),requiredAmountRaw:amountRaw||null,
   tokenApprovalRequired:required>0n&&BigInt(String(tokenAllowance))<required,
-  permit2ApprovalRequired:required>0n&&(permitAllowance.amount<required||permitAllowance.expiration<now+30n)
+  permit2ApprovalRequired:required>0n&&(permitAllowance.amount<required||permitAllowance.expiration<now+30n),
+  pendingTokenApprovalTxID:pendingTokenApproval?.txID??null,
+  pendingTokenApprovalStatus:pendingTokenApproval?.status??null,
+  pendingPermit2ApprovalTxID:pendingPermit2Approval?.txID??null,
+  pendingPermit2ApprovalStatus:pendingPermit2Approval?.status??null,
+  pendingSwapTxID:pendingSwap?.txID??null,
+  pendingSwapStatus:pendingSwap?.status??null
  });
 });
 export const preparePermit2Approval=asyncHandler(async(req,res)=>{
