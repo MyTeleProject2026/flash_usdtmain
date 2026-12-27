@@ -1,5 +1,9 @@
 # VexaWallet TRON token-to-USDT swaps
 
+## Runtime
+
+Backend runtime requires Node.js 22.23.4 or later for the SUN Universal Router SDK.
+
 ## Scope and safety
 
 The swap integration uses SUN.io's Universal Router on **TRON Mainnet only**. It converts an imported TRC-20 token to the canonical TRON USDT contract only when SUN.io returns a route with available liquidity. A displayed token price or a quote is not a redemption promise.
