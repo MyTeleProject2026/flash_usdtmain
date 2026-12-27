@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateUniversalRouterQuote, getUniversalRouterQuote, buildUniversalRouterTransaction, SUN_TRON_MAINNET_UNIVERSAL_ROUTER } from "../src/server/services/tronSwapQuoteService.js";
+import { validateUniversalRouterQuote, getUniversalRouterQuote, buildUniversalRouterTransaction, getNetTokenTransferReceived, SUN_TRON_MAINNET_UNIVERSAL_ROUTER } from "../src/server/services/tronSwapQuoteService.js";
 
 const from = "TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR";
 const to = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
@@ -108,4 +108,50 @@ test("encodes a validated TRC-20 route into an unsigned Universal Router transac
   assert.equal(call[3][1].value.length, 2);
   assert.equal(result.transaction.txID, "a".repeat(64));
   assert.equal(result.deadline, 1700000120);
+});
+
+test("counts net USDT transfers to the wallet and ignores unrelated logs", () => {
+  const token = "41" + "1".repeat(40);
+  const owner = "41" + "2".repeat(40);
+  const other = "41" + "3".repeat(40);
+  const toTopic = value => "0x" + value.slice(2).padStart(64, "0");
+  const transfer = (fromAddress, toAddress, amount, contract = token) => ({
+    address: contract,
+    topics: [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      toTopic(fromAddress),
+      toTopic(toAddress)
+    ],
+    data: "0x" + BigInt(amount).toString(16).padStart(64, "0")
+  });
+  const tronWeb = { address: { toHex: value => value } };
+  const logs = [
+    transfer(other, owner, 1000n),
+    transfer(owner, other, 100n),
+    transfer(other, owner, 500n, "41" + "4".repeat(40)),
+    transfer(other, other, 300n),
+    { address: token, topics: [], data: "0x00" }
+  ];
+  assert.equal(
+    getNetTokenTransferReceived(logs, { tokenContractAddress: token, recipientAddress: owner, tronWeb }),
+    900n
+  );
+});
+
+test("never reports negative net token receipt", () => {
+  const token = "41" + "1".repeat(40);
+  const owner = "41" + "2".repeat(40);
+  const other = "41" + "3".repeat(40);
+  const topic = value => "0x" + value.slice(2).padStart(64, "0");
+  const log = {
+    address: token,
+    topics: [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      topic(owner), topic(other)
+    ],
+    data: "0x" + (500n).toString(16).padStart(64, "0")
+  };
+  assert.equal(getNetTokenTransferReceived([log], {
+    tokenContractAddress: token, recipientAddress: owner, tronWeb: { address: { toHex: value => value } }
+  }), 0n);
 });
