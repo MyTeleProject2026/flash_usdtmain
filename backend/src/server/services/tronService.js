@@ -85,10 +85,13 @@ export function getNetworkConfig(networkOverride = null) {
     throw new Error("TRON_FEE_LIMIT must be a positive safe integer");
   }
   const apiValue = String(process.env.TRON_API_URL || "").trim();
-  if (apiValue) {
-    let apiUrl;
-    try { apiUrl = new URL(apiValue); } catch { throw new Error("TRON_API_URL must be a valid HTTPS URL"); }
-    if (apiUrl.protocol !== "https:") throw new Error("TRON_API_URL must use HTTPS");
+  const historyApiValue = String(process.env.TRON_HISTORY_API_URL || apiValue).trim();
+  for (const [name, value] of [["TRON_API_URL", apiValue], ["TRON_HISTORY_API_URL", historyApiValue]]) {
+    if (!value) continue;
+    let parsed;
+    try { parsed = new URL(value); } catch { throw new Error(`${name} must be a valid HTTPS URL`); }
+    if (parsed.protocol !== "https:") throw new Error(`${name} must use HTTPS`);
+    if (parsed.search || parsed.hash) throw new Error(`Keep provider credentials out of ${name}. Configure API keys in their dedicated Render variables.`);
   }
   const providerApiKeyEnv = String(process.env.TRON_API_KEY ? "TRON_API_KEY" : "").trim();
   const providerApiKeyHeader = String(process.env.TRON_API_KEY_HEADER || "").trim();
@@ -98,6 +101,7 @@ export function getNetworkConfig(networkOverride = null) {
     chainId,
     fullHost: stripTrailingSlashes(rpcUrl.toString()),
     apiUrl: stripTrailingSlashes(apiValue),
+    historyApiUrl: stripTrailingSlashes(historyApiValue),
     contractAddress: String(process.env.TRON_CONTRACT_ADDRESS || "").trim(),
     decimals,
     feeLimit,
@@ -450,7 +454,7 @@ async function readHistoryJson(response, source) {
     error.status = response.status === 429 ? 429 : 502;
     error.expose = true;
     if (response.status === 401 || response.status === 403) {
-      error.message = `TRON ${source} history API rejected authentication (HTTP ${response.status}). Check TRON_API_URL, TRON_HISTORY_API_KEY, and TRON_HISTORY_API_KEY_HEADER in Render.`;
+      error.message = `TRON ${source} history API rejected authentication (HTTP ${response.status}). Check TRON_HISTORY_API_URL, TRON_HISTORY_API_KEY, and TRON_HISTORY_API_KEY_HEADER in Render.`;
     }
     error.retryAfter = response.headers.get("retry-after") || null;
     throw error;
@@ -467,7 +471,7 @@ async function readHistoryJson(response, source) {
   try {
     return JSON.parse(body);
   } catch {
-    const error = new Error(`TRON ${source} history API returned invalid JSON (HTTP ${response.status}). Check the configured TRON_API_URL/provider response.`);
+    const error = new Error(`TRON ${source} history API returned invalid JSON (HTTP ${response.status}). Check the configured TRON_HISTORY_API_URL/provider response.`);
     error.status = 502;
     throw error;
   }
@@ -488,13 +492,13 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.apiUrl, "history") };
-  if (!config.apiUrl) {
-    const error = new Error("TRON_API_URL must be configured in Render to enable transaction history");
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.historyApiUrl, "history") };
+  if (!config.historyApiUrl) {
+    const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
     error.status = 503;
     throw error;
   }
-  const baseWithNoSlash = stripTrailingSlashes(config.apiUrl);
+  const baseWithNoSlash = stripTrailingSlashes(config.historyApiUrl);
   const base = baseWithNoSlash.toLowerCase().endsWith("/v1") ? baseWithNoSlash.slice(0, -3) : baseWithNoSlash;
   const addressPath = encodeURIComponent(address);
   const urls = [
@@ -514,7 +518,7 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     const rateLimited = results
       .map(result => result.status === "rejected" ? result.reason : null)
       .find(reason => reason?.status === 429);
-    const error = new Error(`Both TRON history endpoints failed. Check TRON_API_URL for the selected network. ${warnings.map(x => x.message).join("; ")}`);
+    const error = new Error(`Both TRON history endpoints failed. Check TRON_HISTORY_API_URL for the selected network. ${warnings.map(x => x.message).join("; ")}`);
     // Preserve provider throttling so the API client can back off instead of
     // turning an upstream 429 into a misleading gateway error.
     error.status = rateLimited ? 429 : 502;
