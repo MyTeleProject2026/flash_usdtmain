@@ -747,6 +747,7 @@ export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, acti
 
 
 export const SUNSWAP_V2_MAINNET_ROUTER = "TNJVzGqKBWkJxJB5XYSqGAwUTV15U24pPq";
+export const SUNSWAP_V2_NILE_ROUTER = "TYMjxCXfqLpMWW1QToP6hbcjpion7EE25p";
 export const SUNSWAP_V2_WTRX_MAINNET = "TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR";
 export const SUNSWAP_V2_ROUTER_ABI = [
   { constant: true, inputs: [{ name: "amountIn", type: "uint256" }, { name: "path", type: "address[]" }], name: "getAmountsOut", outputs: [{ name: "amounts", type: "uint256[]" }], payable: false, stateMutability: "view", type: "function" },
@@ -756,7 +757,8 @@ export const SUNSWAP_V2_ROUTER_ABI = [
 export function getSunSwapV2RouterAddress(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
   const configured = String(getNetworkEnvValue("TRON_SUNSWAP_V2_ROUTER", config.network, "") || "").trim();
-  const router = configured || (String(config.network).toLowerCase() === "mainnet" ? SUNSWAP_V2_MAINNET_ROUTER : "");
+  const defaults = { mainnet: SUNSWAP_V2_MAINNET_ROUTER, nile: SUNSWAP_V2_NILE_ROUTER };
+  const router = configured || defaults[String(config.network).toLowerCase()] || "";
   if (!router) {
     const error = new Error("SunSwap V2 router is not configured for this network. Set TRON_SUNSWAP_V2_ROUTER for this network profile.");
     error.status = 503;
