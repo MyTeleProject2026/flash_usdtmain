@@ -155,8 +155,10 @@ class _HomeScreenState extends State<HomeScreen>{
     if(results[3]!=null){
      final configured=results[3]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
-     _customTokenRegistrationEnabled=results[3]!['customTokenRegistrationEnabled']==true;
     }
+    // Custom-token registration is a separate authenticated capability. It
+    // must not depend on the optional configured-token discovery/read route.
+    _customTokenRegistrationEnabled=capabilityResult?['customTokenRegistration']==true;
     _capabilities=capabilityResult;
     _customTokens=savedCustomTokens;
     _tokenBalances=tokenBalanceResults;
@@ -349,7 +351,7 @@ class _HomeScreenState extends State<HomeScreen>{
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
               labelText: 'Configured token contracts',
-              helperText: 'Choose a token configured by the platform operator.',
+              helperText: 'Choose a configured token or enter a verified TRC-20 contract address.',
               prefixIcon: Icon(Icons.token_rounded),
             ),
             items: availableTokens.where((item)=>item['available']!=false).map((item){
