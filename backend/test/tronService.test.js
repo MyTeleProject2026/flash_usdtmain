@@ -88,6 +88,19 @@ test("generic provider API key and header are used for configured RPC", () => wi
   assert.deepEqual(getProviderHeaders("operator-network", "https://rpc.operator.example"), {"X-Provider-Key":"provider-secret"});
 }));
 
+test("normalizes an incorrectly named TronGrid API key header to its required header", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X-Provider-Key"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://api.trongrid.io"),
+    {"TRON-PRO-API-KEY":"provider-secret"}
+  );
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://nile.trongrid.io", "history"),
+    {"TRON-PRO-API-KEY":"provider-secret"}
+  );
+}));
+
 test("history and RPC share the primary Render API key and header", () => withEnv({
   ...base, TRON_API_URL:"https://api.trongrid.io",
   TRON_API_KEY:"shared-render-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY",
