@@ -376,6 +376,32 @@ const assertSwapMainnet=async(config,web)=>{
  const genesis=await web.trx.getBlockByNumber(0);
  if(!/^[0-9a-f]{64}$/i.test(String(genesis?.blockID||""))||!String(genesis.blockID).toLowerCase().endsWith("2b6653dc")) { const error=new Error("Configured RPC genesis block does not match TRON Mainnet; swap preparation is blocked");error.status=409;throw error; }
 };
+export const getSwapAllowance=asyncHandler(async(req,res)=>{
+ const config=getNetworkConfig(req.query.network),web=getTronWeb(config.network);
+ await assertSwapMainnet(config,web);
+ if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap quote and allowance reads are disabled by Render environment settings"});
+ const tokenAddress=String(req.query.contractAddress||"").trim(),amountRaw=String(req.query.amountRaw||"").trim();
+ if(!web.isAddress(tokenAddress))return res.status(400).json({message:"A valid TRC-20 input contract address is required"});
+ if(amountRaw&&(!/^[1-9][0-9]*$/.test(amountRaw)||BigInt(amountRaw)>=(1n<<160n)))return res.status(400).json({message:"amountRaw must be a positive uint160 integer"});
+ const owner=resolveAccountWallet(req,web,req.user.walletAddress);
+ const registered=isUserRegisteredCustomToken({customTokens:req.user?.customTokens,contractAddress:tokenAddress,network:config.network,tronWeb:web});
+ const configured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(tokenAddress).toLowerCase());
+ if(!registered&&!configured)return res.status(403).json({message:"Import this token into the authenticated VexaWallet account before checking swap allowances"});
+ const token=await getTokenContract(tokenAddress,config.network,{enforceAllowlist:false});
+ const [tokenAllowance,permitAllowance]=await Promise.all([
+  token.contract.allowance(owner,SUN_TRON_MAINNET_PERMIT2).call(),
+  readPermit2Allowance(web,owner,token.contractAddress,SUN_TRON_MAINNET_UNIVERSAL_ROUTER)
+ ]);
+ const required=amountRaw?BigInt(amountRaw):0n,now=BigInt(Math.floor(Date.now()/1000));
+ res.json({
+  network:config.network,ownerAddress:owner,tokenContractAddress:token.contractAddress,
+  permit2Address:SUN_TRON_MAINNET_PERMIT2,routerAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,
+  tokenAllowanceRaw:String(tokenAllowance),permit2AllowanceRaw:permitAllowance.amount.toString(),
+  permit2Expiration:permitAllowance.expiration.toString(),requiredAmountRaw:amountRaw||null,
+  tokenApprovalRequired:required>0n&&BigInt(String(tokenAllowance))<required,
+  permit2ApprovalRequired:required>0n&&(permitAllowance.amount<required||permitAllowance.expiration<now+30n)
+ });
+});
 export const preparePermit2Approval=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
  await assertSwapMainnet(config,web);
