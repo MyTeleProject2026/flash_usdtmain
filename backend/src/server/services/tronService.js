@@ -413,7 +413,7 @@ export async function verifyApprovalAllowance({ contract, ownerAddress, spenderA
   if (!contract || typeof contract.allowance !== "function") {
     throw new Error("TRC-20 contract does not expose allowance(owner, spender)");
   }
-  if (!/^\\d+$/.test(String(expectedAllowanceRaw ?? ""))) {
+  if (!/^\d+$/.test(String(expectedAllowanceRaw ?? ""))) {
     throw new Error("Prepared approval amount is missing or invalid");
   }
   const actual = await contract.allowance(ownerAddress, spenderAddress).call();
