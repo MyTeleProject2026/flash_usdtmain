@@ -324,6 +324,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
 export const getSwapQuote=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",req.query.network,false))return res.status(403).json({message:"TRON swap quotes are disabled by Render environment settings"});
  const config=getNetworkConfig(req.query.network),web=getTronWeb(config.network);
+ await assertSwapMainnet(config,web);
  const owner=resolveAccountWallet(req,web,req.query.address);
  const inputAddress=String(req.query.contractAddress||"").trim();
  const amountInRaw=String(req.query.amountRaw||"").trim();
@@ -719,14 +720,14 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     const transferTopic="ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
     let received=0n;
     for(const log of Array.isArray(info.log)?info.log:[]){
-      const logAddress=String(log.address||"").replace(/^41/i,"").replace(/^0x/i,"").toLowerCase();
+      const logAddress=String(log.address||"").replace(/^0x/i,"").replace(/^41/i,"").toLowerCase();
       const topics=Array.isArray(log.topics)?log.topics.map(value=>String(value||"").replace(/^0x/i,"").toLowerCase()):[];
       if(logAddress!==outputHex||topics[0]!==transferTopic||topics.length<3||topics[2].slice(-40)!==ownerHex)continue;
       const data=String(log.data||"").replace(/^0x/i,"");
       if(/^[0-9a-f]{64}$/i.test(data))received+=BigInt("0x"+data);
     }
     const minimum=BigInt(operation.amountOutMinimumRaw||"0");
-    effectVerification={verified:received>=minimum,receivedRaw:received.toString(),minimumRaw:minimum.toString(),outputContractAddress:operation.outputContractAddress,recipientAddress:prepared.signerAddress};
+    effectVerification={verified:received>=minimum,receivedRaw:received.toString(),receivedAmount:formatUnits(received,Number(operation.outputDecimals||6)),minimumRaw:minimum.toString(),outputContractAddress:operation.outputContractAddress,recipientAddress:prepared.signerAddress};
     if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
