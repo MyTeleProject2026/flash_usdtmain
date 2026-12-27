@@ -22,6 +22,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   bool _policyLoading = true;
   bool _authorizationReady = false;
   bool _approvalPending = false;
+  String? _pendingApprovalStage;
   String? _message;
   bool? _confirmed;
   int _slippageBips = 50;
@@ -70,6 +71,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       _prepared = null;
       _authorizationReady = false;
       _approvalPending = false;
+      _pendingApprovalStage = null;
       _amountRaw = null;
       _message = null;
       _confirmed = null;
@@ -89,7 +91,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
   }
 
   Future<void> _getQuote() async {
-    setState(() { _busy = true; _message = null; _confirmed = null; _prepared = null; _authorizationReady = false; _approvalPending = false; });
+    setState(() { _busy = true; _message = null; _confirmed = null; _prepared = null; _authorizationReady = false; _approvalPending = false; _pendingApprovalStage = null; });
     try {
       if (!_quotesEnabled) throw Exception('Swap quotes are disabled by the Render operator.');
       final raw = await _readAmountRaw();
@@ -133,6 +135,7 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         final confirmed = result['confirmed'] == true;
         setState(() {
           _approvalPending = !confirmed;
+          _pendingApprovalStage = confirmed ? null : result['stage']?.toString();
           _message = confirmed
               ? '${result['stage']} confirmed on-chain: ${result['transactionHash']}. Select Authorize next step again to check the remaining permission.'
               : '${result['message'] ?? 'Approval submitted but not yet confirmed.'} Transaction ID: ${result['transactionHash'] ?? 'Unavailable'}';
@@ -155,12 +158,23 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _approvalPending = false;
-        _authorizationReady = status['tokenApprovalRequired'] != true &&
-            status['permit2ApprovalRequired'] != true;
+        final tokenApprovalRequired = status['tokenApprovalRequired'] == true;
+        final permit2ApprovalRequired = status['permit2ApprovalRequired'] == true;
+        final stillPending = _pendingApprovalStage == 'token-approval'
+            ? tokenApprovalRequired
+            : _pendingApprovalStage == 'permit2-approval'
+                ? permit2ApprovalRequired
+                : false;
+        if (!stillPending) _pendingApprovalStage = null;
+        _approvalPending = stillPending;
+        _authorizationReady = !tokenApprovalRequired && !permit2ApprovalRequired;
         _message = _authorizationReady
             ? 'Both required approvals are confirmed and ready.'
-            : 'The approval is not visible on-chain yet. Wait for confirmation, then check again. No duplicate approval was sent.';
+            : stillPending
+                ? 'The submitted approval is not visible on-chain yet. Wait for confirmation, then check again. No duplicate approval was sent.'
+                : tokenApprovalRequired
+                    ? 'The token approval is still required. Continue with the exact-amount approval.'
+                    : 'The token approval is confirmed. Continue with the time-limited Permit2 approval.';
       });
     } catch (error) {
       if (mounted) setState(() => _message = error.toString().replaceFirst('Exception: ', ''));
