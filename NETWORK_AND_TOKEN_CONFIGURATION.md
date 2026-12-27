@@ -2,13 +2,15 @@
 
 The backend does not select a particular chain or provider in source code. Render environment variables are the operator-controlled source of truth.
 
-## Switch standard TRON profiles using booleans
+## Configure and select TRON network profiles
 
-You may leave your current `TRON_NETWORKS_JSON` value in place. Configure `TRON_NETWORK_MAINNET_ENABLED`, `TRON_NETWORK_NILE_ENABLED`, and `TRON_NETWORK_SHASTA_ENABLED`; exactly one must be `true`. The backend automatically chooses that profile and merges it with any existing JSON profile data. You do not need to change `TRON_NETWORK` or edit the JSON when switching among these standard profiles. Keep `TRON_NETWORK_ENABLED=true` and the relevant class gate(s) enabled. Set both class gates true if you want future mainnet/testnet switching to require changing only the three profile booleans.
+For multiple networks, define `TRON_NETWORKS_JSON` as a non-empty JSON array. Every entry must have a unique `network` label, its own `enabled: true` setting, an HTTPS `rpcUrl`, and a `chainId`. The selected profile is the value of `TRON_NETWORK`, or the explicit `network` supplied to an API request. A profile marked `enabled: false` is unavailable. The backend does not infer or automatically choose a network from separate Mainnet/Nile/Shasta boolean switches.
 
-For example, Nile active: mainnet=false, Nile=true, Shasta=false. To switch to mainnet, set mainnet=true and Nile/Shasta=false. If none or more than one profile switch is true, the backend rejects selection rather than guessing. These switches do not enable transactions; keep `TRON_WRITES_ENABLED` and every operation-specific write flag false unless separately authorized.
+Each profile can supply its own REST/history URLs, contract address, decimals, fee limit, token pricing settings, and fallback `permissions` map. Per-profile Render variables use names such as `TRON_MAINNET_RPC_URL` and `TRON_NILE_TRANSFER_ENABLED`; the suffix form, such as `TRON_TRANSFER_ENABLED_NILE`, is also supported. Network-specific permission variables take precedence over generic Render variables, which take precedence over the profile JSON permission map.
 
-Per-profile RPCs use the existing `SWIFTNODES_TRON_RPC_URL`, `SWIFTNODES_TRON_NILE_RPC_URL`, and `SWIFTNODES_TRON_SHASTA_RPC_URL` variables (with the documented dedicated fallback for Nile). Optional `TRON_CHAIN_ID_MAINNET/NILE/SHASTA`, `TRON_API_URL_MAINNET/NILE/SHASTA`, and `TRON_CONTRACT_ADDRESS_MAINNET/NILE/SHASTA` keep chain metadata and contracts isolated. Do not reuse a mainnet token contract on testnet.
+If `TRON_NETWORKS_JSON` is not set, the backend uses the legacy single-network variables (`TRON_NETWORK`, `TRON_NETWORK_ENABLED`, `TRON_RPC_URL`, `TRON_API_URL`, `TRON_CHAIN_ID`, and `TRON_CONTRACT_ADDRESS`). In this legacy mode, `TRON_NETWORK_ENABLED=true` is required. The multi-profile mode instead relies on each profile's `enabled` property and does not use the legacy global network switch.
+
+Do not reuse a Mainnet token contract on a test network. Keep provider credentials in Render secrets, not in profile JSON or URLs.
 
 ## Select an active network profile
 
