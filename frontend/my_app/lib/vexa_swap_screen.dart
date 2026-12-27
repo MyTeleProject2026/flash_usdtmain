@@ -68,7 +68,12 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       if(available==null||available<BigInt.parse(raw))throw Exception('The input-token balance is unavailable or insufficient.');
       final q=await auth.getVexaSwapQuote(tokenIn:addr(a),tokenOut:addr(b),amountInRaw:raw,signerAddress:wallet);
       if(!mounted)return;
-      setState(()=>{_quote=q,_quotedAmount=_amount.text.trim(),_error=null,_message=null});
+      setState(() {
+        _quote=q;
+        _quotedAmount=_amount.text.trim();
+        _error=null;
+        _message=null;
+      });
     }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_busy=false);}
   }
@@ -107,7 +112,11 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
   Widget selector(String label,String? value,ValueChanged<String?> changed)=>DropdownButtonFormField<String>(
     value:value,isExpanded:true,dropdownColor:VexaColors.panel,decoration:InputDecoration(labelText:label),
     items:_tokens.map((t)=>DropdownMenuItem(value:addr(t),child:Text(symbol(t)+' · '+(t['name']?.toString()??'Token'),overflow:TextOverflow.ellipsis))).toList(),
-    onChanged:_busy?null:(v)=>setState(()=>{changed(v),_quote=null,_error=null}),
+    onChanged:_busy?null:(v)=>setState(() {
+      changed(v);
+      _quote=null;
+      _error=null;
+    }),
   );
   @override Widget build(BuildContext context){
     final q=_quote,a=token(_from),b=token(_to);
@@ -126,7 +135,10 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
           TextField(controller:_amount,style:const TextStyle(color:Colors.white),keyboardType:const TextInputType.numberWithOptions(decimal:true),onChanged:(_){if(_quote!=null)setState(()=>_quote=null);},decoration:const InputDecoration(labelText:'Amount')),
           const SizedBox(height:12),selector('Receive token',_to,(v)=>_to=v),
           const SizedBox(height:12),
-          DropdownButtonFormField<int>(value:_slippage,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Slippage tolerance'),items:const [50,100,300,500].map((v)=>DropdownMenuItem(value:v,child:Text('${v/100}%'))).toList(),onChanged:(v){if(v!=null)setState(()=>{_slippage=v,_quote=null});}),
+          DropdownButtonFormField<int>(value:_slippage,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Slippage tolerance'),items:const [50,100,300,500].map((v)=>DropdownMenuItem(value:v,child:Text('${v/100}%'))).toList(),onChanged:(v){if(v!=null)setState(() {
+              _slippage=v;
+              _quote=null;
+            });}),
           const SizedBox(height:14),
           FilledButton.icon(onPressed:_busy||_tokens.length<2?null:quote,icon:const Icon(Icons.calculate_outlined),label:Text(_busy?'Loading…':'Get on-chain quote')),
         ])),
