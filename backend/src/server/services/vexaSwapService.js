@@ -95,7 +95,7 @@ async function discoverGraph(web,config) {
   }
   return {graph,poolCount:poolAddresses.length};
 }
-function findPaths(graph,start,end,maxHops=4,maxRoutes=20) {
+export function findVexaSwapPaths(graph,start,end,maxHops=4,maxRoutes=20) {
   const found=[];
   const walk=(current,path,pools,seen)=>{
     if(found.length>=maxRoutes)return;
@@ -137,7 +137,7 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,s
     error.status=400;error.expose=true;throw error;
   }
   const {graph,poolCount}=await discoverGraph(web,config);
-  const routes=findPaths(graph,input,output,4,40);
+  const routes=findVexaSwapPaths(graph,input,output,4,40);
   if(!routes.length) {
     const error=new Error("No VexaSwap liquidity route exists between these contracts. A pool path with real reserves must be created and funded first.");
     error.status=404;error.expose=true;throw error;
@@ -192,6 +192,11 @@ export async function buildUnsignedVexaSwap({tokenIn,tokenOut,amountInRaw,minAmo
   const bps=Number(slippageBps);
   if(!Number.isInteger(bps)||bps<1||bps>5000) {
     const error=new Error("Slippage tolerance must be between 1 and 5000 basis points.");
+    error.status=400;error.expose=true;throw error;
+  }
+  const calculatedMinimum=quotedOut*BigInt(10000-bps)/10000n;
+  if(minOut<calculatedMinimum) {
+    const error=new Error("Minimum output is below the selected slippage protection. Recalculate the minimum output from the latest quote.");
     error.status=400;error.expose=true;throw error;
   }
   const deadline= Math.floor(Date.now()/1000)+Math.min(3600,Math.max(60,Number(deadlineSeconds)||1200));
