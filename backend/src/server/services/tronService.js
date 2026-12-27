@@ -2,6 +2,7 @@ import TronWeb from "tronweb";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const serviceDirectory = path.dirname(fileURLToPath(import.meta.url));
 const tokenDevArtifactsDirectory = path.resolve(serviceDirectory, "../../../../token_dev/build/contracts");
@@ -538,10 +539,22 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     throw error;
   }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
-  const cacheKey = `${config.network}:${address.toLowerCase()}:${safeLimit}`;
+  const historyHeaders = getProviderHeaders(config.network, config.historyApiUrl, "history");
+  const historyHeaderName = Object.keys(historyHeaders)[0] || "";
+  const historyCredentialFingerprint = historyHeaderName
+    ? createHash("sha256").update(String(historyHeaders[historyHeaderName])).digest("hex")
+    : "anonymous";
+  const cacheKey = JSON.stringify([
+    config.network,
+    config.historyApiUrl.toLowerCase(),
+    address.toLowerCase(),
+    safeLimit,
+    historyHeaderName.toLowerCase(),
+    historyCredentialFingerprint
+  ]);
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, config.historyApiUrl, "history") };
+  const headers = { Accept: "application/json", ...historyHeaders };
   if (!config.historyApiUrl) {
     const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
     error.status = 503;
@@ -584,7 +597,10 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     const oldestKey = historyCache.keys().next().value;
     if (oldestKey) historyCache.delete(oldestKey);
   }
-  historyCache.set(cacheKey, { at: Date.now(), value });
+  // Do not cache partial provider responses: a failed native or TRC-20
+  // source must be retried on the next refresh rather than appearing empty
+  // for the full cache TTL.
+  if (native && trc20) historyCache.set(cacheKey, { at: Date.now(), value });
   return value;
 }
 
