@@ -8,6 +8,7 @@ test("does not assign one fixed operator valuation to every automatically discov
     customToken: null,
     network: "mainnet",
     globalMarketSource: "operator-configured",
+    allowGlobalOperatorPrice: false,
     globalPriceNetwork: "tron",
     globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
   });
