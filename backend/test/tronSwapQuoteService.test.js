@@ -19,12 +19,11 @@ test("accepts only exact token route and exact input amount", () => {
 });
 
 test("rejects wrong token endpoints, stale input and unverified hooks", () => {
-  const result = validateUniversalRouterQuote({ code: 0, data: [
+  assert.throws(() => validateUniversalRouterQuote({ code: 0, data: [
     route({ tokens: [to, from] }),
     route({ amountInRaw: "1000001" }),
     route({ containsUnverifiedHook: true })
-  ] }, { fromToken: from, toToken: to, amountIn: "1000000" });
-  assert.equal(result.length, 0);
+  ] }, { fromToken: from, toToken: to, amountIn: "1000000" }), /no usable route/);
 });
 
 test("rejects minimum output greater than quoted output", () => {
