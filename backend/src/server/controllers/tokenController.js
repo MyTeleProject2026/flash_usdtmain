@@ -330,7 +330,7 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
  const amountInRaw=String(req.query.amountRaw||"").trim();
  const slippageBips=Number(req.query.slippageBips??50);
  if(!web.isAddress(inputAddress))return res.status(400).json({message:"A valid TRC-20 input contract address is required"});
- if(!/^[1-9][0-9]*$/.test(amountInRaw)||BigInt(amountInRaw)>=2n**256n)return res.status(400).json({message:"amountRaw must be a positive uint256 integer in token base units"});
+ if(!/^[1-9][0-9]*$/.test(amountInRaw)||BigInt(amountInRaw)>=(1n<<160n))return res.status(400).json({message:"amountRaw must be a positive uint160 integer in token base units for Permit2"});
  if(!Number.isInteger(slippageBips)||slippageBips<1||slippageBips>500)return res.status(400).json({message:"slippageBips must be an integer from 1 to 500 (0.01% to 5%)"});
  const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
  if(!web.isAddress(usdtAddress))return res.status(503).json({message:"Set TRON_USDT_CONTRACT_ADDRESS in Render to the verified USDT contract for the configured TRON network"});
@@ -406,6 +406,7 @@ export const preparePermit2Approval=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
  await assertSwapMainnet(config,web);
  if(!networkFeatureEnabled("TRON_SWAP_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap transactions are disabled by Render environment settings"});
+ if(!networkFeatureEnabled("TRON_SWAP_QUOTES_ENABLED",config.network,false))return res.status(403).json({message:"TRON_SWAP_QUOTES_ENABLED must also be enabled before preparing Permit2 approval"});
  assertNetworkWritesEnabled("permit2-approve",config.network);
  if(config.feeLimit==null)return res.status(503).json({message:"TRON_FEE_LIMIT must be configured before preparing a Permit2 approval"});
  const tokenAddress=String(req.body?.contractAddress||"").trim(),amountRaw=String(req.body?.amountRaw||"").trim();
@@ -441,7 +442,7 @@ export const prepareSwapTransaction=asyncHandler(async(req,res)=>{
  const owner=resolveAccountWallet(req,web,req.user.walletAddress);
  const inputAddress=String(req.body?.contractAddress||"").trim(),amountRaw=String(req.body?.amountRaw||"").trim();
  const slippageBips=Number(req.body?.slippageBips??50);
- if(!web.isAddress(inputAddress)||!/^[1-9][0-9]*$/.test(amountRaw)||BigInt(amountRaw)>=(1n<<256n))return res.status(400).json({message:"A valid input token contract and positive uint256 amount are required"});
+ if(!web.isAddress(inputAddress)||!/^[1-9][0-9]*$/.test(amountRaw)||BigInt(amountRaw)>=(1n<<160n))return res.status(400).json({message:"A valid input token contract and positive uint160 amount are required for Permit2"});
  if(!Number.isInteger(slippageBips)||slippageBips<1||slippageBips>500)return res.status(400).json({message:"Slippage must be between 1 and 500 basis points"});
  const registered=isUserRegisteredCustomToken({customTokens:req.user?.customTokens,contractAddress:inputAddress,network:config.network,tronWeb:web});
  const configured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(inputAddress).toLowerCase());
