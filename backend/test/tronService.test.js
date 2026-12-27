@@ -105,6 +105,33 @@ test("generic provider API key and header are used for configured RPC", () => wi
   assert.deepEqual(getProviderHeaders("operator-network", "https://rpc.operator.example"), {"X-Provider-Key":"provider-secret"});
 }));
 
+test("normalizes quoted provider header names and a trailing colon", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:'"TRON-PRO-API-KEY":'
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://rpc.operator.example"),
+    {"TRON-PRO-API-KEY":"provider-secret"}
+  );
+}));
+
+test("accepts RFC-valid header field names containing token punctuation", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X_PROVIDER.Key"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://rpc.operator.example"),
+    {"X_PROVIDER.Key":"provider-secret"}
+  );
+}));
+
+test("rejects a secret or multiple fields mistakenly placed in the header-name setting", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"provider-secret"
+}, () => {
+  assert.throws(
+    () => getProviderHeaders("operator-network", "https://rpc.operator.example"),
+    /valid HTTP header name/
+  );
+}));
+
 test("history and RPC share the primary Render API key and header", () => withEnv({
   ...base, TRON_API_URL:"https://api.trongrid.io",
   TRON_API_KEY:"shared-render-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY",
