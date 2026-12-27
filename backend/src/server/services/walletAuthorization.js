@@ -6,9 +6,18 @@ function reject(status, message) {
   throw error;
 }
 
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalJson(value[key])]));
+  }
+  return value;
+}
+
 /**
- * Bind a wallet signature request to the exact transaction prepared for the
- * authenticated account, signer, network and chain. Returns its single call.
+ * Bind a wallet signature request to the immutable transaction snapshot
+ * persisted when the backend prepared it, as well as account, signer, network
+ * and chain. A txID alone is insufficient if mutable raw_data JSON is trusted.
  */
 export function validatePreparedWalletAuthorization({
   transaction, loginAddress, network, chainId, prepared, ownerAddressHex, now = Date.now(),
@@ -25,6 +34,12 @@ export function validatePreparedWalletAuthorization({
     .digest("hex");
   if (calculatedTxID.toLowerCase() !== String(transaction.txID).toLowerCase()) {
     reject(400, "Transaction ID does not match its raw transaction data");
+  }
+
+  if (!prepared?.unsignedRawDataHex || !prepared?.unsignedRawData ||
+      String(prepared.unsignedRawDataHex).toLowerCase() !== String(transaction.raw_data_hex).toLowerCase() ||
+      JSON.stringify(canonicalJson(prepared.unsignedRawData)) !== JSON.stringify(canonicalJson(transaction.raw_data))) {
+    reject(403, "Transaction payload does not match the immutable preparation stored by the backend");
   }
 
   const expiration = Number(transaction.raw_data.expiration);
