@@ -9,6 +9,12 @@ const ownerAddressHex = "41" + "a".repeat(40);
 const rawDataHex = "0a0b0c";
 const txID = createHash("sha256").update(Buffer.from(rawDataHex, "hex")).digest("hex");
 
+function syncPreparedPayload(input) {
+  input.prepared.unsignedRawData = structuredClone(input.transaction.raw_data);
+  input.prepared.unsignedRawDataHex = input.transaction.raw_data_hex;
+  return input;
+}
+
 function fixture(overrides = {}) {
   const rawData = {
     expiration: now + 60_000,
@@ -49,6 +55,7 @@ test("rejects a different signer, network or chain", () => {
 test("rejects expired transaction or prepared authorization", () => {
   const expiredTx = fixture();
   expiredTx.transaction.raw_data.expiration = now;
+  syncPreparedPayload(expiredTx);
   assert.throws(() => validatePreparedWalletAuthorization(expiredTx), /expired/);
   const expiredPrepared = fixture();
   expiredPrepared.prepared.expiresAt = new Date(now);
@@ -58,15 +65,18 @@ test("rejects expired transaction or prepared authorization", () => {
 test("rejects wrong owner and multi-contract transactions", () => {
   const wrongOwner = fixture();
   wrongOwner.transaction.raw_data.contract[0].parameter.value.owner_address = "41" + "c".repeat(40);
+  syncPreparedPayload(wrongOwner);
   assert.throws(() => validatePreparedWalletAuthorization(wrongOwner), /owner does not match/);
   const multiple = fixture();
   multiple.transaction.raw_data.contract.push(multiple.transaction.raw_data.contract[0]);
+  syncPreparedPayload(multiple);
   assert.throws(() => validatePreparedWalletAuthorization(multiple), /one-contract/);
 });
 
 test("rejects native transfer submitted under a token operation", () => {
   const input = fixture();
   input.transaction.raw_data.contract[0].type = "TransferContract";
+  syncPreparedPayload(input);
   assert.throws(() => validatePreparedWalletAuthorization(input), /does not match/);
 });
 
@@ -74,6 +84,7 @@ test("rejects native transfer submitted under a token operation", () => {
 test("rejects a transaction whose expiration is implausibly far in the future", () => {
   const input = fixture();
   input.transaction.raw_data.expiration = now + 11 * 60 * 1000;
+  syncPreparedPayload(input);
   assert.throws(() => validatePreparedWalletAuthorization(input), /expired or has an invalid expiration/);
 });
 
@@ -94,14 +105,17 @@ test("rejects a transaction ID not bound to the persisted preparation record", (
 test("rejects missing, malformed and unsupported contract structures", () => {
   const missing = fixture();
   missing.transaction.raw_data.contract = [];
+  syncPreparedPayload(missing);
   assert.throws(() => validatePreparedWalletAuthorization(missing), /one-contract/);
 
   const unsupported = fixture();
   unsupported.transaction.raw_data.contract[0].type = "AccountPermissionUpdateContract";
+  syncPreparedPayload(unsupported);
   assert.throws(() => validatePreparedWalletAuthorization(unsupported), /Unsupported TRON transaction type/);
 
   const malformed = fixture();
   malformed.transaction.raw_data.contract[0].parameter.value.owner_address = "not-an-address";
+  syncPreparedPayload(malformed);
   assert.throws(() => validatePreparedWalletAuthorization(malformed), /owner does not match/);
 });
 
