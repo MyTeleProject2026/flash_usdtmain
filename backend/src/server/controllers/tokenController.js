@@ -674,7 +674,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     }
     const claimed=await PreparedTransaction.updateOne(
       {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
-      {$set:{status:"signed",failureReason:null}}
+      {$set:{status:"signed",signedTransaction,failureReason:null}}
     );
     if(claimed.modifiedCount!==1){
       return res.status(409).json({message:"Prepared transaction is expired, already signed, or no longer available"});
@@ -756,27 +756,56 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   assertNetworkWritesEnabled(prepared.action,prepared.network);
   const actionFlag=prepared.action==="trx-transfer"?"TRON_TRX_TRANSFER_ENABLED":getTokenActionFeatureFlag(prepared.action);
   if(!actionFlag||!networkFeatureEnabled(actionFlag, prepared.network, true))return res.status(403).json({message:"This transaction action is disabled by Render environment settings"});
-  const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
-  // Claim once before broadcasting. A retry after a network timeout must first
-  // inspect the transaction hash instead of submitting duplicate work.
+  const supplied=req.body?.transaction;
+  if(supplied&&String(supplied.txID||"").toLowerCase()!==txID)return res.status(400).json({message:"Broadcast payload transaction ID does not match the requested transaction"});
+  // Prefer the exact payload accepted by the signing endpoint. The signature is
+  // public transaction data; the private key is never persisted or transmitted.
+  const transaction=prepared.signedTransaction||supplied;
+  if(!transaction)return res.status(409).json({message:"No locally signed payload is available to resume this transaction"});
+  if(["confirmed","failed"].includes(prepared.status)){
+    return res.json({txID,network:prepared.network,status:prepared.status,confirmed:prepared.status==="confirmed",broadcast:true,idempotent:true});
+  }
+  // Reconcile ambiguous or already-submitted attempts before considering a retry.
+  if(["submitted","broadcast_unknown","broadcasting"].includes(prepared.status)){
+    const [confirmed,observed]=await Promise.all([
+      web.trx.getConfirmedTransaction(txID).catch(()=>null),
+      web.trx.getTransaction(txID).catch(()=>null)
+    ]);
+    if(confirmed?.txID||observed?.txID){
+      await PreparedTransaction.updateOne(
+        {_id:prepared._id,userId:req.user._id,status:{$in:["broadcast_unknown","broadcasting"]}},
+        {$set:{status:"submitted",failureReason:null}}
+      );
+      return res.status(202).json({txID,network:config.network,status:"submitted",broadcast:true,idempotent:true,finality:confirmed?.txID?"solidified":"included_unconfirmed"});
+    }
+    if(prepared.status==="submitted"||prepared.status==="broadcasting"){
+      return res.status(202).json({txID,network:config.network,status:"pending",broadcast:false,idempotent:true,finality:"not_yet_observed",message:"The prior broadcast attempt is still being reconciled. No second broadcast was sent."});
+    }
+    // A broadcast_unknown transaction can be retried only with the same signed
+    // bytes and only while the node transaction itself is still within expiry.
+    const rawExpiration=Number(transaction.raw_data?.expiration);
+    if(!Number.isFinite(rawExpiration)||rawExpiration<=Date.now()){
+      return res.status(202).json({txID,network:config.network,status:"pending",broadcast:false,idempotent:true,finality:"not_yet_observed",message:"The broadcast outcome remains unknown and the signed transaction has expired. It was not re-signed or replaced."});
+    }
+  }
+  const allowedStatuses=prepared.status==="broadcast_unknown"?["broadcast_unknown"]:["signed"];
   const claim=await PreparedTransaction.updateOne(
-    {_id:prepared._id,userId:req.user._id,status:"signed",expiresAt:{$gt:new Date()}},
+    {_id:prepared._id,userId:req.user._id,status:{$in:allowedStatuses},expiresAt:{$gt:new Date()}},
     {$set:{status:"broadcasting"}}
   );
   if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
   try{
     const result=await broadcastSignedTransaction({transaction,prepared:{...prepared.toObject(),status:"signed"},web,network:config.network,chainId:config.chainId});
-    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
+    await PreparedTransaction.updateOne({_id:prepared._id,userId:req.user._id,status:"broadcasting"},{$set:{status:"submitted",failureReason:null}});
     return res.status(202).json(result);
   }catch(error){
-    // Never reset an attempted broadcast to "prepared": the node may have
-    // accepted the transaction even when the HTTP response was lost.
-    const nextStatus=error.broadcastOutcomeUnknown
-      ?"broadcast_unknown"
-      :error.providerCode?"rejected":"signed";
+    // Transport failures remain ambiguous. Validation/provider rejections do
+    // not return the transaction to a state that could be signed differently.
+    const nextStatus=error.broadcastOutcomeUnknown?"broadcast_unknown":
+      (error.providerCode||Number(error.status)<500)?"rejected":"signed";
     await PreparedTransaction.updateOne(
-      {_id:prepared._id,status:"broadcasting"},
+      {_id:prepared._id,userId:req.user._id,status:"broadcasting"},
       {$set:{status:nextStatus,failureReason:error.message||"Broadcast failed"}}
     );
     throw error;
