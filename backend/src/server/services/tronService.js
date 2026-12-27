@@ -111,6 +111,12 @@ export function getNetworkConfig(networkOverride = null) {
     priceUsd: process.env.TRON_TOKEN_PRICE_USD ?? null,
     priceEnabled: envEnabled("TRON_TOKEN_PRICE_ENABLED", true),
     priceNetwork: String(process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    customTokenPriceSource: String(process.env.TRON_CUSTOM_TOKEN_PRICE_SOURCE || "").trim(),
+    customTokenPriceNetwork: String(process.env.TRON_CUSTOM_TOKEN_PRICE_NETWORK || process.env.TRON_TOKEN_PRICE_NETWORK || "").trim(),
+    customTokenPriceApiUrl: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_URL || process.env.TRON_TOKEN_PRICE_API_URL || "").trim(),
+    customTokenPriceApiKey: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY || process.env.TRON_TOKEN_PRICE_API_KEY || "").trim(),
+    customTokenPriceApiKeyHeader: String(process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER || process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "").trim(),
+    customTokenPriceEnabled: envEnabled("TRON_CUSTOM_TOKEN_PRICE_ENABLED", true),
     allowedContractAddresses: String(process.env.TRON_ALLOWED_CONTRACT_ADDRESSES || "")
       .split(",").map(value => value.trim()).filter(Boolean),
     permissions: {}
