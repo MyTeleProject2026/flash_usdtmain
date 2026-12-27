@@ -114,6 +114,24 @@ test("normalizes quoted provider header names and a trailing colon", () => withE
   );
 }));
 
+test("normalizes a pasted provider header line without using its value", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY: accidental-inline-value"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://rpc.operator.example"),
+    {"TRON-PRO-API-KEY":"provider-secret"}
+  );
+}));
+
+test("normalizes an equals-form provider header setting", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X-Provider-Key=ignored"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://rpc.operator.example"),
+    {"X-Provider-Key":"provider-secret"}
+  );
+}));
+
 test("accepts RFC-valid header field names containing token punctuation", () => withEnv({
   ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X_PROVIDER.Key"
 }, () => {
