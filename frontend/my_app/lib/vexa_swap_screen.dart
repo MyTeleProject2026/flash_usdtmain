@@ -90,7 +90,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
 
   Future<void> addLiquidity()async{
     final info=_poolInfo;
-    if(info?['exists']!=true)return;
+    if(info==null||info['exists']!=true)return;
     setState(()=>_poolBusy=true);
     try{
       final auth=context.read<authprovider>();
@@ -210,7 +210,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
     }),
   );
   @override Widget build(BuildContext context){
-    final q=_quote,a=token(_from),b=token(_to);
+    final q=_quote,b=token(_to);
     final output=q==null||b==null?'—':formatRaw(q['amountOutRaw'].toString(),decimals(b));
     final minimum=q==null||b==null?'—':formatRaw(minOut(q['amountOutRaw'].toString()),decimals(b));
     final needsApproval=q?['requiresApproval']==true;
