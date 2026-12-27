@@ -387,6 +387,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       'approve'=>'approve',
       'mint'=>'mint',
       'burn'=>'burn',
+      'swap-usdt'=>'swapTransactions',
       _=>null,
     };
     if(action=='trx-transfer'){
