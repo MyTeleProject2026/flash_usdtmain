@@ -7,6 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, getTokenMarketPrices, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
+import { getVexaSwapConfig, quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput } from "../services/vexaSwapService.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -464,16 +465,29 @@ export const getHistory=asyncHandler(async(req,res)=>{
   });
  }
 });
+export const getVexaSwapQuote=asyncHandler(async(req,res)=>{
+ const web=getTronWeb(req.body?.network);
+ const signerAddress=resolveAccountWallet(req,web,req.body?.signerAddress);
+ const quote=await quoteVexaSwap({
+  tokenIn:req.body?.tokenIn,tokenOut:req.body?.tokenOut,
+  amountInRaw:req.body?.amountInRaw,network:req.body?.network,
+  signerAddress
+ });
+ res.json({...quote,signerAddress});
+});
+
 export const prepareTransaction=asyncHandler(async(req,res)=>{
   // Keep compatibility with older Flutter clients that named the approve
   // action after a TronLink initiator method.
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
-  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer"];
+  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
-    : await (async()=>{
+    : action==="vexaswap"
+      ? await buildUnsignedVexaSwap({...req.body,network:req.body?.network})
+      : await (async()=>{
       const config=getNetworkConfig(req.body?.network);
       const web=getTronWeb(config.network);
       const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
@@ -494,7 +508,13 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   }
   const expiresAt=new Date(Date.now()+5*60*1000);
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
-    operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:null,
+    operation:action==="approve"?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}:action==="vexaswap"?{
+      tokenIn:result.quote.tokenIn,tokenOut:result.quote.tokenOut,
+      amountInRaw:result.quote.amountInRaw,quotedAmountOutRaw:result.quote.amountOutRaw,
+      minAmountOutRaw:result.quote.minAmountOutRaw,path:result.quote.path,
+      poolAddresses:result.quote.poolAddresses,slippageBps:result.quote.slippageBps,
+      deadline:result.quote.deadline,routerAddress:result.contractAddress
+    }:null,
     expiresAt});
   res.status(200).json(result);
 });
@@ -522,7 +542,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     if(!web.isAddress(web.address.fromHex(v.to_address||""))||!/^[0-9]+$/.test(String(v.amount||""))||BigInt(v.amount)<=0n)return res.status(400).json({message:"Invalid native TRX transfer"});
   }else if(contract.type==="TriggerSmartContract"){
     if(!web.isAddress(web.address.fromHex(v.contract_address||"")))return res.status(400).json({message:"Invalid TRC20 contract address"});
-    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),allow=[configured,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
+    const target=web.address.fromHex(v.contract_address),networkConfig=getNetworkConfig(prepared.network),configured=networkConfig.contractAddress,registry=getConfiguredTokens(prepared.network).map(item=>item.contractAddress),swapRouter=prepared.action==="vexaswap"?getVexaSwapConfig(prepared.network).routerAddress:null,allow=[configured,swapRouter,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
   }
@@ -692,6 +712,14 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   const receiptResult=String(info.receipt?.result||confirmedTx.ret?.[0]?.contractRet||"").toUpperCase();
   let status=classifyConfirmedReceipt(receiptResult);
   let effectVerification=null;
+  let vexaSwapEffect=null;
+  if(status==="confirmed"&&prepared.action==="vexaswap"){
+    vexaSwapEffect=verifyVexaSwapOutput({
+      logs:info.log||[],web,operation:prepared.operation,
+      signerAddress:prepared.signerAddress
+    });
+    if(!vexaSwapEffect.verified)status="pending";
+  }
   // A successful solidified APPROVE receipt is not enough by itself: verify
   // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
@@ -712,7 +740,8 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     txID,network:prepared.network,status,confirmed:status==="confirmed",
     receiptStatus:classifyConfirmedReceipt(receiptResult),
     finality:status==="pending"?(effectVerification?"solidified_effect_pending":"solidified_receipt_pending"):status==="confirmed"?"solidified":"failed",
-    effectVerification,
+    effectVerification,vexaSwapEffect,
+    actualAmountOutRaw:vexaSwapEffect?.verified?vexaSwapEffect.amountOutRaw:null,
     broadcastSeen:true,receiptResult:receiptResult||null,
     blockNumber:info.blockNumber??null,blockTimeStamp:info.blockTimeStamp??null
   });
