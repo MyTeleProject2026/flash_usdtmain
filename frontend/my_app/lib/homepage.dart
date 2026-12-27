@@ -136,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen>{
     policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['balanceRead']==true?loadSection('TRC20 balance',tokenPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['tokenInfoRead']==true?loadSection('Configured tokens','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
+    policyReady?loadSection('Automatically discovered TRC-20 holdings','/api/token/tokens'):Future<Map<String,dynamic>?>.value(null),
    ]);
    final savedCustomTokens=await auth.getSavedCustomTokens(network:auth.selectedNetwork);
    final configuredTokenItems=results[3]?['tokens'] is List
@@ -148,9 +148,19 @@ class _HomeScreenState extends State<HomeScreen>{
     final address=item['contractAddress']?.toString().trim()??'';
     return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
    }).toList();
-   final tokenBalanceResults=policyReady&&capabilityResult?['balanceRead']==true
+   final tokenBalanceResults=policyReady
      ? await Future.wait(uniqueTokenItems.map((item) async {
         final contractAddress=item['contractAddress']?.toString()??'';
+        // The /tokens registry now returns discovered on-chain balances in
+        // bulk. Reuse those values instead of issuing one RPC request per
+        // contract. Fall back to the legacy single-token endpoint only when
+        // the indexer did not include a balance for a saved token.
+        if(item['rawBalance']!=null&&item['balance']!=null){
+         return <String,dynamic>{...item,'available':true,'balanceError':null};
+        }
+        if(capabilityResult?['balanceRead']!=true){
+         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':'Balance is not available from the account indexer or configured read endpoint'};
+        }
         try {
          final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
          return <String,dynamic>{...item,...balance,'available':balance['balanceAvailable']==true,'balanceError':balance['balanceAvailable']==true?null:(balance['balanceUnavailableReason']?.toString()??'On-chain balance could not be read')};
