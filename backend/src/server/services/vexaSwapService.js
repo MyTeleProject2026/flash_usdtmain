@@ -16,6 +16,7 @@ const POOL_ABI = [
   { constant:true, inputs:[{name:"tokenIn",type:"address"},{name:"amountIn",type:"uint256"}], name:"getAmountOut", outputs:[{name:"",type:"uint256"}], stateMutability:"view", type:"function" }
 ];
 const ROUTER_ABI = [
+  { constant:true, inputs:[], name:"factory", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
   { constant:true, inputs:[{name:"amountIn",type:"uint256"},{name:"path",type:"address[]"}], name:"getAmountsOut", outputs:[{name:"amounts",type:"uint256[]"}], stateMutability:"view", type:"function" }
 ];
 const TRANSFER_TOPIC = "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -334,6 +335,11 @@ export async function quoteVexaSwap({tokenIn,tokenOut,amountInRaw,network=null,s
   // Cross-check the locally discovered best path against the deployed router's
   // own quote method before presenting an executable quote.
   const router=await web.contract(ROUTER_ABI,config.routerAddress);
+  const linkedFactory=normalizeAddress(web,await router.factory().call());
+  if(linkedFactory.toLowerCase()!==config.factoryAddress.toLowerCase()){
+    const error=new Error("Configured VexaSwap router is linked to a different factory. Trading is blocked until both contract addresses match.");
+    error.status=409;error.expose=true;throw error;
+  }
   const routerAmounts=await router.getAmountsOut(amountIn.toString(),best.path).call();
   const routerOut=asBigInt(routerAmounts[routerAmounts.length-1],"Router quote");
   if(routerOut!==best.amountOut) {
