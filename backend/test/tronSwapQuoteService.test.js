@@ -41,7 +41,7 @@ test("rejects minimum output greater than quoted output", () => {
 test("requests a read-only quote and validates the response", async () => {
   let requested;
   const result = await getUniversalRouterQuote({
-    fromToken: from, toToken: to, amountIn: "1000000",
+    fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "https://open.sun.io",
     fetchImpl: async url => {
       requested = new URL(url);
       return { ok: true, json: async () => ({ code: 0, data: [route()] }) };
