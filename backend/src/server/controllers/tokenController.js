@@ -749,12 +749,16 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     for(const log of Array.isArray(info.log)?info.log:[]){
       const logAddress=String(log.address||"").replace(/^0x/i,"").replace(/^41/i,"").toLowerCase();
       const topics=Array.isArray(log.topics)?log.topics.map(value=>String(value||"").replace(/^0x/i,"").toLowerCase()):[];
-      if(logAddress!==outputHex||topics[0]!==transferTopic||topics.length<3||topics[2].slice(-40)!==ownerHex)continue;
+      if(logAddress!==outputHex||topics[0]!==transferTopic||topics.length<3)continue;
       const data=String(log.data||"").replace(/^0x/i,"");
-      if(/^[0-9a-f]{64}$/i.test(data))received+=BigInt("0x"+data);
+      if(!/^[0-9a-f]{64}$/i.test(data))continue;
+      const amount=BigInt("0x"+data);
+      if(topics[2].slice(-40)===ownerHex)received+=amount;
+      if(topics[1].slice(-40)===ownerHex)received-=amount;
     }
     const minimum=BigInt(operation.amountOutMinimumRaw||"0");
-    effectVerification={verified:received>=minimum,receivedRaw:received.toString(),receivedAmount:formatUnits(received,Number(operation.outputDecimals||6)),minimumRaw:minimum.toString(),outputContractAddress:operation.outputContractAddress,recipientAddress:prepared.signerAddress};
+    const netReceived=received>0n?received:0n;
+    effectVerification={verified:netReceived>=minimum,receivedRaw:netReceived.toString(),receivedAmount:formatUnits(netReceived,Number(operation.outputDecimals||6)),minimumRaw:minimum.toString(),outputContractAddress:operation.outputContractAddress,recipientAddress:prepared.signerAddress};
     if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
