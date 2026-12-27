@@ -105,15 +105,28 @@ export function getConfiguredTokens(network) {
 }
 
 export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
-  // A registered user-added token has no implicit price merely because the
-  // deployment's primary token has an operator-configured valuation.
-  if (!tokenConfig) {
-    return { priceUsd: null, source: null, updatedAt: null, unavailableReason: "No price is configured for this token" };
-  }
-  const network = String(tokenConfig.network || process.env.TRON_NETWORK || "").trim();
+  const network = String(tokenConfig?.network || process.env.TRON_NETWORK || "").trim();
   const networkValue = (name, fallback = "") => network
     ? getNetworkEnvValue(name, network, fallback)
     : (process.env[name] == null ? fallback : process.env[name]);
+
+  // User-added contracts can receive an exact-address market quote from the
+  // separately configured custom-token provider. Never inherit the primary
+  // token's operator-entered valuation and never synthesize a $1 quote.
+  if (!tokenConfig) {
+    const enabled = !["false", "0", "off", "no"].includes(
+      String(networkValue("TRON_CUSTOM_TOKEN_PRICE_ENABLED", "true")).trim().toLowerCase()
+    );
+    tokenConfig = {
+      network,
+      priceEnabled: enabled,
+      priceSource: networkValue("TRON_CUSTOM_TOKEN_PRICE_SOURCE", "none"),
+      priceNetwork: networkValue("TRON_CUSTOM_TOKEN_PRICE_NETWORK", ""),
+      priceApiUrl: networkValue("TRON_CUSTOM_TOKEN_PRICE_API_URL", ""),
+      priceApiKey: networkValue("TRON_CUSTOM_TOKEN_PRICE_API_KEY", ""),
+      priceApiKeyHeader: networkValue("TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER", "")
+    };
+  }
   const source = String(tokenConfig.priceSource || "none").trim().toLowerCase();
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
