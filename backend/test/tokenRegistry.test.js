@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../src/server/services/tokenRegistry.js";
 
-const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_TOKENS_JSON","TRON_TOKEN_PRICE_SOURCE","TRON_TOKEN_PRICE_USD","TRON_TOKEN_PRICE_NETWORK","TRON_TOKEN_PRICE_API_URL","TRON_TOKEN_PRICE_API_KEY","TRON_TOKEN_PRICE_API_KEY_HEADER","TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_ALLOWED_CONTRACT_ADDRESSES"];
+const keys=["TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_TOKENS_JSON","TRON_TOKEN_PRICE_SOURCE","TRON_TOKEN_PRICE_USD","TRON_TOKEN_PRICE_NETWORK","TRON_TOKEN_PRICE_API_URL","TRON_TOKEN_PRICE_API_KEY","TRON_TOKEN_PRICE_API_KEY_HEADER","TRON_CONTRACT_ALLOWLIST_ENABLED","TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_CUSTOM_TOKEN_PRICE_ENABLED","TRON_CUSTOM_TOKEN_PRICE_SOURCE","TRON_CUSTOM_TOKEN_PRICE_NETWORK","TRON_CUSTOM_TOKEN_PRICE_API_URL","TRON_CUSTOM_TOKEN_PRICE_API_KEY","TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL"];
 function withEnv(values,run){const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));for(const key of keys)delete process.env[key];Object.assign(process.env,values);try{return run();}finally{for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}}
 
 test("treats the token registry as belonging to the one Render-selected network",()=>withEnv({TRON_NETWORK:"active-network",TRON_TOKENS_JSON:JSON.stringify([{network:"legacy-mainnet-tag",contractAddress:"TOne",decimals:6},{network:"legacy-testnet-tag",contractAddress:"TTwo",decimals:18}])},()=>{const tokens=getConfiguredTokens();assert.equal(tokens.length,2);assert.deepEqual(tokens.map(x=>x.network),["active-network","active-network"]);}));
@@ -62,5 +62,42 @@ test("unregistered custom tokens never inherit the deployment-wide operator pric
   const result=await getTokenMarketPrice({contractAddress:"TUserAdded"});
   assert.equal(result.priceUsd,null);
   assert.equal(result.source,null);
-  assert.match(result.unavailableReason,/No price is configured/);
+  assert.match(result.unavailableReason,/No custom-token market-price provider is configured/);
+}));
+
+
+test("user-added custom token receives only its exact GeckoTerminal USD quote",async()=>{
+  const oldFetch=globalThis.fetch;
+  let requestedUrl="";
+  globalThis.fetch=async url=>{
+    requestedUrl=String(url);
+    return {ok:true,json:async()=>({data:[{id:"tron_TCustomExact",attributes:{address:"TCustomExact",price_usd:"0.8421"}}]})};
+  };
+  try {
+    await withEnv({
+      TRON_NETWORK:"active-network",
+      TRON_NETWORK_ENABLED:"true",TRON_CHAIN_ID:"chain-id",TRON_RPC_URL:"https://rpc.example",
+      TRON_CUSTOM_TOKEN_PRICE_ENABLED:"true",
+      TRON_CUSTOM_TOKEN_PRICE_SOURCE:"geckoterminal",
+      TRON_CUSTOM_TOKEN_PRICE_NETWORK:"tron",
+      TRON_CUSTOM_TOKEN_PRICE_API_URL:"https://prices.example/{network}/{addresses}"
+    },async()=>{
+      const result=await getTokenMarketPrice({contractAddress:"TCustomExact"});
+      assert.equal(requestedUrl,"https://prices.example/tron/TCustomExact");
+      assert.equal(result.priceUsd,"0.8421");
+      assert.equal(result.source,"geckoterminal");
+    });
+  } finally { globalThis.fetch=oldFetch; }
+});
+
+test("custom-token market quotes can be explicitly disabled",async()=>withEnv({
+  TRON_CUSTOM_TOKEN_PRICE_ENABLED:"false",
+  TRON_CUSTOM_TOKEN_PRICE_SOURCE:"geckoterminal",
+  TRON_CUSTOM_TOKEN_PRICE_NETWORK:"tron",
+  TRON_CUSTOM_TOKEN_PRICE_API_URL:"https://prices.example/{network}/{addresses}"
+},async()=>{
+  const result=await getTokenMarketPrice({contractAddress:"TDisabled"});
+  assert.equal(result.priceUsd,null);
+  assert.equal(result.source,null);
+  assert.equal(result.unavailableReason,"No custom-token market-price provider is configured");
 }));
