@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getAccountHistory, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getAccountHistory, getAccountTokenHoldings, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -418,4 +418,34 @@ test("custom-token discovery can bypass the write allowlist while transaction co
   const discovered = await getTokenContract(customTokenAddress, null, { enforceAllowlist: false });
   assert.equal(discovered.contractAddress, customTokenAddress);
   assert.equal(typeof discovered.contract.balanceOf, "function");
+}));
+\n
+test("discovers only non-zero TRC-20 holdings from the authenticated account index", async () => withEnvAsync({
+  ...base,
+  TRON_HISTORY_API_URL:"https://history.operator.example/v1"
+}, async () => {
+  const oldFetch=globalThis.fetch;
+  let requestedUrl="";
+  globalThis.fetch=async url=>{
+    requestedUrl=String(url);
+    return {
+      ok:true,status:200,
+      headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+      text:async()=>JSON.stringify({data:[{trc20:[
+        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t":"1234567"},
+        {"TInvalidContractAddress":"999"},
+        {"TG3XXyExBkPp9nzdajDZsozEu4BkaSJozs":"0"}
+      ]}]})
+    };
+  };
+  try {
+    const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+    const result=await getAccountTokenHoldings(address);
+    assert.match(requestedUrl,/history\\.operator\\.example\\/v1\\/accounts\\/TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY\\?only_confirmed=true/);
+    assert.equal(result.tokens.length,1);
+    assert.equal(result.tokens[0].contractAddress,"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");
+    assert.equal(result.tokens[0].rawBalance,"1234567");
+  } finally {
+    globalThis.fetch=oldFetch;
+  }
 }));
