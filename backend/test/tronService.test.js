@@ -65,6 +65,24 @@ test("uses one generic Render profile for any network label", () => withEnv({
 }));
 
 
+test("uses a source-code default fee limit when TRON_FEE_LIMIT is absent", () => withEnv({
+  ...base
+}, () => {
+  assert.equal(getNetworkConfig().feeLimit, 70000000);
+}));
+
+test("allows an explicit valid TRON_FEE_LIMIT override", () => withEnv({
+  ...base, TRON_FEE_LIMIT: "55000000"
+}, () => {
+  assert.equal(getNetworkConfig().feeLimit, 55000000);
+}));
+
+test("rejects an invalid TRON_FEE_LIMIT override", () => withEnv({
+  ...base, TRON_FEE_LIMIT: "-1"
+}, () => {
+  assert.throws(() => getNetworkConfig(), /TRON_FEE_LIMIT must be a positive safe integer/);
+}));
+
 test("dedicated history REST URL overrides the general API URL without changing RPC configuration", () => withEnv({
   ...base,
   TRON_API_URL: "https://shared-api.operator.example",
