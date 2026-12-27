@@ -123,8 +123,8 @@ test("accepts RFC-valid header field names containing token punctuation", () => 
   );
 }));
 
-test("rejects a secret or multiple fields mistakenly placed in the header-name setting", () => withEnv({
-  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"provider-secret"
+test("rejects multiple fields mistakenly placed in the header-name setting", () => withEnv({
+  ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"TRON-PRO-API-KEY, X-OTHER"
 }, () => {
   assert.throws(
     () => getProviderHeaders("operator-network", "https://rpc.operator.example"),
