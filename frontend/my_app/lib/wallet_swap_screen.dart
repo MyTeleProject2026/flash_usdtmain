@@ -11,6 +11,7 @@ class WalletSwapScreen extends StatefulWidget {
 
 class _WalletSwapScreenState extends State<WalletSwapScreen> {
   final _amount = TextEditingController();
+  final _contractAddress = TextEditingController();
   List<Map<String, dynamic>> _tokens = const [];
   String? _tokenIn, _tokenOut;
   Map<String, dynamic>? _quote;
@@ -21,7 +22,7 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
   @override
   void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => _loadTokens()); }
   @override
-  void dispose() { _amount.dispose(); super.dispose(); }
+  void dispose() { _amount.dispose(); _contractAddress.dispose(); super.dispose(); }
 
   Map<String, dynamic>? _token(String? address) {
     if (address == null) return null;
@@ -68,6 +69,33 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
     } finally { if (mounted) setState(() => _loading = false); }
+  }
+
+  Future<void> _addToken() async {
+    final address = _contractAddress.text.trim();
+    if (address.isEmpty) {
+      setState(() => _error = 'Enter a TRC-20 contract address to add it to the token list.');
+      return;
+    }
+    setState(() { _loading = true; _error = null; _message = null; });
+    try {
+      final metadata = await context.read<authprovider>().addCustomToken(address);
+      final addedAddress = metadata['contractAddress']?.toString() ?? address;
+      await _loadTokens();
+      if (mounted) {
+        setState(() {
+          _tokenOut = addedAddress;
+          _quote = null;
+          _allowanceReady = false;
+          _contractAddress.clear();
+          _message = 'Token contract verified and added to this wallet token list.';
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _getQuote() async {
@@ -155,6 +183,15 @@ class _WalletSwapScreenState extends State<WalletSwapScreen> {
         const VexaNotice(message: 'Swaps require an actual SunSwap liquidity route. A token with no pool or route cannot be exchanged. Quotes are estimates until the transaction is confirmed on TRON.', icon: Icons.info_outline_rounded),
         const SizedBox(height: 14),
         if (_tokens.isEmpty && !_loading) const VexaNotice(message: 'No readable TRC-20 holdings were returned for this wallet. Refresh the dashboard after checking the TronGrid REST provider.', icon: Icons.account_balance_wallet_outlined),
+        VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Add a destination token', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 8),
+          TextField(controller: _contractAddress, decoration: const InputDecoration(labelText: 'TRC-20 contract address', hintText: 'T...')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _loading || _swapping || _approving ? null : _addToken,
+            icon: const Icon(Icons.add_circle_outline), label: const Text('Verify and add token')),
+        ])),
+        const SizedBox(height: 12),
         if (_tokens.isNotEmpty) VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('You pay', style: TextStyle(color: VexaColors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
