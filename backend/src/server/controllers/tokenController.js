@@ -6,7 +6,7 @@ import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
+import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
@@ -68,17 +68,6 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
       ? getNetworkEnvValue("TRON_TOKEN_PRICE_USD", network, null)
       : null)
  };
-};
-
-const hasAccountTokenHolding=async(address,contractAddress,network,tronWeb)=>{
- try{
-  const target=tronWeb.address.toHex(contractAddress).toLowerCase();
-  const holdings=await getAccountTokenHoldings(address,network);
-  return (holdings.tokens||[]).some(item=>{
-   try{return tronWeb.address.toHex(item.contractAddress).toLowerCase()===target&&BigInt(item.rawBalance)>0n;}
-   catch{return false;}
-  });
- }catch{return false;}
 };
 
 const findUserCustomToken = (tokens, address, network, tronWeb) => {
