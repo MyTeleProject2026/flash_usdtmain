@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/provider/authprovider.dart';
 import 'package:my_app/vexa_ui.dart';
+import 'package:my_app/vexa_swap_screen.dart';
 import 'package:provider/provider.dart';
 
 class WalletOperationScreen extends StatefulWidget {
@@ -383,6 +384,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
       'send'||'transfer'=>'transfer',
       'withdraw'=>'tokenWithdraw',
       'transferFrom'=>'transferFrom',
+      'vexaswap'=>'vexaswapSwap',
       'approve'=>'approve',
       'mint'=>'mint',
       'burn'=>'burn',
@@ -402,6 +404,7 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
     ('mint', 'Mint', 'Contract-authorized mint only', Icons.add_circle_outline),
     ('burn', 'Burn', 'Burn tokens you hold', Icons.local_fire_department_outlined),
     ('approve', 'Approve', 'Set spender allowance', Icons.verified_user_outlined),
+    ('vexaswap', 'VexaSwap', 'Swap TRC-20 tokens through VexaWallet pools', Icons.currency_exchange_rounded),
     ('withdraw', 'Withdraw', 'Withdraw TRC-20 tokens', Icons.account_balance_wallet_outlined),
   ];
 
@@ -460,7 +463,11 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
           borderRadius: BorderRadius.circular(16),
           // Navigation is always available. The operation screen explains
           // backend permission/configuration errors when the user submits.
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletOperationScreen(action: item.$1))),
+          onTap: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => item.$1 == 'vexaswap'
+                ? const VexaSwapScreen()
+                : WalletOperationScreen(action: item.$1),
+          )),
           child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
             Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
               child: Icon(item.$4, color: VexaColors.cyan)),
