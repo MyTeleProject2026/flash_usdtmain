@@ -81,7 +81,7 @@ Set `TRON_NETWORK` to the default profile and configure `TRON_NETWORKS_JSON` as 
 
 Replace every placeholder with the actual endpoint, chain ID, and deployed contract for that network. Do not copy a contract address or chain ID across networks. The service validates HTTPS endpoints and rejects unknown or disabled profile names.
 
-For each profile, secrets can be supplied through network-prefixed Render variables rather than embedded in JSON. Examples: `TRON_MAINNET_API_KEY`, `TRON_MAINNET_API_KEY_HEADER`, `TRON_NILE_HISTORY_API_KEY`. Network-specific variables support both prefix and suffix forms, such as `TRON_MAINNET_TRANSFER_ENABLED` or `TRON_TRANSFER_ENABLED_MAINNET`, and `TRON_MAINNET_API_KEY` or `TRON_API_KEY_MAINNET`. A profile's `permissions` map takes precedence over these variables; prefixed variables take precedence over legacy generic variables.
+For each profile, secrets can be supplied through network-prefixed Render variables rather than embedded in JSON. Examples: `TRON_MAINNET_API_KEY`, `TRON_MAINNET_API_KEY_HEADER`, `TRON_NILE_HISTORY_API_KEY`. Network-specific variables support both prefix and suffix forms, such as `TRON_MAINNET_TRANSFER_ENABLED` or `TRON_TRANSFER_ENABLED_MAINNET`, and `TRON_MAINNET_API_KEY` or `TRON_API_KEY_MAINNET`. Explicit network-specific Render permission variables take precedence over generic Render permission variables. Generic Render permission variables take precedence over the profile's JSON `permissions` map, which acts as a fallback when no matching environment switch is set.
 
 Legacy single-network configuration remains supported when `TRON_NETWORKS_JSON` is blank. In that mode, the generic `TRON_RPC_URL`, `TRON_CHAIN_ID`, and related settings define the sole profile.
 
