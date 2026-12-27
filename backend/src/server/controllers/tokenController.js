@@ -448,14 +448,47 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_NATIVE_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});
- const web=getTronWeb(req.query.network);
+ const config=getNetworkConfig(req.query.network);
+ const web=getTronWeb(config.network);
  const address=resolveAccountWallet(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
  let sun;
- try { sun=await cachedProviderRead(`native:${getNetworkConfig(req.query.network).network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address)); }
- catch(cause) {
-  const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
+ try {
+  sun=await cachedProviderRead(`native:${config.network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address));
+ } catch(rpcCause) {
+  // TronGrid's REST account endpoint is an independent read path. Use it only
+  // after the configured RPC balance method fails, never as a fabricated zero.
+  if(config.apiUrl){
+   try{
+    const base=config.apiUrl.toLowerCase().endsWith("/v1")?config.apiUrl.slice(0,-3):config.apiUrl;
+    const endpoint=base.replace(/\/+$/,"")+"/v1/accounts/"+encodeURIComponent(address);
+    const response=await fetch(endpoint,{
+     headers:{Accept:"application/json",...getProviderHeaders(config.network,config.apiUrl,"history")},
+     signal:AbortSignal.timeout(12000)
+    });
+    if(!response.ok){
+     const failure=new Error("TRON account REST fallback returned HTTP "+response.status);
+     failure.status=response.status;
+     failure.retryAfter=response.headers.get("retry-after");
+     throw failure;
+    }
+    const payload=await response.json();
+    const account=Array.isArray(payload?.data)?payload.data[0]:null;
+    if(!account||account.balance==null)throw new Error("TRON account REST fallback returned no account balance");
+    sun=String(account.balance);
+   }catch(restCause){
+    const error=new Error("Native TRX balance could not be read from either the configured RPC or REST account endpoint.");
+    error.status=502;error.expose=true;error.cause=restCause;
+    error.providerDiagnostic=getProviderFailureDiagnostic(restCause,config.apiUrl,"native_balance_rest_fallback");
+    error.rpcDiagnostic=getProviderFailureDiagnostic(rpcCause,config.fullHost,"native_balance_rpc");
+    throw error;
+   }
+  }else{
+   const error=new Error("Native TRX balance read failed and TRON_API_URL is not configured for the REST fallback.");
+   error.status=502;error.expose=true;error.cause=rpcCause;
+   error.providerDiagnostic=getProviderFailureDiagnostic(rpcCause,config.fullHost,"native_balance");
+   throw error;
+  }
  }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
@@ -463,7 +496,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   catch(error){resourceWarning="Account resource data is temporarily unavailable from the configured provider";}
  }
  res.json({
-  network:getNetworkConfig(req.query.network).network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),
+  network:config.network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),
   bandwidth:needBandwidth?{freeNetUsed:resources.freeNetUsed||0,freeNetLimit:resources.freeNetLimit||0,netUsed:resources.NetUsed||0,netLimit:resources.NetLimit||0}:null,
   energy:needEnergy?{energyUsed:resources.EnergyUsed||0,energyLimit:resources.EnergyLimit||0}:null,
   resourceWarning
