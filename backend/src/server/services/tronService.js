@@ -259,9 +259,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   try { endpointHost = new URL(endpoint).hostname.toLowerCase(); } catch {}
   const isHistory = credentialScope === "history";
 
-  // Only generic Render credentials are supported. Network-suffixed and
-  // provider-specific legacy environment names are deliberately ignored so
-  // this single-network deployment has one unambiguous credential source.
+  // Resolve network-specific Render credentials before generic credentials.
+  // Legacy provider-specific names are deliberately not consulted.
   const network = config?.network || String(networkOverride || process.env.TRON_NETWORK || "");
   const rpcHost = (() => {
     try { return new URL(config?.fullHost || "").hostname.toLowerCase(); } catch { return ""; }
