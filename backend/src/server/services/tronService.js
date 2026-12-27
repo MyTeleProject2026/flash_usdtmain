@@ -268,7 +268,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // Some operators paste "Header: value" or "Header=value" into the
   // header-name field. Keep only the valid field-name portion; never use the
   // pasted value as a credential.
-  const pastedHeader = normalizedHeaderName.match(/^([!#$%&'*+.^_`|~0-9A-Za-z-]+)\\s*[:=]\\s*.+$/);
+  const pastedHeader = normalizedHeaderName.match(/^([!#$%&'*+.^_`|~0-9A-Za-z-]+)\s*[:=]\s*.+$/);
   if (pastedHeader) normalizedHeaderName = pastedHeader[1];
   if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
   const headerName = normalizedHeaderName;
