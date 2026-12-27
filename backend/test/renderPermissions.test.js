@@ -28,14 +28,14 @@ test("missing and malformed Render permission switches fail closed",()=>{
   delete process.env.VEXA_TEST_INVALID_PERMISSION;delete process.env.VEXA_TEST_TRUE_PERMISSION;
 });
 
-test("profile permissions override generic feature flags for the active network",()=>withEnv({
+test("explicit generic Render permissions override profile JSON permissions",()=>withEnv({
   ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"configured-network",enabled:true,chainId:"profile-chain",rpcUrl:"https://profile.rpc.example",permissions:{TRON_BALANCE_READ_ENABLED:false,TRON_TRANSFER_ENABLED:true}}]),
   TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false",TRON_TRANSFER_ENABLED:"false"
 },()=>{
   assert.equal(getNetworkConfig().network,"configured-network");
   assert.equal(networkFeatureEnabled("TRON_BALANCE_READ_ENABLED"),false);
-  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),true);
-  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),true);
+  assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED"),false);
+  assert.equal(networkMasterFeatureEnabled("TRON_WRITES_ENABLED"),false);
 }));
 
 test("third-party wallet connection remains opt-in when its switch is omitted",()=>withEnv({
@@ -96,7 +96,7 @@ test("network activation remains controlled by the one generic network switch",(
 });
 
 test("suffix-style network permission variables are honored for their profile",()=>withEnv({
-  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"nile",enabled:true,chainId:"nile-chain",rpcUrl:"https://nile.rpc.example"}]),
+  ...base,TRON_NETWORKS_JSON:JSON.stringify([{network:"nile",enabled:true,chainId:"nile-chain",rpcUrl:"https://nile.rpc.example",permissions:{TRON_TRANSFER_ENABLED:false}}]),
   TRON_TRANSFER_ENABLED_NILE:"true",TRON_WRITES_ENABLED:"false"
 },()=>{
   assert.equal(networkFeatureEnabled("TRON_TRANSFER_ENABLED","nile",false),true);
