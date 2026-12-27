@@ -191,6 +191,38 @@ test("history and RPC share the primary Render API key and header", () => withEn
 }));
 
 
+test("history endpoint on another provider uses dedicated history key and header", () => withEnv({
+  ...base,
+  TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  TRON_API_KEY:"swift-rpc-secret",
+  TRON_API_KEY_HEADER:"x-api-key",
+  TRON_HISTORY_API_URL:"https://api.trongrid.io",
+  TRON_HISTORY_API_KEY:"trongrid-history-secret",
+  TRON_HISTORY_API_KEY_HEADER:"TRON-PRO-API-KEY"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://api.trongrid.io", "history"),
+    {"TRON-PRO-API-KEY":"trongrid-history-secret"}
+  );
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://rpc.swiftnodes.io/rpc/tron", "rpc"),
+    {"x-api-key":"swift-rpc-secret"}
+  );
+}));
+
+test("history endpoint on another provider does not receive the RPC key or RPC header", () => withEnv({
+  ...base,
+  TRON_RPC_URL:"https://rpc.swiftnodes.io/rpc/tron",
+  TRON_API_KEY:"swift-rpc-secret",
+  TRON_API_KEY_HEADER:"x-api-key",
+  TRON_HISTORY_API_URL:"https://api.trongrid.io"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://api.trongrid.io", "history"),
+    {}
+  );
+}));
+
 test("network-specific history credentials override generic credentials for the matching profile", () => withEnv({
   ...base, TRON_NETWORK:"mainnet", TRON_API_URL:"https://history.operator.example",
   TRON_API_KEY:"shared-rpc-secret", TRON_API_KEY_HEADER:"X-RPC-Key",
