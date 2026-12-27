@@ -63,6 +63,7 @@ test("rejects changed raw transaction data and mismatched owner", () => {
   const changed = fixture(); changed.transaction.raw_data_hex = "0d0e0f";
   assert.throws(() => validateSignedTransaction(changed), /does not match/);
   const wrong = fixture(); wrong.transaction.raw_data.contract[0].parameter.value.owner_address = "41" + "c".repeat(40);
+  wrong.prepared.unsignedRawData = structuredClone(wrong.transaction.raw_data);
   assert.throws(() => validateSignedTransaction(wrong), /owner does not match/);
 });
 
