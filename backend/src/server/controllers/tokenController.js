@@ -105,36 +105,43 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolveAccountWallet(req,tronWeb,req.query.address);
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
- let raw,dv,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
- try{
-  [raw,dv,sv,nv]=await Promise.all([
-   cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>contract.balanceOf(address).call()),
-   readTokenDecimals(contract,config,contractAddress,tokenConfig),
-   includeTokenInfo?contract.symbol().call().catch(()=>sv):Promise.resolve(sv),
-   includeTokenInfo?contract.name().call().catch(()=>nv):Promise.resolve(nv)
-  ]);
- }catch(cause){
-  const error=new Error("TRC-20 balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or contract errors.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"trc20_balance");throw error;
- }
- const decimals=Number(dv);
- if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
- if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
+ let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
+ let balanceReadError=null,decimalsReadError=null;
+ const [balanceResult,decimalsResult,symbolResult,nameResult]=await Promise.allSettled([
+  cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>contract.balanceOf(address).call()),
+  readTokenDecimals(contract,config,contractAddress,tokenConfig),
+  includeTokenInfo?contract.symbol().call():Promise.resolve(sv),
+  includeTokenInfo?contract.name().call():Promise.resolve(nv)
+ ]);
+ if(balanceResult.status==="fulfilled")raw=balanceResult.value;
+ else balanceReadError=getProviderFailureDiagnostic(balanceResult.reason,config.fullHost,"trc20_balance");
+ if(decimalsResult.status==="fulfilled")dv=decimalsResult.value;
+ else decimalsReadError=getProviderFailureDiagnostic(decimalsResult.reason,config.fullHost,"trc20_decimals");
+ if(symbolResult.status==="fulfilled"&&symbolResult.value)sv=symbolResult.value;
+ if(nameResult.status==="fulfilled"&&nameResult.value)nv=nameResult.value;
+ const decimals=dv==null?null:Number(dv);
+ if(decimals!=null&&(!Number.isInteger(decimals)||decimals<0||decimals>30))throw new Error("Contract returned invalid token decimals");
+ if(decimals!=null&&tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
   error.status=409;throw error;
  }
+ // A configured operator valuation is independent of RPC balance availability.
+ // Return it even when the provider is down, while never inventing a zero balance.
  let price;
  try { price=await getTokenMarketPrice({contractAddress,tokenConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
- const balance=formatUnits(raw,decimals);
+ const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
-  rawBalance:raw.toString(),balance,marketPriceUsd:price.priceUsd,priceCurrency:"USD",
+  rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
+  balanceUnavailableReason:balanceReadError?.summary|| (decimalsReadError?.summary??null),
+  balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
+  marketPriceUsd:price.priceUsd,priceCurrency:"USD",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-  usdValue:formatUsdValue(raw,decimals,price.priceUsd)
+  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
@@ -249,9 +256,11 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    });
   }
   config=getNetworkConfig(selected);
-  // Validate required RPC credentials during capability discovery so the app
-  // can show a configuration warning before a user starts a balance request.
-  getProviderHeaders(config.network, config.fullHost);
+  // Capability discovery must describe feature policy, not perform provider
+  // authentication validation. A malformed/expired API header must not stop
+  // Flutter from issuing balance/metadata requests or hide their real upstream
+  // diagnostic behind configurationReady=false. Provider headers are validated
+  // by the actual RPC/history operation and reported on that operation.
  } catch(error) {
   // Capabilities discovery must remain readable even when the operator's
   // profile JSON is malformed or incomplete. Never expose provider secrets.

@@ -402,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen>{
               Expanded(child: Text(_formatAmount(tokenBalance)+' '+symbol, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.7))),
             ]),
             const SizedBox(height: 7),
-            Text(_token == null ? 'Refresh to load your on-chain token balance' : 'Verified TRC20 token balance · live network data', style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            Text(_token == null ? 'Refresh to load your on-chain token balance' : (_token?['balanceAvailable'] == false ? (_token?['balanceUnavailableReason']?.toString() ?? 'Balance provider is unavailable; configured valuation is shown separately.') : 'Verified TRC20 token balance · live network data'), style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
             const SizedBox(height: 14),
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
