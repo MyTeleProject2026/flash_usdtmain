@@ -52,3 +52,17 @@ test("requests a read-only quote and validates the response", async () => {
   assert.equal(requested.searchParams.get("includeUnverifiedV4Hook"), "false");
   assert.equal(result[0].amountOutRaw, "995000");
 });
+
+test("requires an explicit quote API URL and never falls back to a provider", async () => {
+  await assert.rejects(
+    getUniversalRouterQuote({ fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "" }),
+    error => error.status === 503 && /no quote-provider fallback/.test(error.message)
+  );
+});
+
+test("rejects non-HTTPS quote API URLs", async () => {
+  await assert.rejects(
+    getUniversalRouterQuote({ fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "http://open.sun.io" }),
+    /must use HTTPS/
+  );
+});
