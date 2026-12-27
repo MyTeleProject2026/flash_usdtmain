@@ -247,13 +247,27 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   ).trim();
   if (!apiKey) return {};
 
-  const headerName = String(isHistory
+  // Render dashboard values are sometimes pasted with surrounding quotes or
+  // the conventional trailing colon from an HTTP header example. Normalize
+  // those harmless presentation characters, but never accept a value that
+  // contains whitespace, a secret, or multiple header fields.
+  const configuredHeaderName = String(isHistory
     ? (scopedHistoryHeader || process.env.TRON_HISTORY_API_KEY_HEADER ||
        process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader || "TRON-PRO-API-KEY")
     : (process.env.TRON_API_KEY_HEADER || config?.providerApiKeyHeader ||
        process.env.TRON_HISTORY_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
-  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
+  // Strip a conventional trailing colon before removing optional paired quotes,
+  // so values such as '"TRON-PRO-API-KEY":' normalize correctly.
+  let normalizedHeaderName = configuredHeaderName;
+  if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
+  const hasMatchingQuotes = (normalizedHeaderName.startsWith('"') && normalizedHeaderName.endsWith('"')) ||
+    (normalizedHeaderName.startsWith("'") && normalizedHeaderName.endsWith("'"));
+  if (hasMatchingQuotes) normalizedHeaderName = normalizedHeaderName.slice(1, -1).trim();
+  if (normalizedHeaderName.endsWith(":")) normalizedHeaderName = normalizedHeaderName.slice(0, -1).trim();
+  const headerName = normalizedHeaderName;
+  // RFC 9110 token grammar for HTTP field names.
+  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName)) {
     const error = new Error(isHistory
       ? "The configured TRON history API header name is invalid"
       : "TRON_API_KEY_HEADER must be a valid HTTP header name");
