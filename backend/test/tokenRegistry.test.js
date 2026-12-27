@@ -69,6 +69,7 @@ test("custom token USD valuation inherits the explicit per-network operator pric
   const { marketPriceConfigFor }=await import("../src/server/controllers/tokenController.js");
   const result=withEnv({
     TRON_NETWORK:"active-network",
+    TRON_NETWORKS_JSON:JSON.stringify([{network:"active-network",enabled:true,chainId:"test-chain",rpcUrl:"https://rpc.example"}]),
     TRON_TOKEN_PRICE_SOURCE:"operator-configured",
     TRON_TOKEN_PRICE_USD:"1.00"
   },()=>marketPriceConfigFor({tokenConfig:{},customToken:{contractAddress:"TCustom",decimals:6},network:"active-network"}));
