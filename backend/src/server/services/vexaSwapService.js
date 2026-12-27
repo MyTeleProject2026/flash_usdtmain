@@ -169,11 +169,15 @@ export async function getVexaSwapPoolInfo({tokenA,tokenB,signerAddress=null,netw
   const poolAddress=await getPoolAddress(web,config,a,b);
   if(!poolAddress)return {network:config.network,exists:false,tokenA:a,tokenB:b,poolAddress:null};
   const pool=await web.contract(POOL_ABI,poolAddress);
-  const [token0,token1,reserves,totalSupply,lpBalance]=await Promise.all([
+  const [token0Raw,token1Raw,reserves,totalSupply,lpBalance]=await Promise.all([
     pool.token0().call(),pool.token1().call(),pool.getReserves().call(),
     pool.totalSupply().call(),
     signerAddress?pool.balanceOf(normalizeAddress(web,signerAddress)).call():Promise.resolve(null)
   ]);
+  const token0=normalizeAddress(web,token0Raw),token1=normalizeAddress(web,token1Raw);
+  const pairMatches=(token0.toLowerCase()===a.toLowerCase()&&token1.toLowerCase()===b.toLowerCase())||
+    (token0.toLowerCase()===b.toLowerCase()&&token1.toLowerCase()===a.toLowerCase());
+  if(!pairMatches)throw Object.assign(new Error("VexaSwap factory returned a pool for a different token pair."),{status:502,expose:true});
   return {
     network:config.network,exists:true,poolAddress,tokenA:a,tokenB:b,
     token0:normalizeAddress(web,token0),token1:normalizeAddress(web,token1),
