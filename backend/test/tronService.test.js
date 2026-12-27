@@ -364,7 +364,10 @@ test("current FlashUSDT source interface is used instead of stale checked-in ABI
   assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.name, "MTP Test Dollar");
   assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.symbol, "TSTUSD");
   assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.decimals, 6);
-  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_ABI.length, STANDARD_TRC20_ABI.length);
+  assert.equal(
+    TOKEN_DEV_FLASHUSDT_SOURCE_ABI.filter(entry => entry.type === "function").length,
+    STANDARD_TRC20_ABI.length
+  );
   const signatures = new Set(TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES);
   for (const signature of [
     "balanceOf(address)", "allowance(address,address)", "decimals()", "symbol()", "name()",
