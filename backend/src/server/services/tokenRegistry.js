@@ -168,7 +168,7 @@ export async function getTokenMarketPrices(tokens = []) {
     const uniqueAddresses = [...new Map(group.addresses.map(address => [address, address])).values()];
     const pending = [];
     for (const address of uniqueAddresses) {
-      const key = address.toLowerCase();
+      const key = address;
       const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
       const cached = priceCache.get(cacheKey);
       if (cached && now - cached.cachedAt < 30000) results.set(key, cached.value);
@@ -205,7 +205,7 @@ export async function getTokenMarketPrices(tokens = []) {
               const attrs = data?.attributes || {};
               const priceMap = attrs.token_prices || attrs.prices || payload?.token_prices || payload?.prices || {};
               for (const address of chunk) {
-                const key = address.toLowerCase();
+                const key = address;
                 const mapped = priceMap[address] ?? Object.entries(priceMap).find(([candidate]) => String(candidate) === address)?.[1];
                 const rows = Array.isArray(data) ? data : data ? [data] : [];
                 const row = rows.find(candidate =>
@@ -224,7 +224,7 @@ export async function getTokenMarketPrices(tokens = []) {
         }
       }
       for (const address of chunk) {
-        const key = address.toLowerCase();
+        const key = address;
         const price = valueByAddress.get(key);
         const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
         const value = price == null
