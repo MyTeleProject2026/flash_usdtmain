@@ -313,6 +313,20 @@ class authprovider with ChangeNotifier {
       queryParameters: {'address': address.trim()}).toString());
   }
 
+  Future<Map<String,dynamic>> getVexaSwapQuote({
+    required String tokenIn,
+    required String tokenOut,
+    required String amountInRaw,
+    required String signerAddress,
+  }) async {
+    return _request('POST','/api/token/swap/quote',body:{
+      'tokenIn':tokenIn,
+      'tokenOut':tokenOut,
+      'amountInRaw':amountInRaw,
+      'signerAddress':signerAddress,
+    });
+  }
+
   Future<Map<String, dynamic>> getTokenAllowance(String owner, String spender, {String? contractAddress}) async {
     final query = <String, String>{'owner': owner.trim(), 'spender': spender.trim()};
     if (contractAddress != null && contractAddress.trim().isNotEmpty) {
