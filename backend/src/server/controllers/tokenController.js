@@ -102,7 +102,7 @@ export const getNetwork=asyncHandler(async(req,res)=>{
 });
 export const getBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"TRC-20 balance reads are disabled by Render environment settings"});
- const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);
+ const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolveAccountWallet(req,tronWeb,req.query.address);
  const includeTokenInfo=networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network);
  let raw,dv,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
@@ -139,7 +139,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network))return res.status(403).json({message:"Token metadata reads are disabled by Render environment settings"});
- const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);
+ const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  let decimalsRaw;
  try {
   decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
@@ -177,7 +177,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  const items=[];
  for(const item of tokens){
   try{
-   const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network);
+   const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
    if(walletAddress&&!validAddress(tronWeb,walletAddress)){
     return res.status(400).json({message:"Valid TRON wallet address required"});
    }
@@ -219,7 +219,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
  if(existing)return res.status(200).json({message:"Token is already registered",token:existing});
- const {contract,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,config.network);
+ const {contract,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
  const [decimalsRaw,symbol,name]=await Promise.all([
   contract.decimals().call(),
   typeof contract.symbol==="function"?contract.symbol().call().catch(()=>""):Promise.resolve(""),
@@ -290,7 +290,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
   energyRead:enabled("TRON_ENERGY_ENABLED"),
   contractAllowlist:enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
-  customTokenRegistration:!enabled("TRON_CONTRACT_ALLOWLIST_ENABLED",false),
+  customTokenRegistration:true,
   writes:writesEnabled,
   tokenWrite:writesEnabled,
   nativeWrite:writesEnabled,
@@ -305,7 +305,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   singleNetworkPerDeployment:true
  });
 });
-export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_NATIVE_BALANCE_READ_ENABLED", req.query.network))return res.status(403).json({message:"Native TRX balance reads are disabled by Render environment settings"});
  const web=getTronWeb(req.query.network);
