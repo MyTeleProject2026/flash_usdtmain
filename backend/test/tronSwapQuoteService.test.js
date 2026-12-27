@@ -66,3 +66,10 @@ test("rejects non-HTTPS quote API URLs", async () => {
     /must use HTTPS/
   );
 });
+
+test("rejects non-SUN quote hosts even when HTTPS is used", async () => {
+  await assert.rejects(
+    getUniversalRouterQuote({ fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "https://quotes.example.com" }),
+    /official HTTPS SUN.io endpoint/
+  );
+});
