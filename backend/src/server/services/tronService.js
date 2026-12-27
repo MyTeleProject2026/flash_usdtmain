@@ -266,7 +266,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const rpcHost = (() => {
     try { return new URL(config?.fullHost || "").hostname.toLowerCase(); } catch { return ""; }
   })();
-  const sameProvider = !isHistory || !rpcHost || !endpointHost || rpcHost === endpointHost;
+  const sameProvider = !isHistory || Boolean(rpcHost && endpointHost && rpcHost === endpointHost);
   const genericApiKey = String(profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "").trim();
   const historyApiKey = String(profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || "").trim();
   // Do not send an RPC provider's credential to a different history provider.
