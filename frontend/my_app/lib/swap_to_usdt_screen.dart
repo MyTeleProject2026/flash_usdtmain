@@ -130,6 +130,21 @@ class _SwapToUsdtScreenState extends State<SwapToUsdtScreen> {
         amountRaw: raw,
       );
       if (!mounted) return;
+      if (result['stage'] == 'swap') {
+        final txID = result['transactionHash']?.toString();
+        final verified = result['effectVerification'] is Map
+            ? Map<String,dynamic>.from(result['effectVerification'] as Map)
+            : <String,dynamic>{};
+        final confirmed = result['confirmed'] == true && verified['verified'] == true;
+        setState(() {
+          _confirmed = confirmed;
+          _pendingSwapTxID = confirmed ? null : txID;
+          _message = confirmed
+              ? 'Previous swap confirmed: ${verified['receivedAmount'] ?? verified['receivedRaw']} USDT received. TxID: $txID'
+              : '${result['message'] ?? 'A previous swap is still unresolved.'} TxID: ${txID ?? 'Unavailable'}';
+        });
+        return;
+      }
       if (result['ready'] == true) {
         setState(() {
           _authorizationReady = true;
