@@ -68,6 +68,8 @@ contract VexaSwapPool {
         uint256 poolBefore1;
         uint256 poolAfter0;
         uint256 poolAfter1;
+        uint256 actualAmount0;
+        uint256 actualAmount1;
     }
 
     event Approval(address indexed owner, address indexed spender, uint256 value);
@@ -187,7 +189,7 @@ contract VexaSwapPool {
         uint256 minAmount0,
         uint256 minAmount1,
         address recipient
-    ) external lock returns (uint256 amount0, uint256 amount1) {
+    ) external lock returns (uint256, uint256) {
         require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
         require(liquidity > 0 && totalSupply > 0, "VexaSwap: ZERO_LIQUIDITY");
 
@@ -204,9 +206,9 @@ contract VexaSwapPool {
         token0.safeTransfer(recipient, state.amount0ToSend);
         token1.safeTransfer(recipient, state.amount1ToSend);
 
-        amount0 = IVexaSwapTRC20(token0).balanceOf(recipient) - state.recipientBefore0;
-        amount1 = IVexaSwapTRC20(token1).balanceOf(recipient) - state.recipientBefore1;
-        require(amount0 >= minAmount0 && amount1 >= minAmount1, "VexaSwap: SLIPPAGE");
+        state.actualAmount0 = IVexaSwapTRC20(token0).balanceOf(recipient) - state.recipientBefore0;
+        state.actualAmount1 = IVexaSwapTRC20(token1).balanceOf(recipient) - state.recipientBefore1;
+        require(state.actualAmount0 >= minAmount0 && state.actualAmount1 >= minAmount1, "VexaSwap: SLIPPAGE");
         state.poolAfter0 = IVexaSwapTRC20(token0).balanceOf(address(this));
         state.poolAfter1 = IVexaSwapTRC20(token1).balanceOf(address(this));
         require(
@@ -217,7 +219,8 @@ contract VexaSwapPool {
             "VexaSwap: NON_STANDARD_OUTPUT_TRANSFER"
         );
         _updateReserves();
-        emit LiquidityRemoved(msg.sender, amount0, amount1, liquidity, recipient);
+        emit LiquidityRemoved(msg.sender, state.actualAmount0, state.actualAmount1, liquidity, recipient);
+        return (state.actualAmount0, state.actualAmount1);
     }
 
     function swapExactInput(
