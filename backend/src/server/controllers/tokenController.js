@@ -7,7 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, getTokenMarketPrices, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
-import { getVexaSwapConfig, quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity } from "../services/vexaSwapService.js";
+import { getVexaSwapConfig, quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -573,7 +573,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   // action after a TronLink initiator method.
   const requestedAction=String(req.params.action||req.body?.action||"").trim();
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
-  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap","vexaswap-create-pool","vexaswap-add-liquidity"];
+  const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap","vexaswap-create-pool","vexaswap-add-liquidity","vexaswap-remove-liquidity"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action."});
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
@@ -583,7 +583,9 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
         ? await buildUnsignedVexaPoolCreation({...req.body,network:req.body?.network})
         : action==="vexaswap-add-liquidity"
           ? await buildUnsignedVexaAddLiquidity({...req.body,network:req.body?.network})
-          : await (async()=>{
+          : action==="vexaswap-remove-liquidity"
+            ? await buildUnsignedVexaRemoveLiquidity({...req.body,network:req.body?.network})
+            : await (async()=>{
       const config=getNetworkConfig(req.body?.network);
       const web=getTronWeb(config.network);
       const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
@@ -642,7 +644,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
     const swapConfig=prepared.action.startsWith("vexaswap")?getVexaSwapConfig(prepared.network):null;
     const swapAllowed=[prepared.action==="vexaswap"?swapConfig?.routerAddress:null,
       prepared.action==="vexaswap-create-pool"?swapConfig?.factoryAddress:null,
-      prepared.action==="vexaswap-add-liquidity"?prepared.operation?.poolAddress:null];
+      prepared.action.startsWith("vexaswap-")&&prepared.action!=="vexaswap-create-pool"?prepared.operation?.poolAddress:null];
     const allow=[configured,...swapAllowed,...networkConfig.allowedContractAddresses,...registry,...String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", prepared.network, "")||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean).map(x=>web.address.toHex(x).toLowerCase());
     if(prepared.contractAddress&&target.toLowerCase()!==String(prepared.contractAddress).toLowerCase())return res.status(403).json({message:"Transaction contract does not match the prepared operation"});
     if(networkFeatureEnabled("TRON_CONTRACT_ALLOWLIST_ENABLED", prepared.network, false)&&!allow.includes(web.address.toHex(target).toLowerCase()))return res.status(403).json({message:"Transaction contract is not allowed by Render settings"});
@@ -847,6 +849,20 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
           reserve0Raw:pool.reserve0Raw||null,reserve1Raw:pool.reserve1Raw||null,
           liquiditySupplyRaw:pool.totalSupplyRaw||null,
           reason:increased?null:"Pool reserves and LP supply have not yet reflected the confirmed liquidity deposit"};
+      }else if(prepared.action==="vexaswap-remove-liquidity"){
+        const previous=prepared.operation||{};
+        const pool=await getVexaSwapPoolInfo({
+          tokenA:previous.tokenA,tokenB:previous.tokenB,
+          signerAddress:prepared.signerAddress,network:prepared.network
+        });
+        const decreased=pool.exists===true&&
+          BigInt(pool.reserve0Raw)<BigInt(previous.reserve0Raw||"0")&&
+          BigInt(pool.reserve1Raw)<BigInt(previous.reserve1Raw||"0")&&
+          BigInt(pool.totalSupplyRaw)<BigInt(previous.totalSupplyRaw||"0");
+        vexaSwapEffect={verified:decreased,poolAddress:pool.poolAddress||null,
+          reserve0Raw:pool.reserve0Raw||null,reserve1Raw:pool.reserve1Raw||null,
+          liquiditySupplyRaw:pool.totalSupplyRaw||null,
+          reason:decreased?null:"Pool reserves and LP supply have not yet reflected the confirmed LP withdrawal"};
       }
     }catch(error){
       vexaSwapEffect={verified:false,reason:error.message||"VexaSwap effect could not be verified"};
@@ -878,7 +894,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     if(status==="confirmed"&&prepared.action==="vexaswap-create-pool"&&vexaSwapEffect?.verified){
       transactionUpdate.$set["operation.poolAddress"]=vexaSwapEffect.poolAddress;
     }
-    if(status==="confirmed"&&prepared.action==="vexaswap-add-liquidity"&&vexaSwapEffect?.verified){
+    if(status==="confirmed"&&(prepared.action==="vexaswap-add-liquidity"||prepared.action==="vexaswap-remove-liquidity")&&vexaSwapEffect?.verified){
       transactionUpdate.$set["operation.verifiedReserve0Raw"]=vexaSwapEffect.reserve0Raw;
       transactionUpdate.$set["operation.verifiedReserve1Raw"]=vexaSwapEffect.reserve1Raw;
       transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
