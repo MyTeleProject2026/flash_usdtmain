@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+/// @notice Minimal TRC-20 interface used by the permissionless VexaSwap AMM.
+interface IVexaSwapTRC20 {
+    function balanceOf(address account) external view returns (uint256);
+    function transfer(address recipient, uint256 amount) external returns (bool);
+    function transferFrom(address sender, address recipient, uint256 amount) external returns (bool);
+}
+
+library VexaSwapSafeTransfer {
+    function safeTransfer(address token, address to, uint256 amount) internal {
+        (bool success, bytes memory data) = token.call(
+            abi.encodeWithSelector(IVexaSwapTRC20.transfer.selector, to, amount)
+        );
+        require(success && (data.length == 0 || abi.decode(data, (bool))), "VexaSwap: TRANSFER_FAILED");
+    }
+
+    function safeTransferFrom(address token, address from, address to, uint256 amount) internal {
+        (bool success, bytes memory data) = token.call(
+            abi.encodeWithSelector(IVexaSwapTRC20.transferFrom.selector, from, to, amount)
+        );
+        require(success && (data.length == 0 || abi.decode(data, (bool))), "VexaSwap: TRANSFER_FROM_FAILED");
+    }
+}
+
+/// @notice Permissionless constant-product pool. Reserves, not operator-entered
+/// prices, determine the pool's executable spot price. A pool is not a promise
+/// that either asset is redeemable outside the assets actually held by it.
+contract VexaSwapPool {
+    using VexaSwapSafeTransfer for address;
+
+    string public constant name = "VexaSwap Liquidity Share";
+    string public constant symbol = "VEXA-LP";
+    uint8 public constant decimals = 18;
+    uint256 public constant MINIMUM_LIQUIDITY = 1000;
+    uint256 public constant FEE_NUMERATOR = 9970;
+    uint256 public constant FEE_DENOMINATOR = 10000;
+
+    address public immutable factory;
+    address public immutable token0;
+    address public immutable token1;
+    uint112 private reserve0;
+    uint112 private reserve1;
+    uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+    uint256 private unlocked = 1;
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event LiquidityAdded(address indexed provider, uint256 amount0, uint256 amount1, uint256 liquidity, address indexed recipient);
+    event LiquidityRemoved(address indexed provider, uint256 amount0, uint256 amount1, uint256 liquidity, address indexed recipient);
+    event Swap(address indexed trader, address indexed tokenIn, uint256 amountIn, address indexed tokenOut, uint256 amountOut, address recipient);
+    event Sync(uint112 reserve0, uint112 reserve1);
+
+    modifier lock() {
+        require(unlocked == 1, "VexaSwap: LOCKED");
+        unlocked = 0;
+        _;
+        unlocked = 1;
+    }
+
+    constructor(address asset0, address asset1) {
+        require(asset0 != address(0) && asset1 != address(0) && asset0 != asset1, "VexaSwap: INVALID_TOKENS");
+        factory = msg.sender;
+        token0 = asset0;
+        token1 = asset1;
+    }
+
+    function getReserves() external view returns (uint112, uint112) {
+        return (reserve0, reserve1);
+    }
+
+    function approve(address spender, uint256 value) external returns (bool) {
+        require(spender != address(0), "VexaSwap: ZERO_SPENDER");
+        allowance[msg.sender][spender] = value;
+        emit Approval(msg.sender, spender, value);
+        return true;
+    }
+
+    function transfer(address recipient, uint256 value) external returns (bool) {
+        _transferLP(msg.sender, recipient, value);
+        return true;
+    }
+
+    function transferFrom(address sender, address recipient, uint256 value) external returns (bool) {
+        uint256 permitted = allowance[sender][msg.sender];
+        if (permitted != type(uint256).max) {
+            require(permitted >= value, "VexaSwap: LP_ALLOWANCE");
+            allowance[sender][msg.sender] = permitted - value;
+            emit Approval(sender, msg.sender, permitted - value);
+        }
+        _transferLP(sender, recipient, value);
+        return true;
+    }
+
+    function addLiquidity(
+        uint256 amount0Desired,
+        uint256 amount1Desired,
+        uint256 minLiquidity,
+        address recipient
+    ) external lock returns (uint256 amount0, uint256 amount1, uint256 liquidity) {
+        require(recipient != address(0), "VexaSwap: ZERO_RECIPIENT");
+        require(amount0Desired > 0 && amount1Desired > 0, "VexaSwap: ZERO_DEPOSIT");
+
+        uint256 before0 = IVexaSwapTRC20(token0).balanceOf(address(this));
+        uint256 before1 = IVexaSwapTRC20(token1).balanceOf(address(this));
+        token0.safeTransferFrom(msg.sender, address(this), amount0Desired);
+        token1.safeTransferFrom(msg.sender, address(this), amount1Desired);
+        amount0 = IVexaSwapTRC20(token0).balanceOf(address(this)) - before0;
+        amount1 = IVexaSwapTRC20(token1).balanceOf(address(this)) - before1;
+        require(amount0 > 0 && amount1 > 0, "VexaSwap: ZERO_RECEIVED");
+
+        if (totalSupply == 0) {
+            liquidity = _sqrt(amount0 * amount1);
+            require(liquidity > MINIMUM_LIQUIDITY, "VexaSwap: INSUFFICIENT_INITIAL_LIQUIDITY");
+            _mint(address(0), MINIMUM_LIQUIDITY);
+            liquidity -= MINIMUM_LIQUIDITY;
+        } else {
+            require(reserve0 > 0 && reserve1 > 0, "VexaSwap: INVALID_RESERVES");
+            uint256 liquidity0 = amount0 * totalSupply / reserve0;
+            uint256 liquidity1 = amount1 * totalSupply / reserve1;
+            liquidity = liquidity0 < liquidity1 ? liquidity0 : liquidity1;
+        }
+        require(liquidity > 0 && liquidity >= minLiquidity, "VexaSwap: INSUFFICIENT_LIQUIDITY_MINTED");
+        _mint(recipient, liquidity);
+        _updateReserves();
+        emit LiquidityAdded(msg.sender, amount0, amount1, liquidity, recipient);
+    }
+
+    function removeLiquidity(
+        uint256 liquidity,
+        uint256 minAmount0,
+        uint256 minAmount1,
+        address recipient
+    ) external lock returns (uint256 amount0, uint256 amount1) {
+        require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
+        require(liquidity > 0 && totalSupply > 0, "VexaSwap: ZERO_LIQUIDITY");
+        amount0 = liquidity * reserve0 / totalSupply;
+        amount1 = liquidity * reserve1 / totalSupply;
+        require(amount0 >= minAmount0 && amount1 >= minAmount1, "VexaSwap: SLIPPAGE");
+        require(amount0 > 0 && amount1 > 0, "VexaSwap: INSUFFICIENT_OUTPUT");
+        _burn(msg.sender, liquidity);
+        token0.safeTransfer(recipient, amount0);
+        token1.safeTransfer(recipient, amount1);
+        _updateReserves();
+        emit LiquidityRemoved(msg.sender, amount0, amount1, liquidity, recipient);
+    }
+
+    function swapExactInput(
+        address tokenIn,
+        uint256 amountIn,
+        uint256 minAmountOut,
+        address recipient
+    ) external lock returns (uint256 amountOut) {
+        require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
+        require(amountIn > 0, "VexaSwap: ZERO_INPUT");
+        bool zeroForOne = tokenIn == token0;
+        require(zeroForOne || tokenIn == token1, "VexaSwap: INVALID_INPUT_TOKEN");
+        uint256 reserveIn = zeroForOne ? reserve0 : reserve1;
+        uint256 reserveOut = zeroForOne ? reserve1 : reserve0;
+        require(reserveIn > 0 && reserveOut > 0, "VexaSwap: NO_LIQUIDITY");
+
+        uint256 beforeIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this));
+        tokenIn.safeTransferFrom(msg.sender, address(this), amountIn);
+        uint256 actualIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this)) - beforeIn;
+        require(actualIn > 0, "VexaSwap: ZERO_RECEIVED");
+        uint256 amountInWithFee = actualIn * FEE_NUMERATOR;
+        amountOut = amountInWithFee * reserveOut /
+            (reserveIn * FEE_DENOMINATOR + amountInWithFee);
+        require(amountOut > 0 && amountOut >= minAmountOut && amountOut < reserveOut, "VexaSwap: SLIPPAGE_OR_LIQUIDITY");
+
+        address tokenOut = zeroForOne ? token1 : token0;
+        uint256 beforeOut = IVexaSwapTRC20(tokenOut).balanceOf(recipient);
+        tokenOut.safeTransfer(recipient, amountOut);
+        uint256 actualOut = IVexaSwapTRC20(tokenOut).balanceOf(recipient) - beforeOut;
+        require(actualOut >= minAmountOut, "VexaSwap: OUTPUT_TRANSFER_TAX");
+        _updateReserves();
+        emit Swap(msg.sender, tokenIn, actualIn, tokenOut, actualOut, recipient);
+        return actualOut;
+    }
+
+    function getAmountOut(address tokenIn, uint256 amountIn) external view returns (uint256) {
+        require(tokenIn == token0 || tokenIn == token1, "VexaSwap: INVALID_INPUT_TOKEN");
+        require(amountIn > 0, "VexaSwap: ZERO_INPUT");
+        bool zeroForOne = tokenIn == token0;
+        uint256 reserveIn = zeroForOne ? reserve0 : reserve1;
+        uint256 reserveOut = zeroForOne ? reserve1 : reserve0;
+        require(reserveIn > 0 && reserveOut > 0, "VexaSwap: NO_LIQUIDITY");
+        uint256 amountInWithFee = amountIn * FEE_NUMERATOR;
+        return amountInWithFee * reserveOut /
+            (reserveIn * FEE_DENOMINATOR + amountInWithFee);
+    }
+
+    function _updateReserves() private {
+        uint256 balance0 = IVexaSwapTRC20(token0).balanceOf(address(this));
+        uint256 balance1 = IVexaSwapTRC20(token1).balanceOf(address(this));
+        require(balance0 <= type(uint112).max && balance1 <= type(uint112).max, "VexaSwap: RESERVE_OVERFLOW");
+        reserve0 = uint112(balance0);
+        reserve1 = uint112(balance1);
+        emit Sync(reserve0, reserve1);
+    }
+
+    function _transferLP(address from, address to, uint256 value) private {
+        require(to != address(0) && to != address(this), "VexaSwap: INVALID_LP_RECIPIENT");
+        require(balanceOf[from] >= value, "VexaSwap: LP_BALANCE");
+        balanceOf[from] -= value;
+        balanceOf[to] += value;
+        emit Transfer(from, to, value);
+    }
+
+    function _mint(address to, uint256 value) private {
+        totalSupply += value;
+        balanceOf[to] += value;
+        emit Transfer(address(0), to, value);
+    }
+
+    function _burn(address from, uint256 value) private {
+        require(balanceOf[from] >= value, "VexaSwap: LP_BALANCE");
+        balanceOf[from] -= value;
+        totalSupply -= value;
+        emit Transfer(from, address(0), value);
+    }
+
+    function _sqrt(uint256 value) private pure returns (uint256 result) {
+        if (value == 0) return 0;
+        result = value;
+        uint256 x = value / 2 + 1;
+        while (x < result) {
+            result = x;
+            x = (value / x + x) / 2;
+        }
+    }
+}
+
+/// @notice Permissionless factory for token/token pools. No privileged mint,
+/// reserve editing, or operator-set exchange rate exists in this contract.
+contract VexaSwapFactory {
+    mapping(address => mapping(address => address)) public getPool;
+    address[] public allPools;
+
+    event PoolCreated(address indexed token0, address indexed token1, address pool, uint256 poolCount);
+
+    function allPoolsLength() external view returns (uint256) {
+        return allPools.length;
+    }
+
+    function createPool(address tokenA, address tokenB) external returns (address pool) {
+        require(tokenA != address(0) && tokenB != address(0) && tokenA != tokenB, "VexaSwap: INVALID_TOKENS");
+        (address token0, address token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+        require(getPool[token0][token1] == address(0), "VexaSwap: POOL_EXISTS");
+        pool = address(new VexaSwapPool(token0, token1));
+        getPool[token0][token1] = pool;
+        getPool[token1][token0] = pool;
+        allPools.push(pool);
+        emit PoolCreated(token0, token1, pool, allPools.length);
+    }
+}
