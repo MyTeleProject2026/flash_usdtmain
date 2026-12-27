@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen>{
    final results=await Future.wait([
     policyReady&&capabilityResult?['nativeBalanceRead']==true?loadSection('TRX and resources',nativePath):Future<Map<String,dynamic>?>.value(null),
     policyReady&&capabilityResult?['historyRead']==true?loadSection('Recent activity',historyPath):Future<Map<String,dynamic>?>.value(null),
-    policyReady&&capabilityResult?['tokenInfoRead']==true&&capabilityResult?['balanceRead']==true
+    policyReady&&capabilityResult?['balanceRead']==true
       ?loadSection('Token balances and market quotes','/api/token/tokens')
       :Future<Map<String,dynamic>?>.value(null),
    ]);
