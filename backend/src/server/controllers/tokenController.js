@@ -7,7 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice, isUserRegisteredCustomToken } from "../services/tokenRegistry.js";
-import { getUniversalRouterQuote } from "../services/tronSwapQuoteService.js";
+import { getUniversalRouterQuote, buildUniversalRouterTransaction, SUN_TRON_MAINNET_UNIVERSAL_ROUTER, SUN_TRON_MAINNET_PERMIT2 } from "../services/tronSwapQuoteService.js";
 // Short-lived request coalescing prevents dashboard refreshes and token
 // registry fan-out from issuing duplicate RPC reads. Failed reads are never cached.
 const providerReadCache = new Map();
@@ -300,6 +300,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   historyRead:enabled("TRON_TRANSACTION_HISTORY_ENABLED"),
   transactionVerify:enabled("TRON_TRANSACTION_VERIFY_ENABLED"),
   swapQuotes:enabled("TRON_SWAP_QUOTES_ENABLED",false),
+  swapTransactions:enabled("TRON_SWAP_ENABLED",false),
   walletConnect:enabled("TRON_WALLET_CONNECT_ENABLED",false),
   bandwidthRead:enabled("TRON_BANDWIDTH_ENABLED"),
   energyRead:enabled("TRON_ENERGY_ENABLED"),
@@ -357,9 +358,86 @@ export const getSwapQuote=asyncHandler(async(req,res)=>{
    amountOutMinimum:route.amountOutMinimum,amountOutMinimumRaw:route.amountOutMinimumRaw,
    inUsd:route.inUsd??null,outUsd:route.outUsd??null,priceImpact:route.impact??null,
    fee:route.fee??null,path:route.tokens,symbols:route.symbols,
-   poolVersions:route.poolVersions,containsUnverifiedHook:Boolean(route.containsUnverifiedHook)
+   poolVersions:route.poolVersions,poolFees:route.poolFees,poolKeys:route.poolKeys,stepAmountsOut:route.stepAmountsOut,
+   amountInRaw:route.amountInRaw,containsUnverifiedHook:Boolean(route.containsUnverifiedHook)
   }))
  });
+});
+
+const PERMIT2_ABI=[{"constant":true,"inputs":[{"name":"owner","type":"address"},{"name":"token","type":"address"},{"name":"spender","type":"address"}],"name":"allowance","outputs":[{"name":"amount","type":"uint160"},{"name":"expiration","type":"uint48"},{"name":"nonce","type":"uint48"}],"stateMutability":"view","type":"function"},{"constant":false,"inputs":[{"name":"token","type":"address"},{"name":"spender","type":"address"},{"name":"amount","type":"uint160"},{"name":"expiration","type":"uint48"}],"name":"approve","outputs":[],"stateMutability":"nonpayable","type":"function"}];
+const readPermit2Allowance=async(web,owner,token,router)=>{
+ const permit2=await web.contract(PERMIT2_ABI,SUN_TRON_MAINNET_PERMIT2);
+ const result=await permit2.allowance(owner,token,router).call();
+ return {amount:BigInt(String(result.amount??result[0]??0)),expiration:BigInt(String(result.expiration??result[1]??0)),nonce:BigInt(String(result.nonce??result[2]??0))};
+};
+const assertSwapMainnet=(config)=>{
+ if(config.network!=="mainnet") { const error=new Error("SUN.io Universal Router execution is currently enabled only for verified TRON Mainnet deployments");error.status=403;throw error; }
+ if(config.networkKind!=="mainnet") { const error=new Error("Configured network profile is not verified as TRON Mainnet");error.status=403;throw error; }
+};
+export const preparePermit2Approval=asyncHandler(async(req,res)=>{
+ const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
+ assertSwapMainnet(config);
+ if(!networkFeatureEnabled("TRON_SWAP_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap transactions are disabled by Render environment settings"});
+ assertNetworkWritesEnabled("permit2-approve",config.network);
+ if(config.feeLimit==null)return res.status(503).json({message:"TRON_FEE_LIMIT must be configured before preparing a Permit2 approval"});
+ const tokenAddress=String(req.body?.contractAddress||"").trim(),amountRaw=String(req.body?.amountRaw||"").trim();
+ if(!web.isAddress(tokenAddress)||!/^[1-9][0-9]*$/.test(amountRaw)||BigInt(amountRaw)>=(1n<<160n))return res.status(400).json({message:"A valid TRC-20 contract and positive uint160 approval amount are required"});
+ const owner=resolveAccountWallet(req,web,req.user.walletAddress);
+ const isCustom=isUserRegisteredCustomToken({customTokens:req.user?.customTokens,contractAddress:tokenAddress,network:config.network,tronWeb:web});
+ const isConfigured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(tokenAddress).toLowerCase());
+ if(!isCustom&&!isConfigured)return res.status(403).json({message:"Register this token in VexaWallet before preparing a Permit2 approval"});
+ const token=await getTokenContract(tokenAddress,config.network,{enforceAllowlist:false});
+ const allowance=await token.contract.allowance(owner,SUN_TRON_MAINNET_PERMIT2).call();
+ if(BigInt(String(allowance))<BigInt(amountRaw))return res.status(409).json({message:"First approval is still required: approve the canonical Permit2 contract on the token contract before setting its Permit2 allowance",approvalStage:"token-permit2",spenderAddress:SUN_TRON_MAINNET_PERMIT2,requiredAmountRaw:amountRaw});
+ const expiration=Math.floor(Date.now()/1000)+600;
+ const built=await web.transactionBuilder.triggerSmartContract(
+  SUN_TRON_MAINNET_PERMIT2,"approve(address,address,uint160,uint48)",
+  {feeLimit:config.feeLimit,callValue:0,shouldPollResponse:false},
+  [{type:"address",value:token.contractAddress},{type:"address",value:SUN_TRON_MAINNET_UNIVERSAL_ROUTER},{type:"uint160",value:amountRaw},{type:"uint48",value:String(expiration)}],
+  owner
+ );
+ if(!built?.result?.result||!built.transaction?.txID||!built.transaction?.raw_data)throw new Error("TRON RPC did not build the Permit2 approval transaction");
+ const target=web.address.fromHex(built.transaction.raw_data.contract?.[0]?.parameter?.value?.contract_address||"");
+ if(target!==SUN_TRON_MAINNET_PERMIT2)throw new Error("Permit2 approval transaction targets an unexpected contract");
+ const expiresAt=new Date(Date.now()+5*60*1000);
+ await PreparedTransaction.create({txID:built.transaction.txID,userId:req.user._id,action:"permit2-approve",network:config.network,chainId:config.chainId,signerAddress:owner,contractAddress:SUN_TRON_MAINNET_PERMIT2,operation:{tokenAddress:token.contractAddress,spenderAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,amountRaw,expiration},expiresAt});
+ res.status(200).json({network:config.network,chainId:config.chainId,action:"permit2-approve",contractAddress:SUN_TRON_MAINNET_PERMIT2,tokenAddress:token.contractAddress,spenderAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,amountRaw,expiration,transaction:built.transaction,txID:built.transaction.txID,signerAddress:owner,signingRequired:true,broadcastByServer:false});
+});
+export const prepareSwapTransaction=asyncHandler(async(req,res)=>{
+ const config=getNetworkConfig(req.body?.network),web=getTronWeb(config.network);
+ assertSwapMainnet(config);
+ if(!networkFeatureEnabled("TRON_SWAP_ENABLED",config.network,false))return res.status(403).json({message:"TRON swap transactions are disabled by Render environment settings"});
+ assertNetworkWritesEnabled("swap",config.network);
+ if(config.feeLimit==null)return res.status(503).json({message:"TRON_FEE_LIMIT must be configured before preparing a swap"});
+ const owner=resolveAccountWallet(req,web,req.user.walletAddress);
+ const inputAddress=String(req.body?.contractAddress||"").trim(),amountRaw=String(req.body?.amountRaw||"").trim();
+ const slippageBips=Number(req.body?.slippageBips??50);
+ if(!web.isAddress(inputAddress)||!/^[1-9][0-9]*$/.test(amountRaw)||BigInt(amountRaw)>=(1n<<256n))return res.status(400).json({message:"A valid input token contract and positive uint256 amount are required"});
+ if(!Number.isInteger(slippageBips)||slippageBips<1||slippageBips>500)return res.status(400).json({message:"Slippage must be between 1 and 500 basis points"});
+ const registered=isUserRegisteredCustomToken({customTokens:req.user?.customTokens,contractAddress:inputAddress,network:config.network,tronWeb:web});
+ const configured=getConfiguredTokens(config.network).some(item=>web.address.toHex(item.contractAddress).toLowerCase()===web.address.toHex(inputAddress).toLowerCase());
+ if(!registered&&!configured)return res.status(403).json({message:"Import this token into the authenticated VexaWallet account before swapping"});
+ const usdtAddress=String(process.env.TRON_USDT_CONTRACT_ADDRESS||"").trim();
+ if(!web.isAddress(usdtAddress))return res.status(503).json({message:"TRON_USDT_CONTRACT_ADDRESS must be configured to the verified Mainnet USDT contract"});
+ const input=await getTokenContract(inputAddress,config.network,{enforceAllowlist:false});
+ const output=await getTokenContract(usdtAddress,config.network,{enforceAllowlist:false});
+ const [balance,decimalsRaw,outputDecimalsRaw,tokenAllowance]=await Promise.all([
+  input.contract.balanceOf(owner).call(),
+  readTokenDecimals(input.contract,config,input.contractAddress,input.tokenConfig),
+  readTokenDecimals(output.contract,config,output.contractAddress,output.tokenConfig),
+  input.contract.allowance(owner,SUN_TRON_MAINNET_PERMIT2).call()
+ ]);
+ if(BigInt(amountRaw)>BigInt(String(balance)))return res.status(409).json({message:"Swap amount exceeds the live on-chain token balance"});
+ if(BigInt(String(tokenAllowance))<BigInt(amountRaw))return res.status(409).json({message:"Approve only the required input amount to the canonical SUN.io Permit2 contract first",approvalStage:"token-permit2",spenderAddress:SUN_TRON_MAINNET_PERMIT2,requiredAmountRaw:amountRaw,prepareApprovalEndpoint:"/api/token/prepare/approve"});
+ const permitAllowance=await readPermit2Allowance(web,owner,input.contractAddress,SUN_TRON_MAINNET_UNIVERSAL_ROUTER);
+ if(permitAllowance.amount<BigInt(amountRaw)||permitAllowance.expiration<BigInt(Math.floor(Date.now()/1000)+30))return res.status(409).json({message:"A time-limited Permit2 allowance for the Universal Router is required before swapping",approvalStage:"permit2-router",requiredAmountRaw:amountRaw,prepareApprovalEndpoint:"/api/token/swap/prepare-permit2-approval"});
+ const quote=await getUniversalRouterQuote({fromToken:input.contractAddress,toToken:output.contractAddress,amountIn:amountRaw,slippageBips});
+ const route=quote[0];
+ const built=await buildUniversalRouterTransaction({tronWeb:web,route,ownerAddress:owner,routerAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,feeLimit:config.feeLimit});
+ const expiresAt=new Date(Date.now()+5*60*1000);
+ const operation={inputContractAddress:input.contractAddress,outputContractAddress:output.contractAddress,amountInRaw:amountRaw,amountOutMinimumRaw:route.amountOutMinimumRaw,amountOutRaw:route.amountOutRaw,outputDecimals:Number(outputDecimalsRaw),deadline:built.deadline,recipientAddress:owner,routerAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER};
+ await PreparedTransaction.create({txID:built.transaction.txID,userId:req.user._id,action:"swap",network:config.network,chainId:config.chainId,signerAddress:owner,contractAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,operation,expiresAt});
+ res.status(200).json({network:config.network,chainId:config.chainId,action:"swap",signerAddress:owner,contractAddress:SUN_TRON_MAINNET_UNIVERSAL_ROUTER,operation,quote:{inputAmountRaw:amountRaw,expectedOutputRaw:route.amountOutRaw,minimumOutputRaw:route.amountOutMinimumRaw,slippageBips,priceImpact:route.impact,fee:route.fee,path:route.tokens,symbols:route.symbols},transaction:built.transaction,txID:built.transaction.txID,signingRequired:true,broadcastByServer:false,expiresAt});
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolveAccountWallet(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
