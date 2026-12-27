@@ -14,7 +14,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL');
  final _address=TextEditingController(),_contract=TextEditingController();
- Map<String,dynamic>? _token,_native,_history,_capabilities;
+ Map<String,dynamic>? _token,_native,_history,_capabilities,_discovery;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _autoRefreshSessionToken;
@@ -116,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen>{
      _networks=configuredNetworks;
      if(savedNetwork!=null){
       _contract.clear();
-      _token=null;_native=null;_history=null;_tokens=[];_customTokens=[];
+      _token=null;_native=null;_history=null;_discovery=null;_tokens=[];_customTokens=[];
      }
     });
     await _refresh();
@@ -210,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen>{
     // must not depend on the optional configured-token discovery/read route.
     _customTokenRegistrationEnabled=capabilityResult?['customTokenRegistration']==true;
     _capabilities=capabilityResult;
+    _discovery=results[3]?['discovery'] is Map ? Map<String,dynamic>.from(results[3]!['discovery'] as Map) : null;
     _customTokens=savedCustomTokens;
     _tokenBalances=tokenBalanceResults;
     if(_contract.text.trim().isEmpty&&auth.selectedTokenContract==null){
@@ -316,6 +317,10 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdCents = pricedTokenCents.isEmpty
     ? null
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+  final discoveryDiagnostic=_discovery?['providerDiagnostic'];
+  final discoveryMessage=discoveryDiagnostic is Map
+    ? discoveryDiagnostic['message']?.toString()
+    : null;
   return Scaffold(
     backgroundColor: VexaColors.navy,
     body: VexaBackground(child: SafeArea(child: RefreshIndicator(
@@ -362,6 +367,17 @@ class _HomeScreenState extends State<HomeScreen>{
             padding: const EdgeInsets.only(bottom: 10),
             child: VexaNotice(
               message: 'No enabled TRON profile is available. Set enabled: true on the intended profile in TRON_NETWORKS_JSON, or set TRON_NETWORK_ENABLED=true in legacy single-network mode.',
+              icon: Icons.info_outline_rounded,
+              color: Colors.orangeAccent,
+            ),
+          ),
+        if (_discovery?['available']==false)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: VexaNotice(
+              message: discoveryMessage?.isNotEmpty==true
+                ? discoveryMessage!
+                : 'Automatic TRC-20 discovery needs a TronGrid-compatible REST endpoint and its API key in Render. Token-specific environment variables are not required.',
               icon: Icons.info_outline_rounded,
               color: Colors.orangeAccent,
             ),
