@@ -121,6 +121,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
       network,
       priceEnabled: enabled,
       priceSource: networkValue("TRON_CUSTOM_TOKEN_PRICE_SOURCE", "none"),
+      customQuoteConfig: true,
       priceNetwork: networkValue("TRON_CUSTOM_TOKEN_PRICE_NETWORK", ""),
       priceApiUrl: networkValue("TRON_CUSTOM_TOKEN_PRICE_API_URL", ""),
       priceApiKey: networkValue("TRON_CUSTOM_TOKEN_PRICE_API_KEY", ""),
@@ -129,7 +130,8 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   }
   const source = String(tokenConfig.priceSource || "none").trim().toLowerCase();
   if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
-    return { priceUsd: null, source: null, updatedAt: null };
+    return { priceUsd: null, source: null, updatedAt: null,
+      ...(tokenConfig?.customQuoteConfig ? { unavailableReason: "No custom-token market-price provider is configured" } : {}) };
   }
 
   if (source === "operator-configured") {
