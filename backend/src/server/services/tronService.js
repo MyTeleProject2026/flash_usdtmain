@@ -79,6 +79,17 @@ function profileValue(profile, network, name, property, fallback = "") {
   if (profile[property] != null) return profile[property];
   return process.env[name] == null ? fallback : process.env[name];
 }
+export function normalizeTronRpcBaseUrl(value) {
+  const url = value instanceof URL ? new URL(value.toString()) : new URL(String(value));
+  const host = url.hostname.toLowerCase();
+  const tronGridHosts = new Set(["api.trongrid.io", "nile.trongrid.io", "api.shasta.trongrid.io"]);
+  // TronGrid node methods live at /wallet/* and /solidity/*, not /v1/wallet/*.
+  // Operators sometimes paste the REST API's /v1 suffix into TRON_RPC_URL.
+  if (tronGridHosts.has(host) && url.pathname.replace(/\/+$/, "").toLowerCase() === "/v1") {
+    url.pathname = "/";
+  }
+  return stripTrailingSlashes(url.toString());
+}
 function buildNetworkConfig(profile, network) {
   const enabled = profile.enabled === true || String(profile.enabled).toLowerCase() === "true";
   if (!enabled) { const error = new Error('The TRON network profile "' + network + '" is disabled'); error.status = 403; throw error; }
@@ -104,7 +115,7 @@ function buildNetworkConfig(profile, network) {
   const feeLimit = feeRaw == null || String(feeRaw).trim() === "" ? DEFAULT_TRON_FEE_LIMIT_SUN : Number(feeRaw);
   if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error('TRON_FEE_LIMIT must be a positive safe integer for profile "' + network + '" ');
   return {
-    network, chainId, fullHost: stripTrailingSlashes(rpcUrl.toString()),
+    network, chainId, fullHost: normalizeTronRpcBaseUrl(rpcUrl),
     apiUrl: stripTrailingSlashes(apiUrl), historyApiUrl: stripTrailingSlashes(historyApiUrl),
     contractAddress: String(profileValue(profile, network, "TRON_CONTRACT_ADDRESS", "contractAddress")).trim(),
     decimals, feeLimit, historyApiKeyEnv: "TRON_HISTORY_API_KEY",

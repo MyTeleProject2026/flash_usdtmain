@@ -29,13 +29,15 @@ export function errorHandler(error,_req,res,_next){
   // and headers, which may contain provider credentials. Provider diagnostics
   // are logged only after reducing them to a strict, non-secret allowlist.
   const providerDiagnostic = safeProviderDiagnostic(error.providerDiagnostic);
+  const rpcDiagnostic = safeProviderDiagnostic(error.rpcDiagnostic);
   console.error("Request failed",{
     name:String(error.name||"Error"),
     message:safeErrorMessage(error),
     code:error.code||undefined,
     status,
-    ...(providerDiagnostic ? {providerDiagnostic} : {})
+    ...(providerDiagnostic ? {providerDiagnostic} : {}),
+    ...(rpcDiagnostic ? {rpcDiagnostic} : {})
   });
   if(status===429&&error.retryAfter)res.set("Retry-After",String(error.retryAfter));
-  res.status(status).json({message:status<500||error.expose===true?error.message:"Internal server error",...(error.providerDiagnostic?{providerDiagnostic:error.providerDiagnostic}:{})});
+  res.status(status).json({message:status<500||error.expose===true?error.message:"Internal server error",...(providerDiagnostic?{providerDiagnostic}:{}),...(rpcDiagnostic?{rpcDiagnostic}:{})});
 }

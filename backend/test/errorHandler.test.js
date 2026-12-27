@@ -66,3 +66,38 @@ test("logs safe TRON provider diagnostics without exposing provider credentials"
     console.error = original;
   }
 });
+
+test("returns and logs both sanitized provider diagnostics when RPC and REST fallbacks fail", () => {
+  const original = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args);
+  try {
+    const response = responseMock();
+    const error = new Error("Native TRX balance could not be read");
+    error.status = 502;
+    error.expose = true;
+    error.providerDiagnostic = {
+      operation: "native_balance_rest_fallback",
+      category: "provider_rate_limited",
+      providerHost: "api.trongrid.io",
+      upstreamStatus: 429,
+      providerCode: "ERR_BAD_REQUEST"
+    };
+    error.rpcDiagnostic = {
+      operation: "native_balance_rpc",
+      category: "provider_method_not_allowed",
+      providerHost: "rpc.swiftnodes.io",
+      upstreamStatus: 405,
+      providerCode: "ERR_BAD_REQUEST"
+    };
+    errorHandler(error, {}, response, () => {});
+    assert.equal(response.statusCode, 502);
+    assert.equal(response.body.providerDiagnostic.upstreamStatus, 429);
+    assert.equal(response.body.rpcDiagnostic.upstreamStatus, 405);
+    const serialized = JSON.stringify(logged);
+    assert.equal(serialized.includes("api.trongrid.io"), true);
+    assert.equal(serialized.includes("rpc.swiftnodes.io"), true);
+  } finally {
+    console.error = original;
+  }
+});

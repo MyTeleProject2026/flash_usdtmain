@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readNativeTrxBalance } from "../src/server/services/nativeTrxBalanceReader.js";
+
+const jsonResponse = (payload, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: {
+    get(name) {
+      if (name === "content-type") return "application/json";
+      if (name === "retry-after") return status === 429 ? "3" : null;
+      return null;
+    }
+  },
+  async json() { return payload; }
+});
+
+test("native TRX balance uses the configured RPC when it succeeds", async () => {
+  let fetchCalled = false;
+  const result = await readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => "1234567",
+    restApiUrl: "https://api.trongrid.io",
+    fetchImpl: async () => { fetchCalled = true; return jsonResponse({ data: [] }); }
+  });
+  assert.deepEqual(result, { sun: "1234567", source: "rpc" });
+  assert.equal(fetchCalled, false);
+});
+
+test("native TRX balance falls back to the configured REST account endpoint after RPC failure", async () => {
+  let requestedUrl = "";
+  let requestOptions;
+  const result = await readNativeTrxBalance({
+    address: "TExampleAddress",
+    rpcRead: async () => { throw Object.assign(new Error("HTTP 405"), { status: 405 }); },
+    restApiUrl: "https://api.trongrid.io/v1/",
+    restHeaders: { "TRON-PRO-API-KEY": "test-key" },
+    fetchImpl: async (url, options) => {
+      requestedUrl = url;
+      requestOptions = options;
+      return jsonResponse({ data: [{ balance: "987654321" }] });
+    }
+  });
+  assert.deepEqual(result, { sun: "987654321", source: "rest" });
+  assert.equal(requestedUrl, "https://api.trongrid.io/v1/accounts/TExampleAddress");
+  assert.equal(requestOptions.method, "GET");
+  assert.equal(requestOptions.headers["TRON-PRO-API-KEY"], "test-key");
+});
+
+test("a successful REST response for an unactivated address is a real zero balance", async () => {
+  const result = await readNativeTrxBalance({
+    address: "TUnactivated",
+    rpcRead: async () => { throw new Error("RPC unavailable"); },
+    restApiUrl: "https://api.trongrid.io",
+    fetchImpl: async () => jsonResponse({ data: [] })
+  });
+  assert.deepEqual(result, { sun: "0", source: "rest" });
+});
+
+test("provider failures are not silently converted into a zero balance", async () => {
+  const rpcError = Object.assign(new Error("RPC method not allowed"), { status: 405 });
+  await assert.rejects(
+    readNativeTrxBalance({
+      address: "TAddress",
+      rpcRead: async () => { throw rpcError; },
+      restApiUrl: "https://api.trongrid.io",
+      fetchImpl: async () => jsonResponse({ message: "rate limited" }, 429)
+    }),
+    error => {
+      assert.equal(error.rpcCause, rpcError);
+      assert.equal(error.restCause.status, 429);
+      assert.equal(error.restCause.retryAfter, "3");
+      return true;
+    }
+  );
+});
+
+test("invalid REST payloads are rejected instead of inventing a balance", async () => {
+  await assert.rejects(
+    readNativeTrxBalance({
+      address: "TAddress",
+      rpcRead: async () => { throw new Error("RPC unavailable"); },
+      restApiUrl: "https://api.trongrid.io",
+      fetchImpl: async () => jsonResponse({ result: "success" })
+    }),
+    /could not be read from either/
+  );
+});
+
+test("invalid RPC balance values trigger REST fallback rather than being returned", async () => {
+  const result = await readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => "not-a-number",
+    restApiUrl: "https://api.trongrid.io",
+    fetchImpl: async () => jsonResponse({ data: [{ balance: 2500000 }] })
+  });
+  assert.deepEqual(result, { sun: "2500000", source: "rest" });
+});

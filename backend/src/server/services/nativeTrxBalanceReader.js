@@ -1,0 +1,66 @@
+/**
+ * Read native TRX balance using the configured RPC first, then the network's
+ * configured REST account endpoint when RPC is unavailable.
+ * Provider errors are never converted into zero. A successful account query
+ * with data: [] represents an unactivated address and therefore zero TRX.
+ */
+export async function readNativeTrxBalance({
+  address,
+  rpcRead,
+  restApiUrl,
+  restHeaders = {},
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 12000
+}) {
+  if (typeof rpcRead !== "function") throw new TypeError("rpcRead must be a function");
+  try {
+    return { sun: normalizeSun(await rpcRead()), source: "rpc" };
+  } catch (rpcCause) {
+    if (!restApiUrl) {
+      const error = new Error("Native TRX RPC balance read failed and no REST account endpoint is configured");
+      error.rpcCause = rpcCause;
+      throw error;
+    }
+    if (typeof fetchImpl !== "function") {
+      const error = new Error("Native TRX REST fallback is unavailable in this runtime");
+      error.rpcCause = rpcCause;
+      throw error;
+    }
+    try {
+      const base = String(restApiUrl).trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
+      const endpoint = base + "/v1/accounts/" + encodeURIComponent(address);
+      const response = await fetchImpl(endpoint, {
+        method: "GET",
+        headers: { Accept: "application/json", ...restHeaders },
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!response.ok) {
+        const error = new Error("TRON REST account endpoint returned HTTP " + response.status);
+        error.status = response.status;
+        error.retryAfter = response.headers?.get?.("retry-after") || null;
+        throw error;
+      }
+      const contentType = response.headers?.get?.("content-type") || "";
+      if (contentType && !contentType.toLowerCase().includes("json")) {
+        throw new Error("TRON REST account endpoint returned a non-JSON response");
+      }
+      const payload = await response.json();
+      if (!payload || !Array.isArray(payload.data)) {
+        throw new Error("TRON REST account endpoint returned an invalid account response");
+      }
+      const account = payload.data[0];
+      return { sun: account == null ? "0" : normalizeSun(account.balance), source: "rest" };
+    } catch (restCause) {
+      const error = new Error("Native TRX balance could not be read from either the configured RPC or REST account endpoint");
+      error.rpcCause = rpcCause;
+      error.restCause = restCause;
+      error.cause = restCause;
+      throw error;
+    }
+  }
+}
+function normalizeSun(value) {
+  const raw = typeof value === "bigint" ? value.toString() : String(value ?? "").trim();
+  if (!/^\d+$/.test(raw)) throw new Error("TRON provider returned an invalid native balance");
+  return BigInt(raw).toString();
+}
