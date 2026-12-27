@@ -24,7 +24,20 @@ class _HomeScreenState extends State<HomeScreen>{
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
-  final base = _baseUrl.trim().replaceFirst(RegExp(r'/+
+  var base = _baseUrl.trim();
+  while (base.endsWith('/')) {
+   base = base.substring(0, base.length - 1);
+  }
+  final parsedBase = Uri.tryParse(base);
+  if (base.isEmpty ||
+      parsedBase == null ||
+      parsedBase.scheme != 'https' ||
+      parsedBase.host.isEmpty ||
+      parsedBase.hasQuery ||
+      parsedBase.hasFragment) {
+   throw Exception('API_BASE_URL must be the backend HTTPS origin, for example https://vexawallet-server.onrender.com.');
+  }
+  final uri = Uri.parse(base + path);
   final r=await http.get(uri,headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:30));
   Map<String,dynamic> data={};
   if(r.body.trim().isNotEmpty){
