@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED","TRON_TRANSFER_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_NETWORKS_JSON","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_API_KEY"];
+const keys = ["TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED","TRON_TRANSFER_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_NETWORKS_JSON","TRON_MAINNET_TRANSFER_ENABLED","TRON_NILE_TRANSFER_ENABLED","TRON_MAINNET_TRX_TRANSFER_ENABLED","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_API_KEY"];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -34,9 +34,23 @@ test("client network parameters cannot switch the Render-selected network", () =
   assert.equal(getNetworkConfig("nile").fullHost,"https://rpc.operator.example");
 }));
 
-test("legacy profile JSON and mainnet/testnet switches do not filter the single profile", () => withEnv({...base,TRON_NETWORKS_JSON:"{this is deliberately ignored",TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false"}, () => {
-  assert.equal(getNetworkConfig().network,"operator-selected-network");
-  assert.equal(getAvailableNetworkProfiles().length,1);
+test("TRON_NETWORKS_JSON exposes every enabled profile with independent endpoints", () => withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORKS_JSON:JSON.stringify([
+    {network:"mainnet",displayName:"TRON Mainnet",enabled:true,chainId:"0x2b6653dc",rpcUrl:"https://mainnet.rpc.example",apiUrl:"https://mainnet.api.example",contractAddress:"TMain",permissions:{TRON_TRANSFER_ENABLED:true}},
+    {network:"nile",displayName:"Nile Testnet",enabled:true,chainId:"0xcd8690dc",rpcUrl:"https://nile.rpc.example",apiUrl:"https://nile.api.example",contractAddress:"TNile",permissions:{TRON_TRANSFER_ENABLED:false}},
+    {network:"shasta",displayName:"Shasta Testnet",enabled:false,chainId:"0x94a9059e",rpcUrl:"https://shasta.rpc.example"}
+  ])
+}, () => {
+  assert.equal(getAvailableNetworkProfiles().length,3);
+  assert.equal(getNetworkConfig("mainnet").fullHost,"https://mainnet.rpc.example");
+  assert.equal(getNetworkConfig("nile").contractAddress,"TNile");
+  assert.equal(getAvailableNetworkProfiles().find(item=>item.network==="mainnet").selected,true);
+  assert.equal(getAvailableNetworkProfiles().find(item=>item.network==="shasta").enabled,false);
+  assert.throws(()=>getNetworkConfig("shasta"),/disabled/);
+}));
+test("malformed profile JSON is rejected instead of silently ignored", () => withEnv({...base,TRON_NETWORKS_JSON:"{bad json"}, () => {
+  assert.throws(()=>getNetworkConfig(),/valid JSON array/);
 }));
 
 test("fails closed when the single network is disabled or RPC/chain identity is missing", () => {
@@ -55,4 +69,21 @@ test("history provider header name is generic and operator-configurable", () => 
 
 test("write permissions depend only on generic Render switches", () => withEnv({...base,TRON_WRITES_ENABLED:"true",TRON_TRANSFER_ENABLED:"true",TRON_MAINNET_ENABLED:"false",TRON_TESTNET_ENABLED:"false"}, () => {
   assert.doesNotThrow(() => assertNetworkWritesEnabled("transfer","some-other-client-label"));
+}));
+
+test("per-operation write permission works without the global TRON_WRITES_ENABLED gate", () => withEnv({...base,TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"true"}, () => {
+  assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer"));
+}));
+test("each network profile can independently allow or deny the same write action", () => withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORKS_JSON:JSON.stringify([
+    {network:"mainnet",enabled:true,chainId:"main-chain",rpcUrl:"https://main.rpc.example",permissions:{TRON_TRANSFER_ENABLED:true}},
+    {network:"nile",enabled:true,chainId:"nile-chain",rpcUrl:"https://nile.rpc.example",permissions:{TRON_TRANSFER_ENABLED:false}}
+  ])
+}, () => {
+  assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer","mainnet"));
+  assert.throws(()=>assertNetworkWritesEnabled("transfer","nile"),/disabled for the nile profile/);
+}));
+test("network-specific Render switches override generic write switches", () => withEnv({...base,TRON_NETWORK:"mainnet",TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"false",TRON_MAINNET_TRANSFER_ENABLED:"true"}, () => {
+  assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer","mainnet"));
 }));
