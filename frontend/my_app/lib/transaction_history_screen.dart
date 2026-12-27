@@ -40,7 +40,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           _verificationEnabled = false;
           _error = policy['configurationReady'] != true
               ? (policy['configurationError'] ?? 'The selected Render network is not ready.').toString()
-              : 'Transaction history is disabled by the Render operator.';
+              : 'Transaction history is unavailable because the selected network has no configured history REST endpoint.';
         });
         return;
       }
@@ -216,7 +216,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'On-chain verification is not available under the current network capability settings. Refresh permissions and try again.',
+            'On-chain verification is temporarily unavailable from the selected TRON provider. Refresh and try again.',
           ),
         ),
       );
