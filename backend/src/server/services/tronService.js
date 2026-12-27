@@ -280,8 +280,13 @@ export const TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE = Object.freeze({
   ])
 });
 
+// This ABI is built from the current FlashUSDT.sol interface, not from the
+// checked-in FlashUSDT.json artifacts. The README documents that those
+// artifacts embed an older Solidity source and must not be treated as current.
+export const TOKEN_DEV_FLASHUSDT_SOURCE_ABI = Object.freeze([...STANDARD_TRC20_ABI]);
+
 export const TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES = Object.freeze(
-  [...new Set(TOKEN_DEV_TRC20_ABI
+  [...new Set(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
     .filter(entry => entry.type === "function")
     .map(entry => `${entry.name}(${(entry.inputs || []).map(input => input.type).join(",")})`))]
 );
@@ -485,7 +490,7 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
       // token_dev build artifacts plus its existing TRC-20 interface artifacts.
       // This avoids depending on provider-side verified-ABI availability.
       // No artifact bytecode is deployed or submitted by this backend.
-      contract = await tronWeb.contract(TOKEN_DEV_TRC20_ABI, contractAddress);
+      contract = await tronWeb.contract(TOKEN_DEV_FLASHUSDT_SOURCE_ABI, contractAddress);
     } else {
       // For unrelated custom tokens, prefer their provider-published ABI so
       // token-specific methods remain available; use the shared TRC-20 ABI as
