@@ -308,11 +308,42 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
  const web=getTronWeb(req.query.network);
  const address=resolveAccountWallet(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",req.query.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",req.query.network);
- let sun;
- try { sun=await cachedProviderRead(`native:${getNetworkConfig(req.query.network).network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address)); }
- catch(cause) {
-  const error=new Error("Native TRX balance read failed on the Render-configured TRON RPC. Check the provider diagnostic for authentication, rate limiting, endpoint, or upstream errors.");
-  error.status=502;error.expose=true;error.cause=cause;error.providerDiagnostic=getProviderFailureDiagnostic(cause,getNetworkConfig().fullHost,"native_balance");throw error;
+ const config=getNetworkConfig(req.query.network);
+ let sun, balanceSource="rpc", rpcFailure=null;
+ try {
+  sun=await cachedProviderRead(`native:${config.network}:${address.toLowerCase()}`,()=>web.trx.getBalance(address));
+ } catch(cause) {
+  rpcFailure=cause;
+  // A configured REST API can provide a read-only account-balance fallback
+  // when the RPC gateway rejects this method (for example HTTP 405).
+  if(config.apiUrl) {
+   try {
+    const base=config.apiUrl.toLowerCase().endsWith("/v1")?config.apiUrl.slice(0,-3):config.apiUrl;
+    const response=await fetch(`${base}/v1/accounts/${encodeURIComponent(address)}`,{
+     headers:{Accept:"application/json",...getProviderHeaders(config.network,config.apiUrl)},
+     signal:AbortSignal.timeout(10000)
+    });
+    if(!response.ok)throw Object.assign(new Error(`TRON account REST API returned HTTP ${response.status}`),{status:response.status});
+    const payload=await response.json();
+    const account=Array.isArray(payload?.data)?payload.data[0]:payload?.data;
+    if(account?.balance==null||!/^\\d+$/.test(String(account.balance)))throw new Error("TRON account REST API did not return a valid native balance");
+    sun=String(account.balance);
+    balanceSource="rest-fallback";
+   } catch(restFailure) {
+    const error=new Error("Native TRX balance read failed on both the configured RPC and REST providers. Check the provider diagnostics and REST API authentication.");
+    error.status=502;error.expose=true;error.cause=rpcFailure;
+    error.providerDiagnostic={
+     rpc:getProviderFailureDiagnostic(rpcFailure,config.fullHost,"native_balance"),
+     rest:getProviderFailureDiagnostic(restFailure,config.apiUrl,"native_balance_rest_fallback")
+    };
+    throw error;
+   }
+  } else {
+   const error=new Error("Native TRX balance read failed on the configured RPC and no TRON_API_URL REST fallback is configured.");
+   error.status=502;error.expose=true;error.cause=rpcFailure;
+   error.providerDiagnostic=getProviderFailureDiagnostic(rpcFailure,config.fullHost,"native_balance");
+   throw error;
+  }
  }
  let resources={},resourceWarning=null;
  if(needBandwidth||needEnergy){
@@ -320,7 +351,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   catch(error){resourceWarning="Account resource data is temporarily unavailable from the configured provider";}
  }
  res.json({
-  network:getNetworkConfig(req.query.network).network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),
+  network:config.network,address,trxSun:String(sun),trx:(Number(sun)/1e6).toFixed(6),balanceSource,
   bandwidth:needBandwidth?{freeNetUsed:resources.freeNetUsed||0,freeNetLimit:resources.freeNetLimit||0,netUsed:resources.NetUsed||0,netLimit:resources.NetLimit||0}:null,
   energy:needEnergy?{energyUsed:resources.EnergyUsed||0,energyLimit:resources.EnergyLimit||0}:null,
   resourceWarning
