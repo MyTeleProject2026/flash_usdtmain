@@ -59,6 +59,17 @@ contract VexaSwapPool {
         uint256 actualOut;
     }
 
+    struct WithdrawalState {
+        uint256 amount0ToSend;
+        uint256 amount1ToSend;
+        uint256 recipientBefore0;
+        uint256 recipientBefore1;
+        uint256 poolBefore0;
+        uint256 poolBefore1;
+        uint256 poolAfter0;
+        uint256 poolAfter1;
+    }
+
     event Approval(address indexed owner, address indexed spender, uint256 value);
     event Transfer(address indexed from, address indexed to, uint256 value);
     event LiquidityAdded(address indexed provider, uint256 amount0, uint256 amount1, uint256 liquidity, address indexed recipient);
@@ -179,26 +190,30 @@ contract VexaSwapPool {
     ) external lock returns (uint256 amount0, uint256 amount1) {
         require(recipient != address(0) && recipient != address(this), "VexaSwap: INVALID_RECIPIENT");
         require(liquidity > 0 && totalSupply > 0, "VexaSwap: ZERO_LIQUIDITY");
-        uint256 amount0ToSend = liquidity * reserve0 / totalSupply;
-        uint256 amount1ToSend = liquidity * reserve1 / totalSupply;
-        require(amount0ToSend > 0 && amount1ToSend > 0, "VexaSwap: INSUFFICIENT_OUTPUT");
+
+        WithdrawalState memory state;
+        state.amount0ToSend = liquidity * reserve0 / totalSupply;
+        state.amount1ToSend = liquidity * reserve1 / totalSupply;
+        require(state.amount0ToSend > 0 && state.amount1ToSend > 0, "VexaSwap: INSUFFICIENT_OUTPUT");
         _burn(msg.sender, liquidity);
 
-        uint256 recipientBefore0 = IVexaSwapTRC20(token0).balanceOf(recipient);
-        uint256 recipientBefore1 = IVexaSwapTRC20(token1).balanceOf(recipient);
-        uint256 poolBefore0 = IVexaSwapTRC20(token0).balanceOf(address(this));
-        uint256 poolBefore1 = IVexaSwapTRC20(token1).balanceOf(address(this));
-        token0.safeTransfer(recipient, amount0ToSend);
-        token1.safeTransfer(recipient, amount1ToSend);
+        state.recipientBefore0 = IVexaSwapTRC20(token0).balanceOf(recipient);
+        state.recipientBefore1 = IVexaSwapTRC20(token1).balanceOf(recipient);
+        state.poolBefore0 = IVexaSwapTRC20(token0).balanceOf(address(this));
+        state.poolBefore1 = IVexaSwapTRC20(token1).balanceOf(address(this));
+        token0.safeTransfer(recipient, state.amount0ToSend);
+        token1.safeTransfer(recipient, state.amount1ToSend);
 
-        amount0 = IVexaSwapTRC20(token0).balanceOf(recipient) - recipientBefore0;
-        amount1 = IVexaSwapTRC20(token1).balanceOf(recipient) - recipientBefore1;
+        amount0 = IVexaSwapTRC20(token0).balanceOf(recipient) - state.recipientBefore0;
+        amount1 = IVexaSwapTRC20(token1).balanceOf(recipient) - state.recipientBefore1;
         require(amount0 >= minAmount0 && amount1 >= minAmount1, "VexaSwap: SLIPPAGE");
+        state.poolAfter0 = IVexaSwapTRC20(token0).balanceOf(address(this));
+        state.poolAfter1 = IVexaSwapTRC20(token1).balanceOf(address(this));
         require(
-            poolBefore0 >= IVexaSwapTRC20(token0).balanceOf(address(this)) &&
-            poolBefore1 >= IVexaSwapTRC20(token1).balanceOf(address(this)) &&
-            poolBefore0 - IVexaSwapTRC20(token0).balanceOf(address(this)) == amount0ToSend &&
-            poolBefore1 - IVexaSwapTRC20(token1).balanceOf(address(this)) == amount1ToSend,
+            state.poolBefore0 >= state.poolAfter0 &&
+            state.poolBefore1 >= state.poolAfter1 &&
+            state.poolBefore0 - state.poolAfter0 == state.amount0ToSend &&
+            state.poolBefore1 - state.poolAfter1 == state.amount1ToSend,
             "VexaSwap: NON_STANDARD_OUTPUT_TRANSFER"
         );
         _updateReserves();
