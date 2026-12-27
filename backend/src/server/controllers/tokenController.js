@@ -455,12 +455,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : await (async()=>{
       const config=getNetworkConfig(req.body?.network);
-      const web=getTronWeb(config.network);
-      const contractAddress=String(req.body?.contractAddress||config.contractAddress||"").trim();
-      const allowRegisteredCustomToken=true;
-      return buildUnsignedTokenTransaction({
-        ...req.body,action,network:config.network,allowRegisteredCustomToken
-      });
+      return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
     })();
   const walletWeb=getTronWeb(result.network);
   const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
