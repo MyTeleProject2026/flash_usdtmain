@@ -463,7 +463,7 @@ async function readHistoryJson(response, source) {
   // Some misconfigured RPC URLs, gateways, and access-denied pages return HTML
   // with HTTP 200. Detect that explicitly instead of leaking a JSON SyntaxError.
   if (!contentType.toLowerCase().includes("json")) {
-    const error = new Error(`TRON ${source} history API returned a non-JSON response (${contentType}). Check that TRON_API_URL points to the provider's REST API base URL, not its RPC/dashboard URL.`);
+    const error = new Error(`TRON ${source} history API returned a non-JSON response (${contentType}). Check that TRON_HISTORY_API_URL points to the provider's REST API base URL, not its RPC/dashboard URL.`);
     error.status = 502;
     throw error;
   }
