@@ -46,7 +46,7 @@ test("rejects wrong network, chain, status, contract, and expired authorization"
     x => x.prepared.chainId = "0x2b6653dc",
     x => x.prepared.status = "submitted",
     x => x.prepared.contractAddress = "TOtherContract",
-    x => x.prepared.expiresAt = new Date(now)
+    x => { x.prepared.status = "prepared"; x.prepared.expiresAt = new Date(now); }
   ]) {
     const input = fixture(); change(input);
     assert.throws(() => validateSignedTransaction(input));
