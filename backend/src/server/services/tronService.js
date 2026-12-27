@@ -137,6 +137,7 @@ export function getNetworkConfig(networkOverride = null) {
 }
 export function networkFeatureEnabled(name, networkOverride = null, fallback = true) {
   const config = getNetworkConfig(networkOverride);
+  if (name === "TRON_NETWORK_ENABLED") return true;
   const configured = config.permissions?.[name];
   if (configured != null) return configured === true || String(configured).toLowerCase() === "true";
   const specificName = profileEnvName(config.network, name);
@@ -535,7 +536,7 @@ const HISTORY_CACHE_TTL_MS = 20_000;
 const HISTORY_CACHE_MAX_ENTRIES = 250;
 
 export async function getAccountHistory(address, limit = 20, networkOverride = null) {
-  const config = getNetworkConfig(), tronWeb = getTronWeb();
+  const config = getNetworkConfig(networkOverride), tronWeb = getTronWeb(config.network);
   if (!tronWeb.isAddress(address)) {
     const error = new Error("Valid TRON address required");
     error.status = 400;
