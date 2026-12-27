@@ -104,7 +104,7 @@ export function getConfiguredTokens(network) {
   });
 }
 
-export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
+async function getTokenMarketPriceLegacy({ contractAddress, tokenConfig = null }) {
   // A registered user-added token has no implicit price merely because the
   // deployment's primary token has an operator-configured valuation.
   if (!tokenConfig) {
@@ -207,4 +207,146 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   const value = { priceUsd: normalizedPrice, source, updatedAt: new Date().toISOString() };
   priceCache.set(cacheKey, { cachedAt: Date.now(), value });
   return value;
+}
+
+
+/**
+ * Fetch exact-contract market quotes in batches. GeckoTerminal's simple token
+ * price endpoint accepts multiple addresses on the same network; batching is
+ * important because the public API is rate limited. Every returned quote is
+ * keyed to the exact requested contract, never copied from USDT or another token.
+ */
+export async function getTokenMarketPrices(tokens = []) {
+  const results = new Map();
+  const groups = new Map();
+  const now = Date.now();
+  const setUnavailable = (address, source, reason) => results.set(String(address).toLowerCase(), {
+    priceUsd: null, source: source || null, updatedAt: null, unavailableReason: reason
+  });
+
+  for (const item of tokens) {
+    const address = String(item?.contractAddress || "").trim();
+    if (!address) continue;
+    const key = address.toLowerCase();
+    const config = item?.tokenConfig || null;
+    if (!config) {
+      setUnavailable(address, null, "No market-price configuration is available for this token");
+      continue;
+    }
+    const source = String(config.priceSource || "none").trim().toLowerCase();
+    if (config.priceEnabled === false || source === "none" || source === "disabled") {
+      setUnavailable(address, source, "Market quotes are disabled for this token");
+      continue;
+    }
+    if (source === "operator-configured") {
+      const configured = config.priceUsd == null ? null : normalizeDecimal(config.priceUsd);
+      results.set(key, configured == null
+        ? { priceUsd: null, source, updatedAt: null, unavailableReason: "No valid operator price is configured for this token" }
+        : { priceUsd: configured, source, updatedAt: new Date().toISOString(), quoteType: "operator_valuation" });
+      continue;
+    }
+    if (!["geckoterminal", "coingecko"].includes(source)) {
+      setUnavailable(address, source, "The configured token price source is not supported");
+      continue;
+    }
+    const network = String(config.network || process.env.TRON_NETWORK || "").trim();
+    const template = String(config.priceApiUrl || process.env.TRON_CUSTOM_TOKEN_PRICE_API_URL ||
+      process.env.TRON_TOKEN_PRICE_API_URL || "").trim();
+    const priceNetwork = String(config.priceNetwork || process.env.TRON_CUSTOM_TOKEN_PRICE_NETWORK ||
+      process.env.TRON_TOKEN_PRICE_NETWORK || "").trim();
+    if (!template || !priceNetwork || !template.includes("{network}") || !template.includes("{addresses}")) {
+      setUnavailable(address, source, "Configure a market-price URL template containing {network} and {addresses}, plus the GeckoTerminal TRON network ID");
+      continue;
+    }
+    const apiKey = String(config.priceApiKey || process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY ||
+      process.env.TRON_TOKEN_PRICE_API_KEY || "").trim();
+    const apiKeyHeader = String(config.priceApiKeyHeader || process.env.TRON_CUSTOM_TOKEN_PRICE_API_KEY_HEADER ||
+      process.env.TRON_TOKEN_PRICE_API_KEY_HEADER || "").trim();
+    const groupKey = [network, source, template, priceNetwork, apiKeyHeader, apiKey].join("|");
+    if (!groups.has(groupKey)) groups.set(groupKey, {
+      source, template, priceNetwork, apiKey, apiKeyHeader, addresses: []
+    });
+    const group = groups.get(groupKey);
+    group.addresses.push(address);
+  }
+
+  for (const group of groups.values()) {
+    const uniqueAddresses = [...new Map(group.addresses.map(address => [address.toLowerCase(), address])).values()];
+    const pending = [];
+    for (const address of uniqueAddresses) {
+      const key = address.toLowerCase();
+      const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
+      const cached = priceCache.get(cacheKey);
+      if (cached && now - cached.cachedAt < 30000) results.set(key, cached.value);
+      else pending.push(address);
+    }
+    for (let offset = 0; offset < pending.length; offset += 30) {
+      const chunk = pending.slice(offset, offset + 30);
+      let valueByAddress = new Map();
+      let unavailableReason = null;
+      let url;
+      try {
+        const endpoint = group.template
+          .replaceAll("{network}", encodeURIComponent(group.priceNetwork))
+          .replaceAll("{addresses}", chunk.map(encodeURIComponent).join(","));
+        url = new URL(endpoint);
+        if (url.protocol !== "https:") throw new Error("Market-price API URL must use HTTPS");
+      } catch (error) {
+        unavailableReason = error.message || "The configured market-price API URL is invalid";
+      }
+      if (!unavailableReason) {
+        const headers = { Accept: "application/json;version=20230203" };
+        if (group.apiKey) {
+          if (!/^[A-Za-z0-9-]+$/.test(group.apiKeyHeader)) {
+            unavailableReason = "A valid price-provider API key header name is required when an API key is configured";
+          } else headers[group.apiKeyHeader] = group.apiKey;
+        }
+        if (!unavailableReason) {
+          try {
+            const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+            if (!response.ok) unavailableReason = "The market-price provider returned HTTP " + response.status;
+            else {
+              const payload = await response.json();
+              const data = payload?.data;
+              const attrs = data?.attributes || {};
+              const priceMap = attrs.token_prices || attrs.prices || payload?.token_prices || payload?.prices || {};
+              for (const address of chunk) {
+                const key = address.toLowerCase();
+                const mapped = Object.entries(priceMap).find(([candidate]) => String(candidate).toLowerCase() === key)?.[1];
+                const rows = Array.isArray(data) ? data : data ? [data] : [];
+                const row = rows.find(candidate =>
+                  String(candidate?.attributes?.address || candidate?.attributes?.token_address || candidate?.id || "").toLowerCase() === key ||
+                  String(candidate?.id || "").toLowerCase().endsWith("_" + key)
+                );
+                const rawPrice = mapped ?? row?.attributes?.price_usd ?? row?.attributes?.priceUsd ??
+                  (rows.length === 1 ? attrs.price_usd ?? attrs.priceUsd : null);
+                const normalized = rawPrice == null ? null : normalizeDecimal(rawPrice);
+                if (normalized != null) valueByAddress.set(key, normalized);
+              }
+            }
+          } catch {
+            unavailableReason = "The market-price provider could not be reached or returned invalid JSON";
+          }
+        }
+      }
+      for (const address of chunk) {
+        const key = address.toLowerCase();
+        const price = valueByAddress.get(key);
+        const cacheKey = [group.priceNetwork.toLowerCase(), group.template, key].join(":");
+        const value = price == null
+          ? { priceUsd: null, source: group.source, updatedAt: null, unavailableReason: unavailableReason || "No market price was returned for this exact TRON contract address" }
+          : { priceUsd: price, source: group.source, updatedAt: new Date().toISOString(), quoteType: "external_market_quote" };
+        results.set(key, value);
+        priceCache.set(cacheKey, { cachedAt: Date.now(), value });
+      }
+    }
+  }
+  return results;
+}
+
+export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
+  const results = await getTokenMarketPrices([{ contractAddress, tokenConfig }]);
+  return results.get(String(contractAddress || "").toLowerCase()) || {
+    priceUsd: null, source: null, updatedAt: null, unavailableReason: "No market price is available"
+  };
 }
