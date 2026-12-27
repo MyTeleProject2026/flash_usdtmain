@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt,
+  getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -14,7 +14,8 @@ const keys = [
   "TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED",
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
-  "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON"
+  "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
+  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -27,6 +28,18 @@ function withEnv(values, run) {
     }
   }
 }
+async function withEnvAsync(values, run) {
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  Object.assign(process.env, values);
+  try { return await run(); } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+}
+
 const base = {
   TRON_NETWORK: "operator-network",
   TRON_NETWORK_ENABLED: "true",
@@ -161,3 +174,20 @@ test("provider diagnostics never expose raw provider errors or credentials", () 
   assert.equal(diagnostic.upstreamStatus,403);
   assert.equal(JSON.stringify(diagnostic).includes("secret"),false);
 });
+
+
+test("custom-token discovery can bypass the write allowlist while transaction contract lookup remains restricted", async () => withEnvAsync({
+  ...base,
+  TRON_RPC_URL: "https://127.0.0.1:1",
+  TRON_CONTRACT_ALLOWLIST_ENABLED: "true",
+  TRON_ALLOWED_CONTRACT_ADDRESSES: ""
+}, async () => {
+  const customTokenAddress = "TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+  await assert.rejects(
+    getTokenContract(customTokenAddress),
+    error => error.status === 403 && /allowlist/.test(error.message)
+  );
+  const discovered = await getTokenContract(customTokenAddress, null, { enforceAllowlist: false });
+  assert.equal(discovered.contractAddress, customTokenAddress);
+  assert.equal(typeof discovered.contract.balanceOf, "function");
+}));
