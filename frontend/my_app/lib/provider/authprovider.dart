@@ -266,6 +266,13 @@ class authprovider with ChangeNotifier {
     return metadata;
   }
 
+  Future<Map<String,dynamic>> setCustomTokenMarketQuotes(String contractAddress,bool enabled) async {
+    final address=contractAddress.trim();
+    if(address.isEmpty)throw Exception('A custom-token contract address is required.');
+    return _request('PUT','/api/token/tokens/${Uri.encodeComponent(address)}/market-price',
+      body:{'enabled':enabled});
+  }
+
   Future<void> removeCustomToken(String contractAddress,{String? network}) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = await getSavedCustomTokens();
