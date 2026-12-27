@@ -326,7 +326,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
     if(!response.ok)throw Object.assign(new Error(`TRON account REST API returned HTTP ${response.status}`),{status:response.status});
     const payload=await response.json();
     const account=Array.isArray(payload?.data)?payload.data[0]:payload?.data;
-    if(account?.balance==null||!/^\\d+$/.test(String(account.balance)))throw new Error("TRON account REST API did not return a valid native balance");
+    if(account?.balance==null||!/^\d+$/.test(String(account.balance)))throw new Error("TRON account REST API did not return a valid native balance");
     sun=String(account.balance);
     balanceSource="rest-fallback";
    } catch(restFailure) {
