@@ -386,8 +386,9 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   );
  } catch(cause) {
   const error=new Error("Native TRX balance could not be read from the configured RPC or REST account endpoint.");
-  error.status=502;error.expose=true;error.cause=cause;
+  error.status=Number(cause.restCause?.status)===429||Number(cause.rpcCause?.status)===429?429:502;error.expose=true;error.cause=cause;
   if(cause.restCause){
+   error.retryAfter=cause.restCause.retryAfter||null;
    error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,config.apiUrl,"native_balance_rest_fallback");
    error.rpcDiagnostic=getProviderFailureDiagnostic(cause.rpcCause,config.fullHost,"native_balance_rpc");
   }else{
