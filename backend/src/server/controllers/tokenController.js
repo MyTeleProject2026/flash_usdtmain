@@ -140,7 +140,15 @@ export const getBalance=asyncHandler(async(req,res)=>{
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
  if(!networkFeatureEnabled("TRON_TOKEN_INFO_ENABLED", req.query.network))return res.status(403).json({message:"Token metadata reads are disabled by Render environment settings"});
  const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network);
- const decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
+ let decimalsRaw;
+ try {
+  decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
+ } catch(cause) {
+  const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the configured TRON network, implements TRC-20 decimals(), or has its actual decimals configured in the token registry.");
+  error.status=502;error.expose=true;error.cause=cause;
+  error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"token_metadata_decimals");
+  throw error;
+ }
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
  if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){

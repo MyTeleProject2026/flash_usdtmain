@@ -355,9 +355,11 @@ export async function getTokenContract(addressOverride, networkOverride = null) 
     }
     return { tronWeb, config, contractAddress, contract, tokenConfig };
   } catch (cause) {
-    const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that it is deployed and implements standard TRC-20 methods.");
+    const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that the contract is deployed on the configured chain and implements standard TRC-20 methods.");
     error.status = 502;
+    error.expose = true;
     error.cause = cause;
+    error.providerDiagnostic = getProviderFailureDiagnostic(cause, config.fullHost, "trc20_contract_interface");
     throw error;
   }
 }
