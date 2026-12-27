@@ -112,6 +112,7 @@ contract VexaSwapPool {
         amount1 = IVexaSwapTRC20(token1).balanceOf(address(this)) - before1;
         require(amount0 > 0 && amount1 > 0, "VexaSwap: ZERO_RECEIVED");
 
+        require(amount0 <= type(uint112).max && amount1 <= type(uint112).max, "VexaSwap: DEPOSIT_TOO_LARGE");
         if (totalSupply == 0) {
             liquidity = _sqrt(amount0 * amount1);
             require(liquidity > MINIMUM_LIQUIDITY, "VexaSwap: INSUFFICIENT_INITIAL_LIQUIDITY");
@@ -166,6 +167,7 @@ contract VexaSwapPool {
         tokenIn.safeTransferFrom(msg.sender, address(this), amountIn);
         uint256 actualIn = IVexaSwapTRC20(tokenIn).balanceOf(address(this)) - beforeIn;
         require(actualIn > 0, "VexaSwap: ZERO_RECEIVED");
+        require(actualIn <= type(uint112).max, "VexaSwap: INPUT_TOO_LARGE");
         uint256 amountInWithFee = actualIn * FEE_NUMERATOR;
         amountOut = amountInWithFee * reserveOut /
             (reserveIn * FEE_DENOMINATOR + amountInWithFee);
@@ -248,7 +250,7 @@ contract VexaSwapFactory {
 
     function createPool(address tokenA, address tokenB) external returns (address pool) {
         require(tokenA != address(0) && tokenB != address(0) && tokenA != tokenB, "VexaSwap: INVALID_TOKENS");
-        (address token0, address token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+        (address token0, address token1) = uint160(tokenA) < uint160(tokenB) ? (tokenA, tokenB) : (tokenB, tokenA);
         require(getPool[token0][token1] == address(0), "VexaSwap: POOL_EXISTS");
         pool = address(new VexaSwapPool(token0, token1));
         getPool[token0][token1] = pool;
@@ -258,6 +260,10 @@ contract VexaSwapFactory {
     }
 }
 
+
+interface IVexaSwapFactoryRouter {
+    function getPool(address tokenA, address tokenB) external view returns (address);
+}
 
 interface IVexaSwapPoolRouter {
     function getAmountOut(address tokenIn, uint256 amountIn) external view returns (uint256);
@@ -341,6 +347,3 @@ contract VexaSwapRouter {
     }
 }
 
-interface IVexaSwapFactoryRouter {
-    function getPool(address tokenA, address tokenB) external view returns (address);
-}
