@@ -89,14 +89,14 @@ function buildNetworkConfig(profile, network) {
     if (!value) continue;
     let parsed;
     try { parsed = new URL(value); } catch { throw new Error('The ' + label + ' URL for "' + network + '" is invalid'); }
-    if (parsed.protocol !== "https:" || parsed.search || parsed.hash) throw new Error((label === "history API" ? "TRON_HISTORY_API_URL or TRON_API_URL" : "TRON_API_URL") + ' for "' + network + '" must use HTTPS without query credentials');
+    if (parsed.protocol !== "https:" || parsed.search || parsed.hash) throw new Error((label === "history API" ? "Keep provider credentials out of TRON_HISTORY_API_URL or TRON_API_URL" : "Keep provider credentials out of TRON_API_URL") + ' for profile "' + network + '"');
   }
   const decimalsRaw = profileValue(profile, network, "TRON_TOKEN_DECIMALS", "decimals", null);
   const decimals = decimalsRaw == null || String(decimalsRaw).trim() === "" ? null : Number(decimalsRaw);
   if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 30)) throw new Error('Token decimals for "' + network + '" must be 0-30');
   const feeRaw = profileValue(profile, network, "TRON_FEE_LIMIT", "feeLimit", DEFAULT_TRON_FEE_LIMIT_SUN);
   const feeLimit = feeRaw == null || String(feeRaw).trim() === "" ? DEFAULT_TRON_FEE_LIMIT_SUN : Number(feeRaw);
-  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error('TRON_FEE_LIMIT for "' + network + '" must be a positive safe integer');
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0) throw new Error('TRON_FEE_LIMIT must be a positive safe integer for profile "' + network + '" ');
   return {
     network, chainId, fullHost: stripTrailingSlashes(rpcUrl.toString()),
     apiUrl: stripTrailingSlashes(apiUrl), historyApiUrl: stripTrailingSlashes(historyApiUrl),
