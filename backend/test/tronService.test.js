@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getTokenActionFeatureFlag, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -135,6 +135,21 @@ test("write operations depend on the global Render write switch and their own ac
 test("global write switch remains disabled unless explicitly enabled", () => withEnv({
   ...base, TRON_WRITES_ENABLED:"false", TRON_TRANSFER_ENABLED:"true"
 }, () => assert.throws(() => assertNetworkWritesEnabled("transfer"), /TRON_WRITES_ENABLED/)));
+
+test("token write capabilities require global permission, a fee limit, and the action switch", () => {
+  assert.deepEqual(getTokenWriteReadiness({writesEnabled:false,feeLimitConfigured:true}), {
+    enabled:false,reason:"Token writes are disabled by TRON_WRITES_ENABLED"
+  });
+  assert.deepEqual(getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured:false}), {
+    enabled:false,reason:"TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions"
+  });
+  assert.deepEqual(getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured:true,actionEnabled:false}), {
+    enabled:false,reason:"This token action is disabled by its Render environment setting"
+  });
+  assert.deepEqual(getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured:true,actionEnabled:true}), {
+    enabled:true,reason:null
+  });
+});
 
 test("maps each existing token write action to its independent Render switch", () => {
   assert.equal(getTokenActionFeatureFlag("transfer"), "TRON_TRANSFER_ENABLED");
