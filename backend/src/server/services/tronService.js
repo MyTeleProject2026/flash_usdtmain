@@ -167,8 +167,18 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = t
 }
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
   const config = getNetworkConfig(networkOverride);
-  return ["TRON_TRANSFER_ENABLED","TRON_TOKEN_WITHDRAW_ENABLED","TRON_APPROVE_ENABLED","TRON_TRANSFER_FROM_ENABLED","TRON_MINT_ENABLED","TRON_BURN_ENABLED"]
-    .some(flag => networkFeatureEnabled(flag, config.network, false));
+  // This aggregate describes whether any transaction action is enabled.
+  // Keep native TRX transfers in the overall write status; TRC-20 readiness
+  // is reported separately by the capability endpoint.
+  return [
+    "TRON_TRANSFER_ENABLED",
+    "TRON_TOKEN_WITHDRAW_ENABLED",
+    "TRON_TRX_TRANSFER_ENABLED",
+    "TRON_APPROVE_ENABLED",
+    "TRON_TRANSFER_FROM_ENABLED",
+    "TRON_MINT_ENABLED",
+    "TRON_BURN_ENABLED"
+  ].some(flag => networkFeatureEnabled(flag, config.network, false));
 }
 export function getNetworkProfile(network) {
   try {
