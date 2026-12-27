@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateUniversalRouterQuote, getUniversalRouterQuote } from "../src/server/services/tronSwapQuoteService.js";
+import { validateUniversalRouterQuote, getUniversalRouterQuote, buildUniversalRouterTransaction, SUN_TRON_MAINNET_UNIVERSAL_ROUTER } from "../src/server/services/tronSwapQuoteService.js";
 
 const from = "TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR";
 const to = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
@@ -72,4 +72,40 @@ test("rejects non-SUN quote hosts even when HTTPS is used", async () => {
     getUniversalRouterQuote({ fromToken: from, toToken: to, amountIn: "1000000", apiBaseUrl: "https://quotes.example.com" }),
     /official HTTPS SUN.io endpoint/
   );
+});
+
+test("encodes a validated TRC-20 route into an unsigned Universal Router transaction", async () => {
+  let call;
+  const fakeWeb = {
+    isAddress: () => true,
+    address: { fromHex: () => SUN_TRON_MAINNET_UNIVERSAL_ROUTER },
+    transactionBuilder: {
+      triggerSmartContract: async (...args) => {
+        call = args;
+        return {
+          result: { result: true },
+          transaction: {
+            txID: "a".repeat(64),
+            raw_data: { contract: [{ parameter: { value: { contract_address: "41" + "1".repeat(40) } } }] }
+          }
+        };
+      }
+    }
+  };
+  const inputRoute = route({ poolKeys: [null], poolFees: ["3000"], poolVersions: ["v2"] });
+  const result = await buildUniversalRouterTransaction({
+    tronWeb: fakeWeb,
+    route: inputRoute,
+    ownerAddress: from,
+    routerAddress: SUN_TRON_MAINNET_UNIVERSAL_ROUTER,
+    feeLimit: 30000000,
+    now: 1700000000000
+  });
+  assert.equal(call[0], SUN_TRON_MAINNET_UNIVERSAL_ROUTER);
+  assert.equal(call[1], "execute(bytes,bytes[],uint256)");
+  assert.equal(call[2].callValue, 0);
+  assert.match(call[3][0].value, /^0x[0-9a-f]+$/i);
+  assert.equal(call[3][1].value.length, 2);
+  assert.equal(result.transaction.txID, "a".repeat(64));
+  assert.equal(result.deadline, 1700000120);
 });
