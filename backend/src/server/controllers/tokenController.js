@@ -357,6 +357,11 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
     :["coingecko","geckoterminal"].includes(config.priceSource)&&Boolean(config.priceNetwork&&tokenPriceApiUrl.includes("{network}")&&tokenPriceApiUrl.includes("{addresses}"))
  );
  const customTokenPriceApiUrl=String(config.customTokenPriceApiUrl||"").trim();
+ const vexaswapEnabled=enabled("TRON_VEXASWAP_ENABLED",false);
+ const vexaswapSwapEnabled=vexaswapEnabled&&enabled("TRON_VEXASWAP_SWAP_ENABLED",false);
+ const vexaswapFactoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
+ const vexaswapRouterAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
+ const vexaswapConfigured=Boolean(vexaswapEnabled&&vexaswapFactoryAddress&&vexaswapRouterAddress);
  const customTokenPriceConfigured=config.customTokenPriceEnabled!==false&&
   ["coingecko","geckoterminal"].includes(String(config.customTokenPriceSource||"").toLowerCase())&&
   Boolean(config.customTokenPriceNetwork&&customTokenPriceApiUrl.includes("{network}")&&customTokenPriceApiUrl.includes("{addresses}"));
@@ -365,6 +370,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  if(!config.apiUrl)readinessWarnings.push("TRON_API_URL is not configured; account transaction history is unavailable.");
  if(!tokenPriceConfigured)readinessWarnings.push("The primary token has no valid price configuration. Operator-configured prices are display valuations only, not redemption guarantees.");
  if(!customTokenPriceConfigured)readinessWarnings.push("Market quotes for imported custom tokens are disabled or not configured. Set TRON_CUSTOM_TOKEN_PRICE_SOURCE=geckoterminal, TRON_CUSTOM_TOKEN_PRICE_NETWORK=tron and TRON_CUSTOM_TOKEN_PRICE_API_URL to the GeckoTerminal simple token-price URL template.");
+ if(!vexaswapConfigured)readinessWarnings.push("VexaSwap is not enabled or its deployed factory/router addresses are missing. On-chain swap quotes are unavailable until the independent contracts are deployed and configured.");
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -402,6 +408,10 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   trxTransfer:writesEnabled&&enabled("TRON_TRX_TRANSFER_ENABLED"),
   approve:tokenActionReady("TRON_APPROVE_ENABLED"),
   transferFrom:tokenActionReady("TRON_TRANSFER_FROM_ENABLED"),
+  vexaswapEnabled:vexaswapConfigured,
+  vexaswapSwap:vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&vexaswapSwapEnabled,
+  vexaswapFactoryAddress:vexaswapConfigured?vexaswapFactoryAddress:null,
+  vexaswapRouterAddress:vexaswapConfigured?vexaswapRouterAddress:null,
   mint:tokenActionReady("TRON_MINT_ENABLED"),
   burn:tokenActionReady("TRON_BURN_ENABLED"),
   permissionSource:"render-environment",
@@ -471,6 +481,7 @@ export const getVexaSwapQuote=asyncHandler(async(req,res)=>{
  const quote=await quoteVexaSwap({
   tokenIn:req.body?.tokenIn,tokenOut:req.body?.tokenOut,
   amountInRaw:req.body?.amountInRaw,network:req.body?.network,
+  signerAddress,
   signerAddress
  });
  res.json({...quote,signerAddress});
