@@ -16,11 +16,24 @@ class _HomeScreenState extends State<HomeScreen>{
  final _address=TextEditingController(),_contract=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
- bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
+ bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false,_autoRefreshScheduled=false;
  String? _error;
- @override void didChangeDependencies(){super.didChangeDependencies();final wallet=context.read<authprovider>().walletAddress;if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
-  final selected=context.read<authprovider>().selectedTokenContract;
-  if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;}
+ @override void didChangeDependencies(){
+  super.didChangeDependencies();
+  final auth=context.watch<authprovider>();
+  final wallet=auth.walletAddress;
+  if(_address.text.isEmpty&&wallet!=null)_address.text=wallet;
+  final selected=auth.selectedTokenContract;
+  if(_contract.text.isEmpty&&selected!=null)_contract.text=selected;
+  // Load the account's indexed TRC-20 holdings automatically after session
+  // restoration or login. Do not require the user to press Refresh first.
+  if(!_autoRefreshScheduled&&auth.token!=null&&wallet!=null){
+   _autoRefreshScheduled=true;
+   WidgetsBinding.instance.addPostFrameCallback((_) {
+    if(mounted&&!_loading)_refresh();
+   });
+  }
+ }
  @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
