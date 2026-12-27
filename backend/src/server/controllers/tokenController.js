@@ -183,7 +183,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
  try {
   decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
  } catch(cause) {
-  const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the configured TRON network, implements TRC-20 decimals(), or has its actual decimals configured in the token registry.");
+  const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the selected TRON network and implements the standard TRC-20 decimals() method.");
   error.status=502;error.expose=true;error.cause=cause;
   error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"token_metadata_decimals");
   throw error;
