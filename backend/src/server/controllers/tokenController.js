@@ -399,6 +399,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  }
  const vexaswapPoolCreateEnabled=vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&enabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",false);
  const vexaswapLiquidityEnabled=vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&enabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",false);
+ const vexaswapLiquidityWithdrawEnabled=vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&enabled("TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED",false);
  const customTokenPriceConfigured=config.customTokenPriceEnabled!==false&&
   ["coingecko","geckoterminal"].includes(String(config.customTokenPriceSource||"").toLowerCase())&&
   Boolean(config.customTokenPriceNetwork&&customTokenPriceApiUrl.includes("{network}")&&customTokenPriceApiUrl.includes("{addresses}"));
@@ -449,6 +450,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   vexaswapSwap:vexaswapConfigured&&writesEnabled&&feeLimitConfigured&&vexaswapSwapEnabled,
   vexaswapPoolCreate:vexaswapPoolCreateEnabled,
   vexaswapLiquidity:vexaswapLiquidityEnabled,
+  vexaswapLiquidityWithdraw:vexaswapLiquidityWithdrawEnabled,
   vexaswapFactoryAddress:vexaswapConfigured?vexaswapFactoryAddress:null,
   vexaswapRouterAddress:vexaswapConfigured?vexaswapRouterAddress:null,
   mint:tokenActionReady("TRON_MINT_ENABLED"),
