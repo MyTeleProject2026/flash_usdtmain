@@ -114,14 +114,14 @@ export async function getTokenMarketPrices(tokens = []) {
   const results = new Map();
   const groups = new Map();
   const now = Date.now();
-  const setUnavailable = (address, source, reason) => results.set(String(address).toLowerCase(), {
+  const setUnavailable = (address, source, reason) => results.set(String(address), {
     priceUsd: null, source: source || null, updatedAt: null, unavailableReason: reason
   });
 
   for (const item of tokens) {
     const address = String(item?.contractAddress || "").trim();
     if (!address) continue;
-    const key = address.toLowerCase();
+    const key = address;
     const config = item?.tokenConfig || null;
     if (!config) {
       setUnavailable(address, null, "No price is configured for this token");
@@ -165,7 +165,7 @@ export async function getTokenMarketPrices(tokens = []) {
   }
 
   for (const group of groups.values()) {
-    const uniqueAddresses = [...new Map(group.addresses.map(address => [address.toLowerCase(), address])).values()];
+    const uniqueAddresses = [...new Map(group.addresses.map(address => [address, address])).values()];
     const pending = [];
     for (const address of uniqueAddresses) {
       const key = address.toLowerCase();
@@ -206,11 +206,11 @@ export async function getTokenMarketPrices(tokens = []) {
               const priceMap = attrs.token_prices || attrs.prices || payload?.token_prices || payload?.prices || {};
               for (const address of chunk) {
                 const key = address.toLowerCase();
-                const mapped = Object.entries(priceMap).find(([candidate]) => String(candidate).toLowerCase() === key)?.[1];
+                const mapped = priceMap[address] ?? Object.entries(priceMap).find(([candidate]) => String(candidate) === address)?.[1];
                 const rows = Array.isArray(data) ? data : data ? [data] : [];
                 const row = rows.find(candidate =>
-                  String(candidate?.attributes?.address || candidate?.attributes?.token_address || candidate?.id || "").toLowerCase() === key ||
-                  String(candidate?.id || "").toLowerCase().endsWith("_" + key)
+                  String(candidate?.attributes?.address || candidate?.attributes?.token_address || candidate?.id || "") === address ||
+                  String(candidate?.id || "").endsWith("_" + address)
                 );
                 const rawPrice = mapped ?? row?.attributes?.price_usd ?? row?.attributes?.priceUsd ??
                   (rows.length === 1 ? attrs.price_usd ?? attrs.priceUsd : null);
@@ -240,7 +240,7 @@ export async function getTokenMarketPrices(tokens = []) {
 
 export async function getTokenMarketPrice({ contractAddress, tokenConfig = null }) {
   const results = await getTokenMarketPrices([{ contractAddress, tokenConfig }]);
-  return results.get(String(contractAddress || "").toLowerCase()) || {
+  return results.get(String(contractAddress || "")) || {
     priceUsd: null, source: null, updatedAt: null, unavailableReason: "No market price is available"
   };
 }
