@@ -67,9 +67,15 @@ function readNetworkProfiles() {
 function profileEnvName(network, name) {
   return "TRON_" + String(network).replace(/[^a-zA-Z0-9]/g, "_").toUpperCase() + "_" + String(name).replace(/^TRON_/, "");
 }
+function profileEnvValue(network, name) {
+  const prefixed = process.env[profileEnvName(network, name)];
+  if (prefixed != null && String(prefixed).trim() !== "") return prefixed;
+  const suffixed = process.env[String(name) + "_" + String(network).replace(/[^a-zA-Z0-9]/g, "_").toUpperCase()];
+  return suffixed != null && String(suffixed).trim() !== "" ? suffixed : null;
+}
 function profileValue(profile, network, name, property, fallback = "") {
-  const specific = process.env[profileEnvName(network, name)];
-  if (specific != null && String(specific).trim() !== "") return specific;
+  const specific = profileEnvValue(network, name);
+  if (specific != null) return specific;
   if (profile[property] != null) return profile[property];
   return process.env[name] == null ? fallback : process.env[name];
 }
@@ -140,8 +146,8 @@ export function networkFeatureEnabled(name, networkOverride = null, fallback = t
   if (name === "TRON_NETWORK_ENABLED") return true;
   const configured = config.permissions?.[name];
   if (configured != null) return configured === true || String(configured).toLowerCase() === "true";
-  const specificName = profileEnvName(config.network, name);
-  if (process.env[specificName] != null) return envEnabled(specificName, fallback);
+  const specific = profileEnvValue(config.network, name);
+  if (specific != null) return ["true","1","on","yes"].includes(String(specific).trim().toLowerCase());
   return envEnabled(name, fallback);
 }
 export function networkMasterFeatureEnabled(name, networkOverride = null, fallback = false) {
@@ -183,7 +189,7 @@ export function getNetworkEnvValue(name, networkOverride = null, fallback = "") 
   const profile = readNetworkProfiles()?.find(item => String(item.network).toLowerCase() === config.network.toLowerCase());
   const property = name === "TRON_MINT_FUNCTION" ? "mintFunction" : name === "TRON_BURN_FUNCTION" ? "burnFunction" : null;
   if (property && profile?.[property] != null) return profile[property];
-  const specific = process.env[profileEnvName(config.network, name)];
+  const specific = profileEnvValue(config.network, name);
   if (specific != null) return specific;
   return process.env[name] == null ? fallback : process.env[name];
 }
@@ -233,8 +239,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // this single-network deployment has one unambiguous credential source.
   const network = config?.network || String(networkOverride || process.env.TRON_NETWORK || "");
   const apiKey = String(isHistory
-    ? (process.env[profileEnvName(network, "TRON_HISTORY_API_KEY")] || process.env.TRON_HISTORY_API_KEY || process.env[profileEnvName(network, "TRON_API_KEY")] || process.env.TRON_API_KEY || "")
-    : (process.env[profileEnvName(network, "TRON_API_KEY")] || process.env.TRON_API_KEY || "")
+    ? (profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "")
+    : (profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "")
   ).trim();
   if (!apiKey) return {};
 
@@ -243,8 +249,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // those harmless presentation characters, but never accept a value that
   // contains whitespace, a secret, or multiple header fields.
   const configuredHeaderName = String(isHistory
-    ? (process.env[profileEnvName(network, "TRON_HISTORY_API_KEY_HEADER")] || process.env.TRON_HISTORY_API_KEY_HEADER || process.env[profileEnvName(network, "TRON_API_KEY_HEADER")] || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
-    : (process.env[profileEnvName(network, "TRON_API_KEY_HEADER")] || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
+    ? (profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") || process.env.TRON_HISTORY_API_KEY_HEADER || profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
+    : (profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "TRON-PRO-API-KEY")
   ).trim();
   // Accept common dashboard copy/paste forms without ever forwarding a
   // complete "Header: value" line as a field name. The credential itself must
