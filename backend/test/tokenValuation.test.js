@@ -52,22 +52,32 @@ test("registered custom tokens inherit a live market source but never a fixed op
 });
 
 test("registered custom tokens inherit the explicitly configured operator valuation", () => {
-  const previous = process.env.TRON_TOKEN_PRICE_USD;
+  const previous = {
+    network: process.env.TRON_NETWORK,
+    profiles: process.env.TRON_NETWORKS_JSON,
+    price: process.env.TRON_TOKEN_PRICE_USD
+  };
   try {
+    process.env.TRON_NETWORK = "mainnet";
+    process.env.TRON_NETWORKS_JSON = JSON.stringify([
+      { network: "mainnet", enabled: true, chainId: "test-chain", rpcUrl: "https://rpc.example" }
+    ]);
     process.env.TRON_TOKEN_PRICE_USD = "1.00";
     const config = marketPriceConfigFor({
       tokenConfig: null,
       customToken: { contractAddress: "TCustom", decimals: 6 },
       network: "mainnet",
-      globalMarketSource: "operator-configured",
-      globalPriceNetwork: "tron",
-      globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
+      globalMarketSource: "operator-configured"
     });
     assert.equal(config.priceSource, "operator-configured");
     assert.equal(config.priceUsd, "1.00");
   } finally {
-    if (previous === undefined) delete process.env.TRON_TOKEN_PRICE_USD;
-    else process.env.TRON_TOKEN_PRICE_USD = previous;
+    if (previous.network === undefined) delete process.env.TRON_NETWORK;
+    else process.env.TRON_NETWORK = previous.network;
+    if (previous.profiles === undefined) delete process.env.TRON_NETWORKS_JSON;
+    else process.env.TRON_NETWORKS_JSON = previous.profiles;
+    if (previous.price === undefined) delete process.env.TRON_TOKEN_PRICE_USD;
+    else process.env.TRON_TOKEN_PRICE_USD = previous.price;
   }
 });
 
