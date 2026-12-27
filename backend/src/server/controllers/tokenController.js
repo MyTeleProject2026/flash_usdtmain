@@ -67,7 +67,7 @@ export const formatUsdValue=(raw,decimals,price)=>{
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
-const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
+export const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
  const merged={...(tokenOverride||{}),...(tokenConfig||{})};
  if(merged.marketPriceEnabled===false)return {...merged,network:config.network,priceSource:"none",priceEnabled:false};
  const configuredSource=String(merged.priceSource||"").trim().toLowerCase();
