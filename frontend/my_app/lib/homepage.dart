@@ -169,12 +169,25 @@ class _HomeScreenState extends State<HomeScreen>{
         }
        }))
      : <Map<String,dynamic>>[];
+   final selectedContract=(auth.selectedTokenContract??_contract.text.trim()).toLowerCase();
+   Map<String,dynamic>? selectedRegistryToken;
+   for(final item in tokenBalanceResults){
+    if((item['contractAddress']?.toString()??'').toLowerCase()==selectedContract){
+     selectedRegistryToken=item;
+     break;
+    }
+   }
+   final selectedTokenSummary=results[2]??(selectedRegistryToken==null?null:<String,dynamic>{
+    ...selectedRegistryToken,
+    'balanceAvailable':selectedRegistryToken['available']==true,
+    'balanceUnavailableReason':selectedRegistryToken['balanceError'],
+   });
    if(!mounted)return;
    var needsDefaultTokenRefresh=false;
    setState(() {
     _native=results[0];
     _history=results[1];
-    _token=results[2];
+    _token=selectedTokenSummary;
     if(results[3]!=null){
      final configured=results[3]!['tokens'];
      if(configured is List)_tokens=configured.whereType<Map>().map((item)=>Map<String,dynamic>.from(item)).toList(growable:false);
