@@ -253,6 +253,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     priceSource:price.source,priceQuoteType:price.quoteType||null,
     marketPriceUsd:price.priceUsd,
     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+    balanceUnavailableReason:balanceDiagnostic?.summary||null,
     isCustomToken:item.isCustomToken===true,marketPriceEnabled:item.marketPriceEnabled!==false
    };
    if(balanceAvailable){
@@ -289,6 +290,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     error:error.status===403||error.status===409||error.status===400||error.expose===true
      ?error.message:"Token metadata or balance could not be loaded from the configured TRON network",
     balanceError:diagnostic?.summary||error.message||"Token read failed",
+    balanceUnavailableReason:diagnostic?.summary||error.message||"Token read failed",
     providerDiagnostic:diagnostic
    });
   }
