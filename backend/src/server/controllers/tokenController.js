@@ -279,7 +279,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  let config;
  try {
   availableNetworks=getAvailableNetworkProfiles();
-  const activeProfile=availableNetworks.find(item=>item.selected) || availableNetworks[0] || null;
+  const requested=String(req.query.network||"").trim();
+  const activeProfile=availableNetworks.find(item=>requested&&String(item.network).toLowerCase()===requested.toLowerCase()) ||
+    availableNetworks.find(item=>item.selected) || availableNetworks.find(item=>item.enabled) || availableNetworks[0] || null;
   const selected=activeProfile?.network || "";
   if(!selected) {
    const message=availableNetworks.length?"No enabled network is selected":"No network profiles are configured";
@@ -348,7 +350,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:tokenActionReady("TRON_MINT_ENABLED"),
   burn:tokenActionReady("TRON_BURN_ENABLED"),
   permissionSource:"render-environment",
-  singleNetworkPerDeployment:true
+  multiNetworkProfiles:true
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{if(!networkFeatureEnabled("TRON_ALLOWANCE_ENABLED", req.query.network))return res.status(403).json({message:"Allowance reads are disabled by Render environment settings"});const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
