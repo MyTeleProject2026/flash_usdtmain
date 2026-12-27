@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
 } from "../src/server/services/tronService.js";
 
@@ -46,6 +46,22 @@ const base = {
   TRON_CHAIN_ID: "operator-chain-id",
   TRON_RPC_URL: "https://rpc.operator.example"
 };
+
+test("normalizes TronGrid REST /v1 suffixes out of the TronWeb RPC base URL", () => {
+  assert.equal(normalizeTronRpcBaseUrl("https://api.trongrid.io/v1/"), "https://api.trongrid.io");
+  assert.equal(normalizeTronRpcBaseUrl("https://nile.trongrid.io/v1"), "https://nile.trongrid.io");
+  assert.equal(normalizeTronRpcBaseUrl("https://api.shasta.trongrid.io/v1/"), "https://api.shasta.trongrid.io");
+  assert.equal(normalizeTronRpcBaseUrl("https://rpc.swiftnodes.io/rpc/tron"), "https://rpc.swiftnodes.io/rpc/tron");
+});
+
+test("network config applies TronGrid RPC path normalization without changing REST API URLs", () => withEnv({
+  ...base, TRON_RPC_URL: "https://api.trongrid.io/v1/",
+  TRON_API_URL: "https://api.trongrid.io/v1"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.fullHost, "https://api.trongrid.io");
+  assert.equal(config.apiUrl, "https://api.trongrid.io/v1");
+}));
 
 test("uses one generic Render profile for any network label", () => withEnv({
   ...base, TRON_NETWORK: "nile", TRON_API_URL: "https://api.operator.example",
