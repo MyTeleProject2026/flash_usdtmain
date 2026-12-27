@@ -292,8 +292,11 @@ class authprovider with ChangeNotifier {
 
   Future<Map<String, dynamic>> getTokenBalance(String address, {String? contractAddress}) async {
     final query = <String, String>{'address': address.trim()};
-    if (contractAddress != null && contractAddress.trim().isNotEmpty) {
-      query['contractAddress'] = contractAddress.trim();
+    final selectedContract = contractAddress?.trim().isNotEmpty == true
+        ? contractAddress!.trim()
+        : _selectedTokenContract?.trim();
+    if (selectedContract != null && selectedContract.isNotEmpty) {
+      query['contractAddress'] = selectedContract;
     }
     return _request('GET', Uri(path: '/api/token/balance', queryParameters: query).toString());
   }
