@@ -71,7 +71,12 @@ const effectiveMarketPriceConfig=(tokenConfig,config,tokenOverride=null)=>{
  const merged={...(tokenOverride||{}),...(tokenConfig||{})};
  if(merged.marketPriceEnabled===false)return {...merged,network:config.network,priceSource:"none",priceEnabled:false};
  const configuredSource=String(merged.priceSource||"").trim().toLowerCase();
+ const hasExplicitPriceSource=Object.prototype.hasOwnProperty.call(tokenConfig||{},"priceSource")||
+  Object.prototype.hasOwnProperty.call(tokenOverride||{},"priceSource");
  if(configuredSource&&configuredSource!=="none"&&configuredSource!=="disabled")return merged;
+ if(hasExplicitPriceSource&&["none","disabled"].includes(configuredSource)){
+  return {...merged,network:config.network,priceSource:"none",priceEnabled:false};
+ }
  const customSource=String(config?.customTokenPriceSource||"").trim().toLowerCase();
  const deploymentSource=["geckoterminal","coingecko"].includes(customSource)
   ?customSource:String(config?.priceSource||"").trim().toLowerCase();
