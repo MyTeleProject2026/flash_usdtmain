@@ -409,6 +409,19 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
  * Missing/unknown receipt data is not proof of failure; keep it pending until
  * the node returns an explicit execution result.
  */
+export async function verifyApprovalAllowance({ contract, ownerAddress, spenderAddress, expectedAllowanceRaw }) {
+  if (!contract || typeof contract.allowance !== "function") {
+    throw new Error("TRC-20 contract does not expose allowance(owner, spender)");
+  }
+  if (!/^\\d+$/.test(String(expectedAllowanceRaw ?? ""))) {
+    throw new Error("Prepared approval amount is missing or invalid");
+  }
+  const actual = await contract.allowance(ownerAddress, spenderAddress).call();
+  const actualAllowanceRaw = BigInt(actual.toString()).toString();
+  const expected = BigInt(String(expectedAllowanceRaw)).toString();
+  return { verified: actualAllowanceRaw === expected, expectedAllowanceRaw: expected, actualAllowanceRaw };
+}
+
 export function classifyConfirmedReceipt(receiptResult) {
   const result = String(receiptResult || "").trim().toUpperCase();
   if (result === "SUCCESS") return "confirmed";
