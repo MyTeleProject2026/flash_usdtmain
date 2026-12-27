@@ -96,3 +96,19 @@ test("custom-token quote provider does not inherit the primary token's operator 
   assert.equal(result.priceUsd,null);
   assert.equal(result.source,null);
 }));
+
+
+test("per-token market quote preference can disable a quote without affecting on-chain balance data", async () => {
+  let fetchCalled=false;
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async()=>{fetchCalled=true;return {ok:true,json:async()=>({data:{attributes:{token_prices:{TDisabled:"1"}}}})};};
+  try {
+    const result=await getTokenMarketPrices([{
+      contractAddress:"TDisabled",
+      tokenConfig:{network:"nile",priceSource:"geckoterminal",priceNetwork:"tron",priceApiUrl:"https://prices.example/{network}/{addresses}",marketPriceEnabled:false}
+    }]);
+    assert.equal(fetchCalled,false);
+    assert.equal(result.get("tdisabled").priceUsd,null);
+    assert.match(result.get("tdisabled").unavailableReason,/disabled/);
+  } finally { globalThis.fetch=oldFetch; }
+});
