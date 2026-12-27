@@ -89,7 +89,7 @@ export const getNetwork=asyncHandler(async(req,res)=>{
   return res.json({
    network:c.network,chainId:c.chainId,contractAddress:c.contractAddress||null,
    configurationReady:true,configurationError:null,availableNetworks,
-   rpcConfigured:true,historyApiConfigured:Boolean(c.apiUrl),
+   rpcConfigured:Boolean(c.fullHost),historyApiConfigured:Boolean(c.historyApiUrl),
    contractConfigured:Boolean(c.contractAddress||String(process.env.TRON_TOKENS_JSON||"").trim()),
    networkType:c.networkKind,provider:new URL(c.fullHost).hostname
   });
