@@ -340,6 +340,17 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   customTokenRegistrationEnabled:true
  });
 });
+export const resolveCustomTokenValuation = (body = {}) => {
+ const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
+ if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null};
+ const priceUsd=String(body.priceUsd??"").trim();
+ if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
+  const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
+  error.status=400;
+  throw error;
+ }
+ return {priceSource:"operator-configured",priceUsd};
+};
 export const registerCustomToken=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig();
  const web=getTronWeb(config.network);
@@ -349,7 +360,15 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const user=await User.findById(req.user?._id||req.user?.id);
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
- if(existing)return res.status(200).json({message:"Token is already registered",token:existing});
+ if(existing){
+  if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")){
+   const valuation=resolveCustomTokenValuation(req.body||{});
+   existing.priceSource=valuation.priceSource;
+   existing.priceUsd=valuation.priceUsd;
+   await user.save();
+  }
+  return res.status(200).json({message:"Token is already registered",token:existing});
+ }
  let verifiedAddress,decimalsRaw,symbol,name;
  try{
   const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
@@ -382,14 +401,8 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  }
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
- const configuredPriceSource=String(getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE",config.network,"none")||"none").trim().toLowerCase();
- const configuredPriceRaw=getNetworkEnvValue("TRON_TOKEN_PRICE_USD",config.network,null);
- const configuredPrice=configuredPriceRaw==null||String(configuredPriceRaw).trim()===""?null:String(configuredPriceRaw).trim();
- if(configuredPrice!=null&&!/^(?:\d+)(?:\.\d{1,8})?$/.test(configuredPrice)){
-  const error=new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");error.status=503;throw error;
- }
- const priceSource=["operator-configured","coingecko","geckoterminal"].includes(configuredPriceSource)?configuredPriceSource:"none";
- const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource,priceUsd:priceSource==="operator-configured"?configuredPrice:null,addedAt:new Date()};
+ const valuation=resolveCustomTokenValuation(req.body||{});
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,addedAt:new Date()};
  user.customTokens.push(token);
  await user.save();
  return res.status(201).json({message:"Custom TRC-20 token registered",token});
