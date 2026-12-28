@@ -12,6 +12,16 @@ import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
+const readFailureDiagnostics=(error,config,operation)=>{
+ const primaryError=error?.rpcCause||error;
+ const fallbackError=error?.fallbackCause||null;
+ return {
+  providerDiagnostic:getProviderFailureDiagnostic(primaryError,config.fullHost,operation),
+  fallbackProviderDiagnostic:fallbackError
+   ?getProviderFailureDiagnostic(fallbackError,config.apiUrl||config.historyApiUrl,operation+"_fallback")
+   :null
+ };
+};
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const resolveAccountWallet=(req,web,requestedAddress)=>{
  const registered=String(req.user?.walletAddress||"").trim();
@@ -163,7 +173,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   includeTokenInfo?readWithFallback(readContract=>readContract.name().call()):Promise.resolve(nv)
  ]);
  if(balanceResult.status==="fulfilled")raw=balanceResult.value;
- else balanceReadError=getProviderFailureDiagnostic(balanceResult.reason,config.fullHost,"trc20_balance");
+ else balanceReadError=readFailureDiagnostics(balanceResult.reason,config,"trc20_balance");
  if(decimalsResult.status==="fulfilled")dv=decimalsResult.value;
  else decimalsReadError=getProviderFailureDiagnostic(decimalsResult.reason,config.fullHost,"trc20_decimals");
  if(symbolResult.status==="fulfilled"&&symbolResult.value)sv=symbolResult.value;
@@ -186,8 +196,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
-  balanceUnavailableReason:balanceReadError?.summary|| (decimalsReadError?.summary??null),
-  balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
+  balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
+  balanceProviderDiagnostic:balanceReadError|| (decimalsReadError?readFailureDiagnostics(decimalsReadError,config,"trc20_decimals"):null),
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
@@ -314,7 +324,14 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    itemResult.usdValue=formatUsdValue(rawBalance,decimals,price.priceUsd);
    items.push(itemResult);
   }catch(error){
-   items.push({contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,decimals:item.decimals,available:false,error:error.status===403?error.message:"Token metadata or balance could not be loaded from the configured network"});
+   const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
+   items.push({
+    contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
+    decimals:item.decimals,available:false,
+    error:error.status===403?error.message:diagnostics.providerDiagnostic.summary,
+    providerDiagnostic:diagnostics.providerDiagnostic,
+    fallbackProviderDiagnostic:diagnostics.fallbackProviderDiagnostic
+   });
   }
  }
  res.json({
