@@ -54,21 +54,21 @@ test("native TRX fallback prefers the dedicated history REST endpoint", () => {
   assert.equal(nativeBalanceRestUrl({ historyApiUrl: "", apiUrl: "https://rpc-rest.example" }), "https://rpc-rest.example");
 });
 
-test("uses the dedicated history REST host for fallback diagnostics", () => {
+test("uses the TRC-20 read fallback REST host for fallback diagnostics", () => {
   const error = new Error("both providers failed");
   error.rpcCause = Object.assign(new Error("primary unavailable"), { status: 503 });
-  error.fallbackCause = Object.assign(new Error("history provider rejected request"), { status: 401 });
+  error.fallbackCause = Object.assign(new Error("TRC-20 REST provider rejected request"), { status: 401 });
 
   const result = readFailureDiagnostics(
     error,
     {
       fullHost: "https://rpc.primary.example",
-      apiUrl: "https://legacy-api.example",
+      apiUrl: "https://trc20-read-api.example/v1",
       historyApiUrl: "https://history-api.example/v1"
     },
     "trc20_metadata"
   );
 
-  assert.equal(result.fallbackProviderDiagnostic.providerHost, "history-api.example");
+  assert.equal(result.fallbackProviderDiagnostic.providerHost, "trc20-read-api.example");
   assert.equal(result.fallbackProviderDiagnostic.upstreamStatus, 401);
 });
