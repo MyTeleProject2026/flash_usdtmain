@@ -131,6 +131,20 @@ test("fails closed when the active network is disabled or required RPC/chain val
   withEnv({...base, TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(), /TRON_CHAIN_ID/));
 });
 
+test("separate REST account provider uses history credentials and never leaks RPC credentials", () => withEnv({
+  ...base,
+  TRON_API_URL: "https://accounts.provider.example/v1",
+  TRON_API_KEY: "rpc-secret",
+  TRON_API_KEY_HEADER: "X-RPC-Key",
+  TRON_HISTORY_API_KEY: "history-secret",
+  TRON_HISTORY_API_KEY_HEADER: "TRON-PRO-API-KEY"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://accounts.provider.example/v1", "history"),
+    { "TRON-PRO-API-KEY": "history-secret" }
+  );
+}));
+
 test("generic provider API key and header are used for configured RPC", () => withEnv({
   ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X-Provider-Key"
 }, () => {
