@@ -12,6 +12,7 @@ import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
+export const nativeBalanceRestUrl=config=>config.historyApiUrl||config.apiUrl;
 export const readFailureDiagnostics=(error,config,operation)=>{
  const primaryError=error?.rpcCause||error;
  const fallbackError=error?.fallbackCause||null;
@@ -551,8 +552,8 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
    ()=>readNativeTrxBalance({
     address,
     rpcRead:()=>web.trx.getBalance(address),
-    restApiUrl:config.historyApiUrl||config.apiUrl,
-    restHeaders:getProviderHeaders(config.network,config.historyApiUrl||config.apiUrl,"history")
+    restApiUrl:nativeBalanceRestUrl(config),
+    restHeaders:getProviderHeaders(config.network,nativeBalanceRestUrl(config),"history")
    })
   );
  } catch(cause) {
@@ -560,7 +561,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   error.status=Number(cause.restCause?.status)===429||Number(cause.rpcCause?.status)===429?429:502;error.expose=true;error.cause=cause;
   if(cause.restCause){
    error.retryAfter=cause.restCause.retryAfter||null;
-   error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,config.historyApiUrl||config.apiUrl,"native_balance_rest_fallback");
+   error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,nativeBalanceRestUrl(config),"native_balance_rest_fallback");
    error.rpcDiagnostic=getProviderFailureDiagnostic(cause.rpcCause,config.fullHost,"native_balance_rpc");
   }else{
    error.providerDiagnostic=getProviderFailureDiagnostic(cause.rpcCause||cause,config.fullHost,"native_balance");
