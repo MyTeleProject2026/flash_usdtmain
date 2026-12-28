@@ -247,7 +247,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  // used as fallbacks below, while balance reads retain their own permission.
  const config=getNetworkConfig(req.query.network);
  const walletWeb=getTronWeb(config.network);
- const walletAddress=resolveAccountWallet(req,walletWeb,req.query.address);
+ const walletAddress=resolvePublicReadAddress(req,walletWeb,req.query.address);
  const configuredTokens=getConfiguredTokens(config.network);
  const userTokens=Array.isArray(req.user?.customTokens)?req.user.customTokens.filter(item=>String(item.network||"")===config.network):[];
  const tokenByAddress=new Map();
