@@ -293,6 +293,12 @@ class _HomeScreenState extends State<HomeScreen>{
  }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
+  if(auth.walletActivityRevision!=_lastWalletActivityRevision){
+   _lastWalletActivityRevision=auth.walletActivityRevision;
+   WidgetsBinding.instance.addPostFrameCallback((_){
+    if(mounted&&!_loading)_refresh();
+   });
+  }
   final tokenOptions=<String,Map<String,dynamic>>{};
   for(final item in [..._tokens,..._customTokens]){
     final address=item['contractAddress']?.toString()??'';
