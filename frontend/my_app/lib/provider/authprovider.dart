@@ -287,6 +287,7 @@ class authprovider with ChangeNotifier {
       'symbol': metadata['symbol']?.toString() ?? 'TOKEN',
       'decimals': metadata['decimals'],
       'priceSource': metadata['priceSource']?.toString() ?? 'none',
+      'priceIsExplicit': metadata['priceIsExplicit'] == true,
       if (metadata['priceUsd'] != null) 'priceUsd': metadata['priceUsd'],
       'custom': true,
       'network': metadata['network']?.toString() ?? _selectedNetwork,
