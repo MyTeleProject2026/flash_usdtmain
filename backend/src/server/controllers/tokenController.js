@@ -194,14 +194,27 @@ export const getBalance=asyncHandler(async(req,res)=>{
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
- const{config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
+ const{config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
+ const readWithFallback=async read=>{
+  try{return await read(contract);}
+  catch(primaryError){
+   if(!readFallbackContract)throw primaryError;
+   try{return await read(readFallbackContract);}
+   catch(fallbackError){
+    const combined=new Error("Both configured TRON providers failed to read this token's metadata.");
+    combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
+    throw combined;
+   }
+  }
+ };
  let decimalsRaw;
  try {
-  decimalsRaw=await readTokenDecimals(contract,config,contractAddress,tokenConfig);
+  decimalsRaw=await readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig));
  } catch(cause) {
   const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the selected TRON network and implements the standard TRC-20 decimals() method.");
   error.status=502;error.expose=true;error.cause=cause;
-  error.providerDiagnostic=getProviderFailureDiagnostic(cause,config.fullHost,"token_metadata_decimals");
+  error.providerDiagnostic=getProviderFailureDiagnostic(cause.rpcCause||cause,config.fullHost,"token_metadata_decimals");
+  if(cause.fallbackCause)error.fallbackDiagnostic=getProviderFailureDiagnostic(cause.fallbackCause,config.apiUrl,"token_metadata_decimals_fallback");
   throw error;
  }
  const decimals=Number(decimalsRaw);
@@ -211,7 +224,10 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
   error.status=409;throw error;
  }
  let symbol=tokenConfig?.symbol||"TOKEN",name=tokenConfig?.name||"Token";
- [symbol,name]=await Promise.all([contract.symbol().call().catch(()=>symbol),contract.name().call().catch(()=>name)]);
+ [symbol,name]=await Promise.all([
+  readWithFallback(readContract=>readContract.symbol().call()).catch(()=>symbol),
+  readWithFallback(readContract=>readContract.name().call()).catch(()=>name)
+ ]);
  res.json({network:config.network,chainId:config.chainId,contractAddress,name,symbol,decimals});
 });
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
@@ -445,7 +461,32 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   multiNetworkProfiles:true
  });
 });
-export const getAllowance=asyncHandler(async(req,res)=>{const{spender}=req.query;const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});const[raw,dv]=await Promise.all([contract.allowance(owner,spender).call(),readTokenDecimals(contract,config,contractAddress,tokenConfig)]);const decimals=Number(dv);if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});});
+export const getAllowance=asyncHandler(async(req,res)=>{
+ const{spender}=req.query;
+ const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
+ const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);
+ if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});
+ const readWithFallback=async read=>{
+  try{return await read(contract);}
+  catch(primaryError){
+   if(!readFallbackContract)throw primaryError;
+   try{return await read(readFallbackContract);}
+   catch(fallbackError){
+    const combined=new Error("Both configured TRON providers failed to read this token allowance.");
+    combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
+    throw combined;
+   }
+  }
+ };
+ const[raw,dv]=await Promise.all([
+  readWithFallback(readContract=>readContract.allowance(owner,spender).call()),
+  readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig))
+ ]);
+ const decimals=Number(dv);
+ if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
+ if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){const error=new Error("Configured decimals do not match the contract's on-chain decimals");error.status=409;throw error;}
+ res.json({network:config.network,contractAddress,rawAllowance:raw.toString(),allowance:formatUnits(raw,decimals),decimals});
+});
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.query.network);
  const web=getTronWeb(config.network);
