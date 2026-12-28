@@ -65,14 +65,14 @@ test("unregistered custom tokens never inherit the deployment-wide operator pric
   assert.match(result.unavailableReason,/No price is configured/);
 }));
 
-test("custom token USD valuation inherits the explicit per-network operator price",async()=>{
+test("user-added tokens do not inherit a global fixed operator valuation",async()=>{
   const { marketPriceConfigFor }=await import("../src/server/controllers/tokenController.js");
   const result=withEnv({
     TRON_NETWORK:"active-network",
     TRON_NETWORKS_JSON:JSON.stringify([{network:"active-network",enabled:true,chainId:"test-chain",rpcUrl:"https://rpc.example"}]),
     TRON_TOKEN_PRICE_SOURCE:"operator-configured",
     TRON_TOKEN_PRICE_USD:"1.00"
-  },()=>marketPriceConfigFor({tokenConfig:{},customToken:{contractAddress:"TCustom",decimals:6},network:"active-network"}));
-  assert.equal(result.priceSource,"operator-configured");
-  assert.equal(result.priceUsd,"1.00");
+  },()=>marketPriceConfigFor({tokenConfig:null,customToken:{contractAddress:"TCustom",decimals:6},network:"active-network"}));
+  assert.equal(result.priceSource,"none");
+  assert.equal(result.priceUsd,null);
 });
