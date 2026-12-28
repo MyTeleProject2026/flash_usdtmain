@@ -879,8 +879,8 @@ export function getTokenWriteReadiness({ writesEnabled, feeLimitConfigured, acti
 
 
 export async function buildUnsignedTokenTransaction({ action, contractAddress, signerAddress, ownerAddress, recipientAddress, spenderAddress, amountRaw, network }) {
-  // Transaction construction is available to the authenticated wallet owner.
-  // The user must still sign the exact payload and the contract enforces its own rules.
+  // Transaction construction is available to any valid signer address.
+  // The caller must still sign the exact payload and the contract enforces its own on-chain rules.
   const config = getNetworkConfig(network);
   if (config.feeLimit == null) {
     const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
@@ -895,19 +895,18 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   const amount = String(amountRaw);
   let selector, parameters;
   if (action === "transfer" || action === "token-withdraw") {
-    if (!address(ownerAddress) || !address(recipientAddress) || signerAddress !== ownerAddress) throw new Error("The signer must match the token owner and a valid recipient is required");
+    if (!address(recipientAddress)) throw new Error("A valid recipient address is required");
     selector = "transfer(address,uint256)"; parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "approve") {
-    if (!address(ownerAddress) || !address(spenderAddress) || signerAddress !== ownerAddress) throw new Error("The signer must match the token owner and a valid spender is required");
+    if (!address(spenderAddress)) throw new Error("A valid spender address is required");
     selector = "approve(address,uint256)"; parameters = [{ type: "address", value: spenderAddress }, { type: "uint256", value: amount }];
   } else if (action === "transferFrom") {
-    if (!address(ownerAddress) || !address(recipientAddress) || !address(spenderAddress) || signerAddress !== spenderAddress) throw new Error("The connected signer must be the approved spender");
+    if (!address(ownerAddress) || !address(recipientAddress) || !address(spenderAddress)) throw new Error("Valid owner, recipient, and spender addresses are required");
     selector = "transferFrom(address,address,uint256)"; parameters = [{ type: "address", value: ownerAddress }, { type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "mint") {
     if (!address(recipientAddress)) throw new Error("A valid mint recipient address is required");
     selector = String(getNetworkEnvValue("TRON_MINT_FUNCTION", network, "mint(address,uint256)")); parameters = [{ type: "address", value: recipientAddress }, { type: "uint256", value: amount }];
   } else if (action === "burn") {
-    if (!address(ownerAddress) || signerAddress !== ownerAddress) throw new Error("The signer must match the token holder for burn");
     selector = String(getNetworkEnvValue("TRON_BURN_FUNCTION", network, "burn(uint256)")); parameters = [{ type: "uint256", value: amount }];
   } else throw new Error("Unsupported token transaction action");
   const built = await tronWeb.transactionBuilder.triggerSmartContract(target, selector,
