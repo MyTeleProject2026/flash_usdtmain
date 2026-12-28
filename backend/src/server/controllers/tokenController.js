@@ -275,65 +275,76 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   discoveryError=getProviderFailureDiagnostic(error,config.historyApiUrl||config.apiUrl,"trc20_holdings_discovery");
  }
  const items=[];
- for(const item of tokenByAddress.values()){
-  try{
-   const {tronWeb,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
-   const readWithFallback=async read=>{
-    try{return await read(contract);}
-    catch(primaryError){
-     if(!readFallbackContract)throw primaryError;
-     try{return await read(readFallbackContract);}
-     catch(fallbackError){
-      const combined=new Error("Configured TRON RPC and REST-compatible read provider both failed for this token.");
-      combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
-      throw combined;
+ const registryEntries=[...tokenByAddress.values()];
+ // Read a small batch of contracts concurrently. Serial reads make wallets
+ // with many holdings painfully slow; an unbounded Promise.all can trigger
+ // provider 429s. Three contracts keeps refreshes responsive without flooding
+ // the configured RPC/REST providers.
+ const registryConcurrency=3;
+ for(let offset=0;offset<registryEntries.length;offset+=registryConcurrency){
+  const batch=registryEntries.slice(offset,offset+registryConcurrency);
+  const batchItems=await Promise.all(batch.map(async item=>{
+   try{
+    const {tronWeb,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
+    const readWithFallback=async read=>{
+     try{return await read(contract);}
+     catch(primaryError){
+      if(!readFallbackContract)throw primaryError;
+      try{return await read(readFallbackContract);}
+      catch(fallbackError){
+       const combined=new Error("Configured TRON RPC and REST-compatible read provider both failed for this token.");
+       combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
+       throw combined;
+      }
      }
+    };
+    const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
+    // Live address-based market quotes may be inherited. Fixed operator
+    // estimates remain explicit to the configured or user-registered token.
+    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:Boolean(userCustomToken||tokenConfig)});
+    if(!validAddress(tronWeb,walletAddress)){
+     const error=new Error("Valid TRON wallet address required");
+     error.status=400;
+     throw error;
     }
-   };
-   const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
-   // Every discovered holding can inherit the address-based live market
-   // provider. Fixed operator-configured valuations remain explicit to the
-   // primary/registered token and are never copied onto unknown contracts.
-   const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:Boolean(userCustomToken||tokenConfig)});
-   if(!validAddress(tronWeb,walletAddress)){
-    return res.status(400).json({message:"Valid TRON wallet address required"});
+    // The indexer discovers candidate contracts only. Every balance is read
+    // directly from the selected chain provider before it reaches the UI.
+    const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
+     readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
+     readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
+     readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
+     cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call()))
+    ]);
+    const decimals=Number(chainDecimals);
+    if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
+    const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
+    let price;
+    try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
+    catch(error) {
+     console.warn("Token market-price lookup unavailable:", error.message);
+     price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
+    }
+    return {
+     contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
+     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+     rawBalance:rawBalance.toString(),balance:formatUnits(rawBalance,decimals),
+     balanceAvailable:true,available:true,usdValue:formatUsdValue(rawBalance,decimals,price.priceUsd)
+    };
+   }catch(error){
+    const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
+    return {
+     contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
+     decimals:item.decimals,available:false,balanceAvailable:false,
+     balanceError:error.status===403?error.message:diagnostics.providerDiagnostic.summary,
+     error:error.status===403?error.message:diagnostics.providerDiagnostic.summary,
+     balanceProviderDiagnostic:diagnostics,
+     providerDiagnostic:diagnostics.providerDiagnostic,
+     fallbackProviderDiagnostic:diagnostics.fallbackProviderDiagnostic
+    };
    }
-   // Metadata and balance reads for the authenticated account's holdings are
-   // read-only operations. They do not require per-token registration or
-   // transaction permission flags.
-   // The indexer is used only to discover candidate contract addresses.
-   // Never trust its cached balance as proof of funds: read balanceOf directly
-   // from the configured TRON node for every token shown in the wallet.
-   const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
-    readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
-    readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
-    readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
-    cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call()))
-   ]);
-   const decimals=Number(chainDecimals);
-   if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
-   const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
-   let price;
-   try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
-   catch(error) {
-    console.warn("Token market-price lookup unavailable:", error.message);
-    price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
-   }
-   const itemResult={contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null};
-   itemResult.rawBalance=rawBalance.toString();
-   itemResult.balance=formatUnits(rawBalance,decimals);
-   itemResult.usdValue=formatUsdValue(rawBalance,decimals,price.priceUsd);
-   items.push(itemResult);
-  }catch(error){
-   const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
-   items.push({
-    contractAddress:item.contractAddress,name:item.name||null,symbol:item.symbol||null,
-    decimals:item.decimals,available:false,
-    error:error.status===403?error.message:diagnostics.providerDiagnostic.summary,
-    providerDiagnostic:diagnostics.providerDiagnostic,
-    fallbackProviderDiagnostic:diagnostics.fallbackProviderDiagnostic
-   });
-  }
+  }));
+  items.push(...batchItems);
  }
  res.json({
   network:config.network,chainId:config.chainId,address:walletAddress||null,tokens:items,
