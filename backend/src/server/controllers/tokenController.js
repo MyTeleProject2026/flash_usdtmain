@@ -12,7 +12,7 @@ import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
-const readFailureDiagnostics=(error,config,operation)=>{
+export const readFailureDiagnostics=(error,config,operation)=>{
  const primaryError=error?.rpcCause||error;
  const fallbackError=error?.fallbackCause||null;
  return {
@@ -175,7 +175,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  if(balanceResult.status==="fulfilled")raw=balanceResult.value;
  else balanceReadError=readFailureDiagnostics(balanceResult.reason,config,"trc20_balance");
  if(decimalsResult.status==="fulfilled")dv=decimalsResult.value;
- else decimalsReadError=getProviderFailureDiagnostic(decimalsResult.reason,config.fullHost,"trc20_decimals");
+ else decimalsReadError=readFailureDiagnostics(decimalsResult.reason,config,"trc20_decimals");
  if(symbolResult.status==="fulfilled"&&symbolResult.value)sv=symbolResult.value;
  if(nameResult.status==="fulfilled"&&nameResult.value)nv=nameResult.value;
  const decimals=dv==null?null:Number(dv);
@@ -197,7 +197,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
   balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
-  balanceProviderDiagnostic:balanceReadError|| (decimalsReadError?readFailureDiagnostics(decimalsReadError,config,"trc20_decimals"):null),
+  balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
