@@ -62,9 +62,10 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  // user-added contracts. A global fixed operator estimate must never be copied
  // onto every token a user happens to hold.
  const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
+ const customPriceIsExplicit = customToken?.priceIsExplicit === true;
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
-  : customToken?.priceSource && customToken.priceSource !== "none"
+  : customPriceIsExplicit && customToken?.priceSource && customToken.priceSource !== "none"
     ? customToken.priceSource
     : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
@@ -77,7 +78,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
     (needsMarketApi ? (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")) : ""),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
     (needsMarketApi ? (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")) : ""),
-  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ?? null
+  priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? null
  };
 };
 
@@ -342,14 +343,14 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
 });
 export const resolveCustomTokenValuation = (body = {}) => {
  const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
- if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null};
+ if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null,priceIsExplicit:false};
  const priceUsd=String(body.priceUsd??"").trim();
  if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
   const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
   error.status=400;
   throw error;
  }
- return {priceSource:"operator-configured",priceUsd};
+ return {priceSource:"operator-configured",priceUsd,priceIsExplicit:true};
 };
 export const registerCustomToken=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig();
@@ -365,6 +366,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
    const valuation=resolveCustomTokenValuation(req.body||{});
    existing.priceSource=valuation.priceSource;
    existing.priceUsd=valuation.priceUsd;
+   existing.priceIsExplicit=valuation.priceIsExplicit;
    await user.save();
   }
   return res.status(200).json({message:"Token is already registered",token:existing});
@@ -402,7 +404,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
  const valuation=resolveCustomTokenValuation(req.body||{});
- const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,addedAt:new Date()};
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,priceIsExplicit:valuation.priceIsExplicit,addedAt:new Date()};
  user.customTokens.push(token);
  await user.save();
  return res.status(201).json({message:"Custom TRC-20 token registered",token});
