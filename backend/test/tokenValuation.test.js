@@ -51,7 +51,7 @@ test("registered custom tokens inherit a live market source but never a fixed op
   assert.equal(config.priceUsd, null);
 });
 
-test("registered custom tokens inherit the explicitly configured operator valuation", () => {
+test("registered custom tokens do not inherit a global fixed operator valuation", () => {
   const previous = {
     network: process.env.TRON_NETWORK,
     profiles: process.env.TRON_NETWORKS_JSON,
@@ -69,8 +69,8 @@ test("registered custom tokens inherit the explicitly configured operator valuat
       network: "mainnet",
       globalMarketSource: "operator-configured"
     });
-    assert.equal(config.priceSource, "operator-configured");
-    assert.equal(config.priceUsd, "1.00");
+    assert.equal(config.priceSource, "none");
+    assert.equal(config.priceUsd, null);
   } finally {
     if (previous.network === undefined) delete process.env.TRON_NETWORK;
     else process.env.TRON_NETWORK = previous.network;
