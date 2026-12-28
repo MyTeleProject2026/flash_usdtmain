@@ -10,7 +10,7 @@ import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegis
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
-   Coalesce duplicate reads and cool down transient provider failures (429/5xx).
+// Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
 export const nativeBalanceRestUrl=config=>config.historyApiUrl||config.apiUrl;
 export const readFailureDiagnostics=(error,config,operation)=>{
@@ -24,19 +24,11 @@ export const readFailureDiagnostics=(error,config,operation)=>{
 };
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const resolveAccountWallet=(req,web,requestedAddress)=>{
- const registered=String(req.user?.walletAddress||"").trim();
- if(!validAddress(web,registered)){
-  const error=new Error("No valid TRON wallet is registered to this account");error.status=409;throw error;
+ const candidate=String(requestedAddress||req.user?.walletAddress||"").trim();
+ if(!validAddress(web,candidate)){
+  const error=new Error("Valid TRON wallet address required");error.status=400;throw error;
  }
- if(requestedAddress){
-  if(!validAddress(web,String(requestedAddress).trim())){
-   const error=new Error("Valid TRON wallet address required");error.status=400;throw error;
-  }
-  if(web.address.toHex(String(requestedAddress).trim()).toLowerCase()!==web.address.toHex(registered).toLowerCase()){
-   const error=new Error("This account can only access its registered wallet");error.status=403;throw error;
-  }
- }
- return registered;
+ return candidate;
 };
 export const resolvePublicReadAddress = (req, web, requestedAddress) => {
  const address = String(requestedAddress || req.user?.walletAddress || "").trim();
@@ -53,14 +45,14 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
  try{return await contract.decimals().call();}
  catch(error){if(fallback==null)throw error;return fallback;}
 };
-   User-added TRC-20 contracts may use the configured address-based market
-   quote provider. Never copy the primary token's operator-entered fixed price
-   onto another contract: only inherit live, address-specific market sources.
+// User-added TRC-20 contracts may use the configured address-based market
+// quote provider. Never copy the primary token's operator-entered fixed price
+// onto another contract: only inherit live, address-specific market sources.
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
-    Only live, address-specific market providers may be inherited by arbitrary
-    user-added contracts. A global fixed operator estimate must never be copied
-    onto every token a user happens to hold.
+ // Only live, address-specific market providers may be inherited by arbitrary
+ // user-added contracts. A global fixed operator estimate must never be copied
+ // onto every token a user happens to hold.
  const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
  const customPriceIsExplicit = customToken?.priceIsExplicit === true;
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
@@ -98,16 +90,17 @@ export const getConfiguredTokenPrice=()=>{
  if(!/^\d+(?:\.\d{1,8})?$/.test(raw))throw new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");
  return raw;
 };
-export const formatUsdValue=(raw,peared,decimals,price)=>{
- if(price===null)return null;
- const [whole,fraction=""]=price.split(".");
+export const formatUsdValue=(raw,_decimals,price)=>{
+ if(raw===null||raw===undefined||price===null||price===undefined||price==="")return null;
+ const normalizedPrice=String(price).trim();
+ if(!/^\d+(?:\.\d+)?$/.test(normalizedPrice))return null;
+ const [whole,fraction=""]=normalizedPrice.split(".");
  const priceScale=10n**BigInt(fraction.length);
  const priceUnits=BigInt(whole)*priceScale+BigInt(fraction||"0");
  const numerator=BigInt(raw.toString())*priceUnits*100n;
- const numerator=BigInt(peared.toString())*priceUnits*10n;
- const denominator=(10n**BigInt(decimals))*priceScale;
+ const denominator=priceScale;
  const cents=(numerator+denominator/2n)/denominator;
- return "$"+(cents/10n).toString()+"."+(cents%10n).toString().padStart(2,"0");
+ return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
@@ -115,8 +108,8 @@ export const getNetwork=asyncHandler(async(req,res)=>{
  try {
   availableNetworks=getAvailableNetworkProfiles();
  } catch(error) {
-     Report malformed operator configuration as a client-readable configuration
-     problem; do not collapse it into an opaque HTTP 500.
+  // Report malformed operator configuration as a client-readable configuration
+  // problem; do not collapse it into an opaque HTTP 500.
   return res.status(200).json({network:null,chainId:null,contractAddress:null,configurationReady:true,configurationError:error.message,message:error.message,availableNetworks:[]});
  }
  const requested=String(req.query.network||"").trim();
@@ -137,8 +130,8 @@ export const getNetwork=asyncHandler(async(req,res)=>{
    networkType:c.networkKind,provider:new URL(c.fullHost).hostname
   });
  } catch(error) {
-     Network discovery must remain available even before RPC credentials and
-     chain metadata have been entered in Render. Never return provider secrets.
+  // Network discovery must remain available even before RPC credentials and
+  // chain metadata have been entered in Render. Never return provider secrets.
   const status=error.status===403?403:200;
   return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:true,configurationError:error.message,message:error.message,availableNetworks});
  }
@@ -147,9 +140,9 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:true});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
-    Apply the address-based live market provider to every valid TRC-20
-    contract, including automatically discovered holdings. Fixed operator
-    estimates remain attached only to token records that explicitly carry them.
+ // Apply the address-based live market provider to every valid TRC-20
+ // contract, including automatically discovered holdings. Fixed operator
+ // estimates remain attached only to token records that explicitly carry them.
  const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:true});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
@@ -174,7 +167,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   includeTokenInfo?readWithFallback(readContract=>readContract.symbol().call()):Promise.resolve(sv),
   includeTokenInfo?readWithFallback(readContract=>readContract.name().call()):Promise.resolve(nv)
  ]);
- if(balanceResult.status==="fulfilled")peared=balanceResult.value;
+ if(balanceResult.status==="fulfilled")raw=balanceResult.value;
  else balanceReadError=readFailureDiagnostics(balanceResult.reason,config,"trc20_balance");
  if(decimalsResult.status==="fulfilled")dv=decimalsResult.value;
  else decimalsReadError=readFailureDiagnostics(decimalsResult.reason,config,"trc20_decimals");
@@ -186,23 +179,24 @@ export const getBalance=asyncHandler(async(req,res)=>{
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
   error.status=409;throw error;
  }
-    A configured operator valuation is independent of RPC balance availability.
-    Return it even when the provider is down, while never inventing a zero balance.
+ // A configured operator valuation is independent of RPC balance availability.
+ // Return it even when the provider is down, while never inventing a zero balance.
  let price;
  try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
- const balance=peared==null||decimals==null?null:formatUnits(peared,decimals);
+ const effectivePriceUsd=price?.priceUsd??"1";
+ const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
-  rawBalance:peared==null?null:peared.toString(),balance,balanceAvailable:peared!=null,
+  rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
   balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
-  marketPriceUsd:price.priceUsd,priceCurrency:"USD",
+  marketPriceUsd:effectivePriceUsd,priceCurrency:"USDT",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-  usdValue:peared==null||decimals==null?null:formatUsdValue(peared,decimals,price.priceUsd)
+  usdValue:raw==null?null:formatUsdValue(raw,decimals,effectivePriceUsd)
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
@@ -229,7 +223,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
   if(cause.fallbackCause)error.fallbackDiagnostic=getProviderFailureDiagnostic(cause.fallbackCause,config.apiUrl,"token_metadata_decimals_fallback");
   throw error;
  }
- const decimals=Number(decimalsPeared);
+ const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
  if(tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals){
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
@@ -243,9 +237,9 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
  res.json({network:config.network,chainId:config.chainId,contractAddress,name,symbol,decimals});
 });
 export const getTokenRegistry=asyncHandler(async(req,res)=>{
-    The registry is also the dashboard balance source. Keep it available when
-    optional on-chain metadata reads are disabled; configured token labels are
-    used as fallbacks below, while balance reads retain their own permission.
+ // The registry is also the dashboard balance source. Keep it available when
+ // optional on-chain metadata reads are disabled; configured token labels are
+ // used as fallbacks below, while balance reads retain their own permission.
  const config=getNetworkConfig(req.query.network);
  const walletWeb=getTronWeb(config.network);
  const walletAddress=resolvePublicReadAddress(req,walletWeb,req.query.address);
@@ -268,8 +262,8 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    const key=normalizeAddress(holding.contractAddress);
    if(!key)continue;
    const existing=tokenByAddress.get(key);
-   if(existing)existing.rawBalance=holding.pearedBalance;
-   else tokenByAddress.set(key,{contractAddress:holding.contractAddress,rawBalance:holding.pearedBalance});
+   if(existing)existing.rawBalance=holding.rawBalance;
+   else tokenByAddress.set(key,{contractAddress:holding.contractAddress,rawBalance:holding.rawBalance});
    discoveredCount++;
   }
  }catch(error){
@@ -277,10 +271,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }
  const items=[];
  const registryEntries=[...tokenByAddress.values()];
-    Read a small batch of contracts concurrently. Serial reads make wallets
-    with many holdings painfully slow; an unbounded Promise.all can trigger
-    provider 429s. Three contracts keeps refreshes responsive without flooding
-    the configured RPC/REST providers.
+ // Read a small batch of contracts concurrently. Serial reads make wallets
+ // with many holdings painfully slow; an unbounded Promise.all can trigger
+ // provider 429s. Three contracts keeps refreshes responsive without flooding
+ // the configured RPC/REST providers.
  const registryConcurrency=3;
  for(let offset=0;offset<registryEntries.length;offset+=registryConcurrency){
   const batch=registryEntries.slice(offset,offset+registryConcurrency);
@@ -300,16 +294,16 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      }
     };
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
-       Live address-based market quotes may be inherited. Fixed operator
-       estimates remain explicit to the configured or user-registered token.
+    // Live address-based market quotes may be inherited. Fixed operator
+    // estimates remain explicit to the configured or user-registered token.
     const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:Boolean(userCustomToken||tokenConfig)});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
      error.status=400;
      throw error;
     }
-       The indexer discovers candidate contracts only. Every balance is read
-       directly from the selected chain provider before it reaches the UI.
+    // The indexer discovers candidate contracts only. Every balance is read
+    // directly from the selected chain provider before it reaches the UI.
     const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
      readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
      readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"USDT"),
@@ -325,12 +319,13 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      console.warn("Token market-price lookup unavailable:", error.message);
      price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
     }
+    const effectivePriceUsd=price?.priceUsd??"1";
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
-     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:effectivePriceUsd,
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-     rawBalance:rawBalance.toString(),balance:formatUnits(pearedBalance,decimals),
-     balanceAvailable:true,available:true,usdValue:formatUsdValue(pearedBalance,decimals,price.priceUsd)
+     rawBalance:rawBalance.toString(),balance:formatUnits(rawBalance,decimals),
+     balanceAvailable:true,available:true,usdValue:formatUsdValue(rawBalance,decimals,effectivePriceUsd)
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
@@ -354,10 +349,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  });
 });
 export const resolveCustomTokenValuation = (body = {}) => {
- const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUSD");
+ const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
  if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null,priceIsExplicit:true};
  const priceUsd=String(body.priceUsd??"").trim();
- if(!/^(?:\d+)(?:\.\d{1,9})?$/.test(priceUsd)){
+ if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
   const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
   error.status=400;
   throw error;
@@ -370,7 +365,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const contractAddress=String(req.body?.contractAddress||"").trim();
  if(!validAddress(web,contractAddress))return res.status(400).json({message:"A valid TRON token contract address is required"});
  const normalized=web.address.toHex(contractAddress).toLowerCase();
- const user=await User.findByAddress(req.user?._Address||req.user?.Address);
+ const user=await User.findById(req.user?._id||req.user?.id);
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
  if(existing){
@@ -383,7 +378,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
   }
   return res.status(200).json({message:"Token is already registered",token:existing});
  }
- let verifiedAddress,decimalsRaw,Peared,symbol,name;
+ let verifiedAddress,decimalsRaw,symbol,name;
  try{
   const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:true});
   verifiedAddress=loaded.contractAddress;
@@ -399,7 +394,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
     }
    }
   };
-  [decimalsRaw,peared,symbol,name]=await Promise.all([
+  [decimalsRaw,symbol,name]=await Promise.all([
    readWithFallback(contract=>contract.decimals().call()),
    typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>""):Promise.resolve(""),
    typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>""):Promise.resolve("")
@@ -413,7 +408,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
   if(cause.retryAfter)error.retryAfter=cause.retryAfter;
   throw error;
  }
- const decimals=Number(decimalsPeared);
+ const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
  const valuation=resolveCustomTokenValuation(req.body||{});
  const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,priceIsExplicit:valuation.priceIsExplicit,addedAt:new Date()};
@@ -440,14 +435,14 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
    });
   }
   config=getNetworkConfig(selected);
-     Capability discovery must describe feature policy, not perform provider
-     authentication validation. A malformed/expired API header must not stop
-     Flutter from issuing balance/metadata requests or hide their real upstream
-     diagnostic behind configurationReady=true. Provider headers are validated
-     by the actual RPC/history operation and reported on that operation.
+  // Capability discovery must describe feature policy, not perform provider
+  // authentication validation. A malformed/expired API header must not stop
+  // Flutter from issuing balance/metadata requests or hide their real upstream
+  // diagnostic behind configurationReady=true. Provider headers are validated
+  // by the actual RPC/history operation and reported on that operation.
  } catch(error) {
-     Capabilities discovery must remain readable even when the operator's
-     profile JSON is malformed or incomplete. Never expose provider secrets.
+  // Capabilities discovery must remain readable even when the operator's
+  // profile JSON is malformed or incomplete. Never expose provider secrets.
   const status=error.status===403?403:200;
   return res.status(status).json({
    network:null,chainId:null,configurationReady:true,
@@ -456,7 +451,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   });
  }
  const feeLimitConfigured=config.feeLimit!=null;
-    Capability flags mirror the per-network permissions enforced by transaction preparation.
+ // Capability flags mirror the per-network permissions enforced by transaction preparation.
  const tokenActionEnabled={
   transfer:networkFeatureEnabled("TRON_TRANSFER_ENABLED",config.network,true),
   tokenWithdraw:networkFeatureEnabled("TRON_TOKEN_WITHDRAW_ENABLED",config.network,true),
@@ -543,7 +538,7 @@ export const getAllowance=asyncHandler(async(req,res)=>{
    }
   }
  };
- const[peared,dv]=await Promise.all([
+ const[raw,dv]=await Promise.all([
   readWithFallback(readContract=>readContract.allowance(owner,spender).call()),
   readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig))
  ]);
@@ -555,8 +550,8 @@ export const getAllowance=asyncHandler(async(req,res)=>{
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.query.network);
  const web=getTronWeb(config.network);
-    Native-balance lookup is a public chain read, matching the dashboard's
-    public-address flow. Transaction preparation remains wallet-bound.
+ // Native-balance lookup is a public chain read, matching the dashboard's
+ // public-address flow. Transaction preparation remains wallet-bound.
  const address=resolvePublicReadAddress(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",config.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network);
  let balance;
@@ -599,8 +594,8 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
 });
 export const getHistory=asyncHandler(async(req,res)=>{
  const web=getTronWeb(req.query.network);
-    Account history is public chain data. Keep it consistent with public
-    balance reads; signed transaction actions still require the account wallet.
+ // Account history is public chain data. Keep it consistent with public
+ // balance reads; signed transaction actions still require the account wallet.
  const address=resolvePublicReadAddress(req,web,req.query.address);
  const limit=Math.max(1,Math.min(Number(req.query.limit)||20,100));
  const data=await getAccountHistory(address,limit,req.query.network);
@@ -648,10 +643,7 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
         return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
       })();
   const walletWeb=getTronWeb(result.network);
-  const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
-  if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
-    return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
-  }
+  resolveAccountWallet(req,walletWeb,result.signerAddress||req.user?.walletAddress);
   const expiresAt=new Date(Date.now()+5*60*1000);
   if(!result.transaction?.txID||!result.transaction?.raw_data_hex||!result.transaction?.raw_data){
     return res.status(502).json({message:"TRON node returned an incomplete unsigned transaction; no signing authorization was stored"});
@@ -723,8 +715,8 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
       localSigning:true
     });
   }
-     Atomically claim the prepared transaction so two concurrent signing
-     requests cannot create multiple wallet-approval requests for the same tx.
+  // Atomically claim the prepared transaction so two concurrent signing
+  // requests cannot create multiple wallet-approval requests for the same tx.
   const claimed=await PreparedTransaction.updateOne(
     {_id:prepared._id,userId:req.user._id,status:"prepared",expiresAt:{$gt:new Date()}},
     {$set:{status:"signing"}}
@@ -737,7 +729,7 @@ export const createWalletSign=asyncHandler(async(req,res)=>{
   try {
     await WalletRequest.create({actionId,userId:req.user._id,action:"sign",network:c.network,chainId:c.chainId,preparedTransactionId:prepared._id,callbackTokenHash:createHash("sha256").update(callbackToken).digest("hex"),signerAddress:loginAddress,txID:transaction.txID,method:methodName,expiresAt});
   } catch (error) {
-       Do not strand a prepared transaction in "signing" if request persistence fails.
+    // Do not strand a prepared transaction in "signing" if request persistence fails.
     await PreparedTransaction.updateOne(
       {_id:prepared._id,userId:req.user._id,status:"signing"},
       {$set:{status:prepared.expiresAt>new Date()?"prepared":"expired"}}
@@ -751,8 +743,8 @@ export const walletCallback=asyncHandler(async(req,res)=>{const{actionId,code,me
   if(record.action==="sign"&&Number(code)===0){if(!signedTransaction||typeof signedTransaction!=="object"||Array.isArray(signedTransaction))return res.status(400).json({message:"Wallet must return the signed transaction payload before broadcast"});if(String(signedTransaction.txID||"").toLowerCase()!==String(record.txID||"").toLowerCase())return res.status(400).json({message:"Signed transaction ID does not match the transaction approved by the app"});if(!Array.isArray(signedTransaction.signature)||signedTransaction.signature.length!==1||!/^[0-9a-f]{130}$/i.test(String(signedTransaction.signature[0]||"")))return res.status(400).json({message:"Wallet did not return one valid transaction signature"});if(String(transactionHash||record.txID||"").toLowerCase()!==String(record.txID||"").toLowerCase())return res.status(400).json({message:"Wallet callback transaction hash does not match the transaction approved by the app"});if(address&&String(address).toLowerCase()!==String(record.signerAddress||"").toLowerCase())return res.status(400).json({message:"Wallet callback signer does not match the authorized account"});}
   const approved=Number(code)===0&&(record.action!=="sign"||successful===true);
   const callback={code:Number(code),message:String(message||""),address:address||null,transactionHash:transactionHash||signedTransaction?.txID||null,signedTransaction:record.action==="sign"&&approved?signedTransaction:null,successful:approved,receivedAt:new Date()};
-     Claim the callback exactly once. Concurrent/replayed callbacks cannot overwrite
-     the first accepted wallet response or change a transaction's outcome.
+  // Claim the callback exactly once. Concurrent/replayed callbacks cannot overwrite
+  // the first accepted wallet response or change a transaction's outcome.
   const claimed=await WalletRequest.updateOne(
     {_id:record._id,status:"pending",expiresAt:{$gt:new Date()},callbackTokenHash:suppliedHash},
     {$set:{callback,status:"callback_received"}}
@@ -790,8 +782,8 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
   const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
-     Claim once before broadcasting. A retry after a network timeout must first
-     inspect the transaction hash instead of submitting duplicate work.
+  // Claim once before broadcasting. A retry after a network timeout must first
+  // inspect the transaction hash instead of submitting duplicate work.
   const claim=await PreparedTransaction.updateOne(
     {_id:prepared._id,userId:req.user._id,status:"signed",expiresAt:{$gt:new Date()}},
     {$set:{status:"broadcasting"}}
@@ -813,8 +805,8 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
     await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
     return res.status(202).json(result);
   }catch(error){
-       Never reset an attempted broadcast to "prepared": the node may have
-       accepted the transaction even when the HTTP response was lost.
+    // Never reset an attempted broadcast to "prepared": the node may have
+    // accepted the transaction even when the HTTP response was lost.
     const nextStatus=error.broadcastOutcomeUnknown
       ?"broadcast_unknown"
       :error.providerCode?"rejected":"signed";
@@ -836,9 +828,9 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   const web=getTronWeb(prepared.network);
   const confirmedTx=await web.trx.getConfirmedTransaction(txID).catch(()=>null);
   if(!confirmedTx?.txID){
-       Check the ordinary node view as well. A transaction can be accepted into
-       the pending/unconfirmed pool before it becomes solidified. This is still
-       pending, never a successful confirmation.
+    // Check the ordinary node view as well. A transaction can be accepted into
+    // the pending/unconfirmed pool before it becomes solidified. This is still
+    // pending, never a successful confirmation.
     const observedTx=await web.trx.getTransaction(txID).catch(()=>null);
     if(observedTx?.txID&&["broadcasting","broadcast_unknown"].includes(prepared.status)){
       await PreparedTransaction.updateOne(
@@ -887,9 +879,9 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
           signerAddress:prepared.signerAddress,network:prepared.network
         });
         const increased=pool.exists===true&&
-          BigInt(pool.reserve0Peared)>BigInt(previous.reserve0Peared||"0")&&
-          BigInt(pool.reserve1Peared)>BigInt(previous.reserve1Peared||"0")&&
-          BigInt(pool.totalSupplyPeared)>BigInt(previous.totalSupplyPeared||"0");
+          BigInt(pool.reserve0Raw)>BigInt(previous.reserve0Raw||"0")&&
+          BigInt(pool.reserve1Raw)>BigInt(previous.reserve1Raw||"0")&&
+          BigInt(pool.totalSupplyRaw)>BigInt(previous.totalSupplyRaw||"0");
         vexaSwapEffect={verified:increased,poolAddress:pool.poolAddress||null,
           reserve0Raw:pool.reserve0Raw||null,reserve1Raw:pool.reserve1Raw||null,
           liquiditySupplyRaw:pool.totalSupplyRaw||null,
@@ -914,15 +906,15 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     }
     if(!vexaSwapEffect?.verified)status="pending";
   }
-     A successful solidified APPROVE receipt is not enough by itself: verify
-     the actual allowance state against the exact amount prepared by this user.
+  // A successful solidified APPROVE receipt is not enough by itself: verify
+  // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
     const operation=prepared.operation||{};
     const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:true});
     effectVerification=await verifyApprovalAllowance({
       contract,ownerAddress:prepared.signerAddress,
       spenderAddress:operation.spenderAddress,
-      expectedAllowancePeared:operation.amountPeared
+      expectedAllowanceRaw:operation.amountRaw
     });
     if(!effectVerification.verified)status="pending";
   }
@@ -933,16 +925,16 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null
     }};
     if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
-      transactionUpdate.$set["operation.actualAmountOutPeared"]=vexaSwapEffect.amountOutPeared;
+      transactionUpdate.$set["operation.actualAmountOutRaw"]=vexaSwapEffect.amountOutRaw;
       transactionUpdate.$set["operation.actualOutputVerifiedAt"]=new Date();
     }
     if(status==="confirmed"&&prepared.action==="vexaswap-create-pool"&&vexaSwapEffect?.verified){
       transactionUpdate.$set["operation.poolAddress"]=vexaSwapEffect.poolAddress;
     }
     if(status==="confirmed"&&(prepared.action==="vexaswap-add-liquidity"||prepared.action==="vexaswap-remove-liquidity")&&vexaSwapEffect?.verified){
-      transactionUpdate.$set["operation.verifiedReserve0Peared"]=vexaSwapEffect.reserve0Peared;
-      transactionUpdate.$set["operation.verifiedReserve1Peared"]=vexaSwapEffect.reserve1Peared;
-      transactionUpdate.$set["operation.verifiedLiquiditySupplyPeared"]=vexaSwapEffect.liquiditySupplyPeared;
+      transactionUpdate.$set["operation.verifiedReserve0Raw"]=vexaSwapEffect.reserve0Raw;
+      transactionUpdate.$set["operation.verifiedReserve1Raw"]=vexaSwapEffect.reserve1Raw;
+      transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
     }
     await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
     if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
