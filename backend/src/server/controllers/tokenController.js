@@ -48,7 +48,10 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // onto another contract: only inherit a live market source (GeckoTerminal).
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) || (allowGlobalOperatorPrice && source === "operator-configured") ? source : "none";
+ // Only live, address-specific market providers may be inherited by arbitrary
+ // user-added contracts. A global fixed operator estimate must never be copied
+ // onto every token a user happens to hold.
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
   : customToken?.priceSource && customToken.priceSource !== "none"
@@ -64,10 +67,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
     (needsMarketApi ? (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")) : ""),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
     (needsMarketApi ? (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")) : ""),
-  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ??
-    (String(priceSource).toLowerCase() === "operator-configured"
-      ? getNetworkEnvValue("TRON_TOKEN_PRICE_USD", network, null)
-      : null)
+  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ?? null
  };
 };
 
