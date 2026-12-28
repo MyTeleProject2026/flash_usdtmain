@@ -115,7 +115,9 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     ? getNetworkEnvValue(name, network, fallback)
     : (process.env[name] == null ? fallback : process.env[name]);
   const source = String(tokenConfig.priceSource || "none").trim().toLowerCase();
-  if (tokenConfig?.priceEnabled === false || source === "none" || source === "disabled") {
+  const enabledValue = tokenConfig?.priceEnabled ?? networkValue("TRON_TOKEN_PRICE_ENABLED", "true");
+  const priceEnabled = !["false", "0", "off", "no"].includes(String(enabledValue).trim().toLowerCase());
+  if (!priceEnabled || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
   }
 
