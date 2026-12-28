@@ -16,10 +16,9 @@ export const readFailureDiagnostics=(error,config,operation)=>{
  const primaryError=error?.rpcCause||error;
  const fallbackError=error?.fallbackCause||null;
  return {
-  providerDiagnostic:getProviderFailureDiagnostic(primaryError,config.fullHost,operation),
-  fallbackProviderDiagnostic:fallbackError
-   ?getProviderFailureDiagnostic(fallbackError,config.apiUrl||config.historyApiUrl,operation+"_fallback")
-   :null
+  providerDiagnostic:error?.providerDiagnostic||getProviderFailureDiagnostic(primaryError,config.fullHost,operation),
+  fallbackProviderDiagnostic:error?.fallbackProviderDiagnostic||error?.fallbackDiagnostic||
+   (fallbackError?getProviderFailureDiagnostic(fallbackError,config.apiUrl||config.historyApiUrl,operation+"_fallback"):null)
  };
 };
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
