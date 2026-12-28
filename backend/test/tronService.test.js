@@ -145,6 +145,26 @@ test("separate REST account provider uses history credentials and never leaks RP
   );
 }));
 
+test("TRC-20 REST read fallback uses generic API credentials on its own host", () => withEnv({
+  ...base,
+  TRON_RPC_URL: "https://rpc.swiftnodes.io/rpc/tron",
+  TRON_API_URL: "https://api.read-provider.example/v1",
+  TRON_API_KEY: "read-provider-secret",
+  TRON_API_KEY_HEADER: "X-Read-Key",
+  TRON_HISTORY_API_URL: "https://history.provider.example/v1",
+  TRON_HISTORY_API_KEY: "history-only-secret",
+  TRON_HISTORY_API_KEY_HEADER: "X-History-Key"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://api.read-provider.example/v1", "api"),
+    { "X-Read-Key": "read-provider-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://history.provider.example/v1", "history"),
+    { "X-History-Key": "history-only-secret" }
+  );
+}));
+
 test("generic provider API key and header are used for configured RPC", () => withEnv({
   ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X-Provider-Key"
 }, () => {
