@@ -32,3 +32,19 @@ test("keeps primary and fallback provider failures separately diagnosable", () =
   assert.equal(result.fallbackProviderDiagnostic.providerHost, "api.read.example");
   assert.equal(result.fallbackProviderDiagnostic.retryAfter, "3");
 });
+
+test("preserves provider diagnostics already attached by contract setup", () => {
+  const providerDiagnostic = {
+    operation: "trc20_contract_interface",
+    category: "provider_method_not_allowed",
+    providerHost: "rpc.primary.example",
+    upstreamStatus: 405,
+    summary: "RPC method is not supported"
+  };
+  const result = readFailureDiagnostics(
+    Object.assign(new Error("contract setup failed"), { status: 502, providerDiagnostic }),
+    { fullHost: "https://rpc.primary.example", apiUrl: "" },
+    "trc20_token_registry"
+  );
+  assert.equal(result.providerDiagnostic, providerDiagnostic);
+});
