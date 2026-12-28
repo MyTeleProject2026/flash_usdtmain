@@ -298,6 +298,13 @@ class _HomeScreenState extends State<HomeScreen>{
   final cents = int.tryParse(fraction.substring(0, 2)) ?? 0;
   return whole * 100 + cents + ((int.tryParse(fraction[2]) ?? 0) >= 5 ? 1 : 0);
  }
+ String _providerDiagnosticLabel(dynamic value) {
+  if (value is! Map) return '';
+  final host = value['providerHost']?.toString() ?? 'provider';
+  final category = value['category']?.toString() ?? 'provider_error';
+  final status = value['upstreamStatus'];
+  return '$host · $category${status == null ? '' : ' · HTTP $status'}';
+ }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
   if(auth.walletActivityRevision!=_lastWalletActivityRevision){
@@ -324,6 +331,11 @@ class _HomeScreenState extends State<HomeScreen>{
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final coingeckoPrice=_token?['priceSource']?.toString()=='coingecko';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
+  final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
+    ? Map<String,dynamic>.from(_token!['balanceProviderDiagnostic'] as Map)
+    : <String,dynamic>{};
+  final selectedPrimaryDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['providerDiagnostic']);
+  final selectedFallbackDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['fallbackProviderDiagnostic']);
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
     .map((item) => _usdCents(item['usdValue']))
@@ -508,6 +520,8 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
             const SizedBox(height: 7),
             Text(_token == null ? 'Refresh to load your on-chain token balance' : (_token?['balanceAvailable'] == false ? (_token?['balanceUnavailableReason']?.toString() ?? 'Balance provider is unavailable; configured valuation is shown separately.') : 'Verified TRC20 token balance · live network data'), style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            if(selectedPrimaryDiagnostic.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Primary provider: $selectedPrimaryDiagnostic', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 9))),
+            if(selectedFallbackDiagnostic.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text('Read fallback: $selectedFallbackDiagnostic', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 9))),
             const SizedBox(height: 14),
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
@@ -558,6 +572,11 @@ if (_tokenBalances.isNotEmpty) ...[
               final address=item['contractAddress']?.toString()??'';
               final balance=item['balance']?.toString();
               final error=item['balanceError']?.toString();
+              final diagnostics=item['balanceProviderDiagnostic'] is Map
+                ? Map<String,dynamic>.from(item['balanceProviderDiagnostic'] as Map)
+                : <String,dynamic>{};
+              final primaryDiagnostic=_providerDiagnosticLabel(diagnostics['providerDiagnostic']??item['providerDiagnostic']);
+              final fallbackDiagnostic=_providerDiagnosticLabel(diagnostics['fallbackProviderDiagnostic']??item['fallbackProviderDiagnostic']);
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Row(children: [
@@ -567,6 +586,8 @@ if (_tokenBalances.isNotEmpty) ...[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(primaryDiagnostic.isNotEmpty) Text('Primary: $primaryDiagnostic',style:const TextStyle(color:Colors.orangeAccent,fontSize:8),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(fallbackDiagnostic.isNotEmpty) Text('Fallback: $fallbackDiagnostic',style:const TextStyle(color:Colors.orangeAccent,fontSize:8),maxLines:1,overflow:TextOverflow.ellipsis),
                   ])),
                   const SizedBox(width:8),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
