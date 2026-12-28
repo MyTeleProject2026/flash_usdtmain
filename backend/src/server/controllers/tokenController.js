@@ -337,10 +337,22 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  try{
   const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
   verifiedAddress=loaded.contractAddress;
+  const readWithFallback=async read=>{
+   try{return await read(loaded.contract);}
+   catch(primaryError){
+    if(!loaded.readFallbackContract)throw primaryError;
+    try{return await read(loaded.readFallbackContract);}
+    catch(fallbackError){
+     const combined=new Error("Both configured TRON providers failed to verify this token's metadata.");
+     combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
+     throw combined;
+    }
+   }
+  };
   [decimalsRaw,symbol,name]=await Promise.all([
-   loaded.contract.decimals().call(),
-   typeof loaded.contract.symbol==="function"?loaded.contract.symbol().call().catch(()=>""):Promise.resolve(""),
-   typeof loaded.contract.name==="function"?loaded.contract.name().call().catch(()=>""):Promise.resolve("")
+   readWithFallback(contract=>contract.decimals().call()),
+   typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>""):Promise.resolve(""),
+   typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>""):Promise.resolve("")
   ]);
  }catch(cause){
   if(cause.status===400||cause.status===403||cause.status===404)throw cause;
