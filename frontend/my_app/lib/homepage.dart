@@ -303,7 +303,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final host = value['providerHost']?.toString() ?? 'provider';
   final category = value['category']?.toString() ?? 'provider_error';
   final status = value['upstreamStatus'];
-  return '$host · $category${status == null ? '' : ' · HTTP $status'}';
+  return '$host · $category' + (status == null ? '' : ' · HTTP $status');
  }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
@@ -346,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen>{
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
-    ? discoveryDiagnostic['message']?.toString()
+    ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
     : null;
   return Scaffold(
     backgroundColor: VexaColors.navy,
