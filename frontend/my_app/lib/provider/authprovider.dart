@@ -30,7 +30,15 @@ class authprovider with ChangeNotifier {
   }
   String? _token,_userId,_name,_email,_error,_walletAddress,_selectedTokenContract,_selectedNetwork;
   bool _isLoading=false;
+  int _walletActivityRevision=0;
   bool get isLoading=>_isLoading;
+  int get walletActivityRevision=>_walletActivityRevision;
+
+  // Confirmed on-chain writes invalidate the dashboard's cached holdings.
+  void markWalletActivityConfirmed(){
+    _walletActivityRevision++;
+    notifyListeners();
+  }
   bool get isAuthenticated=>_token!=null;
   String? get token=>_token;
   String? get userId=>_userId;
@@ -435,6 +443,7 @@ class authprovider with ChangeNotifier {
         lastFinality = verified['finality']?.toString() ?? lastFinality;
         verificationError = null;
         if (lastStatus == 'confirmed') {
+          markWalletActivityConfirmed();
           return {...verified, 'transactionHash': hash};
         }
         if (lastStatus == 'failed') {
