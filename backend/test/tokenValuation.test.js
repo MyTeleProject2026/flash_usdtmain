@@ -84,7 +84,7 @@ test("registered custom tokens do not inherit a global fixed operator valuation"
 test("explicit per-token market quote settings override global market settings", () => {
   const config = marketPriceConfigFor({
     tokenConfig: null,
-    customToken: { contractAddress: "TCustom", priceSource: "geckoterminal", priceNetwork: "tron", priceApiUrl: "https://token.example/{network}/{addresses}" },
+    customToken: { contractAddress: "TCustom", priceIsExplicit: true, priceSource: "geckoterminal", priceNetwork: "tron", priceApiUrl: "https://token.example/{network}/{addresses}" },
     network: "mainnet",
     globalMarketSource: "coingecko",
     globalPriceNetwork: "other",
@@ -93,4 +93,25 @@ test("explicit per-token market quote settings override global market settings",
   assert.equal(config.priceSource, "geckoterminal");
   assert.equal(config.priceNetwork, "tron");
   assert.equal(config.priceApiUrl, "https://token.example/{network}/{addresses}");
+});
+
+test("public read address resolver accepts a valid requested address without requiring account wallet registration", async () => {
+  const { resolvePublicReadAddress } = await import("../src/server/controllers/tokenController.js");
+  const validAddress = "TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+  const web = { isAddress: value => value === validAddress };
+  assert.equal(resolvePublicReadAddress({ user: {} }, web, validAddress), validAddress);
+  assert.throws(
+    () => resolvePublicReadAddress({ user: {} }, web, "not-an-address"),
+    error => error.status === 400
+  );
+});
+
+test("public read address resolver defaults to the account wallet when no address is supplied", async () => {
+  const { resolvePublicReadAddress } = await import("../src/server/controllers/tokenController.js");
+  const validAddress = "TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+  const web = { isAddress: value => value === validAddress };
+  assert.equal(
+    resolvePublicReadAddress({ user: { walletAddress: validAddress } }, web, null),
+    validAddress
+  );
 });

@@ -21,7 +21,7 @@ function response() {
   };
 }
 
-test("wallet capabilities expose owner-authorized token features even when legacy operator switches are false", async () => {
+test("wallet capabilities keep read operations available but reflect explicit write restrictions", async () => {
   const previous = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   for (const key of envKeys) delete process.env[key];
   Object.assign(process.env, {
@@ -51,14 +51,57 @@ test("wallet capabilities expose owner-authorized token features even when legac
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.configurationReady, true);
     for (const feature of [
-      "balanceRead","nativeBalanceRead","allowanceRead","tokenInfoRead",
-      "transactionVerify","writes","tokenWrite","nativeWrite","transfer",
-      "tokenWithdraw","trxTransfer","approve","transferFrom","mint","burn"
+      "balanceRead","nativeBalanceRead","allowanceRead","tokenInfoRead","transactionVerify"
     ]) {
-      assert.equal(res.body[feature], true, feature + " should not be disabled by a legacy operator switch");
+      assert.equal(res.body[feature], true, feature + " remains available for reads");
+    }
+    for (const feature of [
+      "writes","tokenWrite","nativeWrite","transfer","tokenWithdraw",
+      "trxTransfer","approve","transferFrom","mint","burn"
+    ]) {
+      assert.equal(res.body[feature], false, feature + " must reflect the explicit disabled write permission");
     }
     assert.equal(res.body.contractAllowlist, false);
     assert.equal(res.body.permissionSource, "wallet-owner-signature-and-on-chain-contract-rules");
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+
+test("wallet capabilities expose only the explicitly enabled write actions", async () => {
+  const previous = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+  for (const key of envKeys) delete process.env[key];
+  Object.assign(process.env, {
+    TRON_NETWORK: "mainnet",
+    TRON_NETWORK_ENABLED: "true",
+    TRON_CHAIN_ID: "0x2b6653dc",
+    TRON_RPC_URL: "https://rpc.mainnet.example",
+    TRON_TRANSFER_ENABLED: "true",
+    TRON_TOKEN_WITHDRAW_ENABLED: "false",
+    TRON_TRX_TRANSFER_ENABLED: "true",
+    TRON_APPROVE_ENABLED: "true",
+    TRON_TRANSFER_FROM_ENABLED: "false",
+    TRON_MINT_ENABLED: "true",
+    TRON_BURN_ENABLED: "false"
+  });
+  try {
+    const res = response();
+    await getWalletCapabilities({ query: {} }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.writes, true);
+    assert.equal(res.body.tokenWrite, true);
+    assert.equal(res.body.nativeWrite, true);
+    assert.equal(res.body.transfer, true);
+    assert.equal(res.body.tokenWithdraw, false);
+    assert.equal(res.body.trxTransfer, true);
+    assert.equal(res.body.approve, true);
+    assert.equal(res.body.transferFrom, false);
+    assert.equal(res.body.mint, true);
+    assert.equal(res.body.burn, false);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];

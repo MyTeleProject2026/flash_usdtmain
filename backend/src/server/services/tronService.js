@@ -465,8 +465,10 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     }
     if (!Array.isArray(configuredTokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
   }
+  const hasNetworkProfiles = Boolean(String(process.env.TRON_NETWORKS_JSON || "").trim());
   const registryAddresses = configuredTokens
-    .filter(item => item && typeof item === "object")
+    .filter(item => item && typeof item === "object" &&
+      (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
@@ -476,7 +478,9 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     throw error;
   }
   const registryToken = configuredTokens.find(item =>
-    item && item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
+    item && item.contractAddress &&
+    (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()) &&
+    normalize(item.contractAddress) === normalize(contractAddress)
   );
   const isPrimaryContract = Boolean(config.contractAddress && normalize(config.contractAddress) === normalize(contractAddress));
   // Always attach the selected network to registry entries. The deployment's
@@ -519,7 +523,28 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
     }
-    return { tronWeb, config, contractAddress, contract, tokenConfig };
+    // Reads may use a separate, explicitly configured REST-compatible node.
+    // Never use this fallback for signing, broadcasting, or write operations.
+    let readFallbackContract = null;
+    if (config.apiUrl) {
+      try {
+        const rpcHost = new URL(config.fullHost).hostname.toLowerCase();
+        const apiHost = new URL(config.apiUrl).hostname.toLowerCase();
+        if (apiHost !== rpcHost) {
+          const fallbackBase = normalizeTronRpcBaseUrl(config.apiUrl);
+          const fallbackWeb = new TronWeb({
+            fullHost: fallbackBase,
+            headers: getProviderHeaders(config.network, fallbackBase, "api")
+          });
+          const fallbackAbi = isPrimaryContract ? TOKEN_DEV_FLASHUSDT_SOURCE_ABI : TOKEN_DEV_TRC20_ABI;
+          readFallbackContract = await fallbackWeb.contract(fallbackAbi, contractAddress);
+        }
+      } catch (fallbackSetupError) {
+        // Keep the primary provider usable; fallback failures surface only if needed.
+        readFallbackContract = null;
+      }
+    }
+    return { tronWeb, config, contractAddress, contract, tokenConfig, readFallbackContract };
   } catch (cause) {
     const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that the contract is deployed on the configured chain and implements standard TRC-20 methods.");
     error.status = 502;
@@ -574,6 +599,7 @@ async function readHistoryJson(response, source) {
     // Preserve provider throttling so clients can back off instead of treating
     // HTTP 429 as an indistinguishable gateway failure.
     error.status = response.status === 429 ? 429 : 502;
+    error.upstreamStatus = response.status;
     error.expose = true;
     if (response.status === 401 || response.status === 403) {
       error.message = `TRON ${source} history API rejected authentication (HTTP ${response.status}). Check TRON_HISTORY_API_URL, TRON_HISTORY_API_KEY, and TRON_HISTORY_API_KEY_HEADER in Render.`;
@@ -664,11 +690,45 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
       seenFingerprints.add(fingerprint);
       url.searchParams.set("fingerprint", fingerprint);
     }
-    const response = await fetch(url.toString(), {
-      headers: { Accept: "application/json", ...headersFromProvider },
-      signal: AbortSignal.timeout(15000)
-    });
-    const payload = await readHistoryJson(response, "TRC-20 account holdings");
+    let payload;
+    try {
+      const response = await fetch(url.toString(), {
+        headers: { Accept: "application/json", ...headersFromProvider },
+        signal: AbortSignal.timeout(15000)
+      });
+      payload = await readHistoryJson(response, "TRC-20 account holdings");
+    } catch (primaryError) {
+      // Some TronGrid-compatible gateways implement GET /v1/accounts/{address}
+      // but omit /trc20/balance. The account summary includes the same raw
+      // TRC-20 contract-to-balance map, so use it only for 404/405 responses.
+      if (![404, 405].includes(Number(primaryError.upstreamStatus))) throw primaryError;
+      const accountUrl = `${base}/v1/accounts/${encodeURIComponent(address)}`;
+      const accountResponse = await fetch(accountUrl, {
+        headers: { Accept: "application/json", ...headersFromProvider },
+        signal: AbortSignal.timeout(15000)
+      });
+      const accountPayload = await readHistoryJson(accountResponse, "TRC-20 account summary");
+      const account = Array.isArray(accountPayload?.data) ? accountPayload.data[0] : null;
+      if (!account || !Array.isArray(account.trc20)) throw primaryError;
+      const rows = account.trc20;
+      for (const row of rows) {
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        for (const [contractAddress, rawBalance] of Object.entries(row)) {
+          if (!tronWeb.isAddress(String(contractAddress))) continue;
+          const raw = String(rawBalance ?? "").trim();
+          if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
+          const quantity = BigInt(raw);
+          if (quantity <= 0n) continue;
+          const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
+          if (seen.has(normalizedContract)) continue;
+          seen.add(normalizedContract);
+          tokens.push({ contractAddress: tronWeb.address.fromHex(normalizedContract), rawBalance: quantity.toString() });
+        }
+      }
+      fingerprint = null;
+      pageCount += 1;
+      break;
+    }
     const rows = Array.isArray(payload?.data) ? payload.data : [];
     for (const row of rows) {
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;

@@ -23,3 +23,5 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run Flutter tests
         run: flutter test
+      - name: Build production Flutter Web bundle
+        run: flutter build web --release --dart-define=API_BASE_URL=https://vexawallet-server.onrender.com

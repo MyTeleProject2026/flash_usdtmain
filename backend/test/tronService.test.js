@@ -131,6 +131,40 @@ test("fails closed when the active network is disabled or required RPC/chain val
   withEnv({...base, TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(), /TRON_CHAIN_ID/));
 });
 
+test("separate REST account provider uses history credentials and never leaks RPC credentials", () => withEnv({
+  ...base,
+  TRON_API_URL: "https://accounts.provider.example/v1",
+  TRON_API_KEY: "rpc-secret",
+  TRON_API_KEY_HEADER: "X-RPC-Key",
+  TRON_HISTORY_API_KEY: "history-secret",
+  TRON_HISTORY_API_KEY_HEADER: "TRON-PRO-API-KEY"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://accounts.provider.example/v1", "history"),
+    { "TRON-PRO-API-KEY": "history-secret" }
+  );
+}));
+
+test("TRC-20 REST read fallback uses generic API credentials on its own host", () => withEnv({
+  ...base,
+  TRON_RPC_URL: "https://rpc.swiftnodes.io/rpc/tron",
+  TRON_API_URL: "https://api.read-provider.example/v1",
+  TRON_API_KEY: "read-provider-secret",
+  TRON_API_KEY_HEADER: "X-Read-Key",
+  TRON_HISTORY_API_URL: "https://history.provider.example/v1",
+  TRON_HISTORY_API_KEY: "history-only-secret",
+  TRON_HISTORY_API_KEY_HEADER: "X-History-Key"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://api.read-provider.example/v1", "api"),
+    { "X-Read-Key": "read-provider-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders("operator-network", "https://history.provider.example/v1", "history"),
+    { "X-History-Key": "history-only-secret" }
+  );
+}));
+
 test("generic provider API key and header are used for configured RPC", () => withEnv({
   ...base, TRON_API_KEY:"provider-secret", TRON_API_KEY_HEADER:"X-Provider-Key"
 }, () => {
@@ -491,6 +525,45 @@ test("discovers every non-zero TRC-20 holding across TronGrid pagination", async
     assert.equal(result.tokens[0].rawBalance,"1234567");
     assert.equal(result.tokens[1].contractAddress,"TG3XXyExBkPp9nzdajDZsozEu4BkaSJozs");
     assert.equal(result.tokens[1].rawBalance,"9876543");
+  } finally {
+    globalThis.fetch=oldFetch;
+  }
+}));
+
+
+test("falls back to account summary when the provider does not implement the TRC-20 balance index", async () => withEnvAsync({
+  ...base,
+  TRON_HISTORY_API_URL:"https://history.operator.example"
+}, async () => {
+  const oldFetch=globalThis.fetch;
+  const requestedUrls=[];
+  globalThis.fetch=async url=>{
+    const value=String(url);
+    requestedUrls.push(value);
+    if(value.includes("/trc20/balance")) {
+      return {
+        ok:false,status:405,
+        headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+        text:async()=>"{}"
+      };
+    }
+    return {
+      ok:true,status:200,
+      headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+      text:async()=>JSON.stringify({data:[{trc20:[
+        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t":"1234567"},
+        {"TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf":"0"}
+      ]}]})
+    };
+  };
+  try {
+    const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+    const result=await getAccountTokenHoldings(address);
+    assert.equal(requestedUrls.length,2);
+    assert.ok(requestedUrls[1].endsWith("/v1/accounts/"+address));
+    assert.equal(result.pagesRead,1);
+    assert.equal(result.tokens.length,1);
+    assert.equal(result.tokens[0].rawBalance,"1234567");
   } finally {
     globalThis.fetch=oldFetch;
   }

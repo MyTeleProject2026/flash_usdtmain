@@ -14,7 +14,7 @@ class HomeScreen extends StatefulWidget {
 }
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL');
- final _address=TextEditingController(),_contract=TextEditingController();
+ final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities,_discovery;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
@@ -37,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen>{
    });
   }
  }
- @override void dispose(){_address.dispose();_contract.dispose();super.dispose();}
+ @override void dispose(){_address.dispose();_contract.dispose();_tokenPriceUsd.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
   var base = _baseUrl.trim();
@@ -237,10 +237,16 @@ class _HomeScreenState extends State<HomeScreen>{
   if(address.isEmpty){setState(()=>_error='Enter a TRC-20 contract address first.');return;}
   setState(()=>_loading=true);
   try{
-   final metadata=await auth.addCustomToken(address);
+   final priceUsd=_tokenPriceUsd.text.trim();
+   if(priceUsd.isNotEmpty&&!RegExp(r'^\d+(?:\.\d{1,8})?$').hasMatch(priceUsd)){
+    setState(()=>_error='Enter a non-negative USD estimate with up to 8 decimal places.');
+    return;
+   }
+   final metadata=await auth.addCustomToken(address,priceUsd:priceUsd.isEmpty?null:priceUsd);
    if(!mounted)return;
    setState((){
     _error=null;
+    _tokenPriceUsd.clear();
     _contract.text=metadata['contractAddress']?.toString()??address;
     context.read<authprovider>().selectTokenContract(_contract.text);
    });
@@ -292,6 +298,13 @@ class _HomeScreenState extends State<HomeScreen>{
   final cents = int.tryParse(fraction.substring(0, 2)) ?? 0;
   return whole * 100 + cents + ((int.tryParse(fraction[2]) ?? 0) >= 5 ? 1 : 0);
  }
+ String _providerDiagnosticLabel(dynamic value) {
+  if (value is! Map) return '';
+  final host = value['providerHost']?.toString() ?? 'provider';
+  final category = value['category']?.toString() ?? 'provider_error';
+  final status = value['upstreamStatus'];
+  return '$host · $category' + (status == null ? '' : ' · HTTP $status');
+ }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
   if(auth.walletActivityRevision!=_lastWalletActivityRevision){
@@ -318,6 +331,11 @@ class _HomeScreenState extends State<HomeScreen>{
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final coingeckoPrice=_token?['priceSource']?.toString()=='coingecko';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
+  final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
+    ? Map<String,dynamic>.from(_token!['balanceProviderDiagnostic'] as Map)
+    : <String,dynamic>{};
+  final selectedPrimaryDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['providerDiagnostic']);
+  final selectedFallbackDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['fallbackProviderDiagnostic']);
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
     .map((item) => _usdCents(item['usdValue']))
@@ -328,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen>{
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
-    ? discoveryDiagnostic['message']?.toString()
+    ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
     : null;
   return Scaffold(
     backgroundColor: VexaColors.navy,
@@ -462,13 +480,26 @@ class _HomeScreenState extends State<HomeScreen>{
           ),
           onSubmitted: (_) => _loading ? null : _refresh(),
         ),
-        if(_customTokenRegistrationEnabled)
+        if(_customTokenRegistrationEnabled) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _tokenPriceUsd,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              labelText: 'Optional estimated USD price per token',
+              helperText: 'Applies only to this registered contract. Estimate only, not redeemable USD or USDT.',
+              prefixIcon: Icon(Icons.attach_money_rounded),
+              labelStyle: TextStyle(color: Colors.white70),
+              helperStyle: TextStyle(color: VexaColors.muted, fontSize: 10),
+            ),
+          ),
           Align(alignment: Alignment.centerRight, child: TextButton.icon(
             onPressed: _loading ? null : _addCustomToken,
             icon: const Icon(Icons.add_circle_outline, size: 16),
-            label: const Text('Add and verify token'),
-          ))
-        else
+            label: const Text('Add / update token estimate'),
+          )),
+        ] else
           const Align(alignment: Alignment.centerRight, child: Text(
             'Custom token registration is unavailable for the selected network.',
             style: TextStyle(color: VexaColors.muted,fontSize:10),
@@ -489,6 +520,10 @@ class _HomeScreenState extends State<HomeScreen>{
             ]),
             const SizedBox(height: 7),
             Text(_token == null ? 'Refresh to load your on-chain token balance' : (_token?['balanceAvailable'] == false ? (_token?['balanceUnavailableReason']?.toString() ?? 'Balance provider is unavailable; configured valuation is shown separately.') : 'Verified TRC20 token balance · live network data'), style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 11)),
+            if(_token?['decimalsMatch']==false)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text('Configured decimals differ from the contract. Display uses the on-chain value: ${_token?['decimals'] ?? 'unknown'}.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if(selectedPrimaryDiagnostic.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Primary provider: $selectedPrimaryDiagnostic', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 9))),
+            if(selectedFallbackDiagnostic.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text('Read fallback: $selectedFallbackDiagnostic', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 9))),
             const SizedBox(height: 14),
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
@@ -539,6 +574,11 @@ if (_tokenBalances.isNotEmpty) ...[
               final address=item['contractAddress']?.toString()??'';
               final balance=item['balance']?.toString();
               final error=item['balanceError']?.toString();
+              final diagnostics=item['balanceProviderDiagnostic'] is Map
+                ? Map<String,dynamic>.from(item['balanceProviderDiagnostic'] as Map)
+                : <String,dynamic>{};
+              final primaryDiagnostic=_providerDiagnosticLabel(diagnostics['providerDiagnostic']??item['providerDiagnostic']);
+              final fallbackDiagnostic=_providerDiagnosticLabel(diagnostics['fallbackProviderDiagnostic']??item['fallbackProviderDiagnostic']);
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Row(children: [
@@ -547,13 +587,17 @@ if (_tokenBalances.isNotEmpty) ...[
                   Expanded(child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(item['decimalsMatch']==false)
+                      Text('Configured decimals differ · using on-chain decimals ${item['decimals'] ?? 'unknown'}',style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(primaryDiagnostic.isNotEmpty) Text('Primary: $primaryDiagnostic',style:const TextStyle(color:Colors.orangeAccent,fontSize:8),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(fallbackDiagnostic.isNotEmpty) Text('Fallback: $fallbackDiagnostic',style:const TextStyle(color:Colors.orangeAccent,fontSize:8),maxLines:1,overflow:TextOverflow.ellipsis),
                   ])),
                   const SizedBox(width:8),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null)
-                      Text('${_formatPrice(item['marketPriceUsd'])} / token',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                      Text('${_formatPrice(item['marketPriceUsd'])} / token · ${item['priceSource']=='operator-configured'?'estimate':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null && item['balanceAvailable']!=true && item['marketPriceUsd']!=null)
