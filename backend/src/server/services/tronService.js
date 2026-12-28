@@ -465,9 +465,10 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     }
     if (!Array.isArray(configuredTokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
   }
+  const hasNetworkProfiles = Boolean(String(process.env.TRON_NETWORKS_JSON || "").trim());
   const registryAddresses = configuredTokens
     .filter(item => item && typeof item === "object" &&
-      (!item.network || String(item.network).toLowerCase() === config.network.toLowerCase()))
+      (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
@@ -478,7 +479,7 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
   }
   const registryToken = configuredTokens.find(item =>
     item && item.contractAddress &&
-    (!item.network || String(item.network).toLowerCase() === config.network.toLowerCase()) &&
+    (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()) &&
     normalize(item.contractAddress) === normalize(contractAddress)
   );
   const isPrimaryContract = Boolean(config.contractAddress && normalize(config.contractAddress) === normalize(contractAddress));
