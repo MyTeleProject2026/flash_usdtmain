@@ -509,3 +509,42 @@ test("discovers every non-zero TRC-20 holding across TronGrid pagination", async
     globalThis.fetch=oldFetch;
   }
 }));
+
+
+test("falls back to account summary when the provider does not implement the TRC-20 balance index", async () => withEnvAsync({
+  ...base,
+  TRON_HISTORY_API_URL:"https://history.operator.example"
+}, async () => {
+  const oldFetch=globalThis.fetch;
+  const requestedUrls=[];
+  globalThis.fetch=async url=>{
+    const value=String(url);
+    requestedUrls.push(value);
+    if(value.includes("/trc20/balance")) {
+      return {
+        ok:false,status:405,
+        headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+        text:async()=>"{}"
+      };
+    }
+    return {
+      ok:true,status:200,
+      headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+      text:async()=>JSON.stringify({data:[{trc20:[
+        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t":"1234567"},
+        {"TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf":"0"}
+      ]}]})
+    };
+  };
+  try {
+    const address="TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY";
+    const result=await getAccountTokenHoldings(address);
+    assert.equal(requestedUrls.length,2);
+    assert.ok(requestedUrls[1].endsWith("/v1/accounts/"+address));
+    assert.equal(result.pagesRead,1);
+    assert.equal(result.tokens.length,1);
+    assert.equal(result.tokens[0].rawBalance,"1234567");
+  } finally {
+    globalThis.fetch=oldFetch;
+  }
+}));
