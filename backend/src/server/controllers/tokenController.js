@@ -560,7 +560,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   error.status=Number(cause.restCause?.status)===429||Number(cause.rpcCause?.status)===429?429:502;error.expose=true;error.cause=cause;
   if(cause.restCause){
    error.retryAfter=cause.restCause.retryAfter||null;
-   error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,config.apiUrl,"native_balance_rest_fallback");
+   error.providerDiagnostic=getProviderFailureDiagnostic(cause.restCause,config.historyApiUrl||config.apiUrl,"native_balance_rest_fallback");
    error.rpcDiagnostic=getProviderFailureDiagnostic(cause.rpcCause,config.fullHost,"native_balance_rpc");
   }else{
    error.providerDiagnostic=getProviderFailureDiagnostic(cause.rpcCause||cause,config.fullHost,"native_balance");
