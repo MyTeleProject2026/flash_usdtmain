@@ -534,7 +534,7 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
           const fallbackBase = normalizeTronRpcBaseUrl(config.apiUrl);
           const fallbackWeb = new TronWeb({
             fullHost: fallbackBase,
-            headers: getProviderHeaders(config.network, fallbackBase, "rpc")
+            headers: getProviderHeaders(config.network, fallbackBase, "history")
           });
           const fallbackAbi = isPrimaryContract ? TOKEN_DEV_FLASHUSDT_SOURCE_ABI : TOKEN_DEV_TRC20_ABI;
           readFallbackContract = await fallbackWeb.contract(fallbackAbi, contractAddress);
