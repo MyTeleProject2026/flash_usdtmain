@@ -224,9 +224,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     }
     setState(() => _refreshingTxIds.add(hash));
     try {
-      final verified = await context
-          .read<authprovider>()
-          .refreshTransactionStatus(hash);
+      final auth = context.read<authprovider>();
+      final verified = await auth.refreshTransactionStatus(hash);
+      if(verified['confirmed']==true)auth.markWalletActivityConfirmed();
       if (!mounted) return;
       setState(() {
         final index = _transactions.indexWhere(
