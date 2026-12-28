@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
   getProviderHeaders, getAccountHistory, getAccountTokenHoldings, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
-  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI
+  assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI, TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE, TOKEN_DEV_FLASHUSDT_SOURCE_ABI, TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES
 } from "../src/server/services/tronService.js";
 
 const keys = [
@@ -354,24 +354,50 @@ test("maps each existing token write action to its independent Render switch", (
   assert.equal(getTokenActionFeatureFlag("unknown"), null);
 });
 
-test("existing token_dev build artifacts are loaded and merged into the runtime TRC-20 ABI without recompilation", () => {
+test("current FlashUSDT source interface is used instead of stale checked-in ABI artifacts", () => {
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.contractName, "FlashUSDT");
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20.contractName, "TRC20");
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.ITRC20.contractName, "ITRC20");
   assert.equal(TOKEN_DEV_COMPILED_ARTIFACTS.TRC20Detailed.contractName, "TRC20Detailed");
-  assert.ok(TOKEN_DEV_COMPILED_ARTIFACTS.FlashUSDT.bytecode.length > 2);
-  const signatures = new Set(TOKEN_DEV_TRC20_ABI.map(entry =>
-    `${entry.name}(${(entry.inputs || []).map(input => input.type).join(",")})`
-  ));
+  // The backend consumes these artifacts as ABI sources only. It must not
+  // treat the checked-in bytecode as deployable contract output.
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.name, "MTP Test Dollar");
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.symbol, "TSTUSD");
+  assert.equal(TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE.decimals, 6);
+  assert.equal(
+    TOKEN_DEV_FLASHUSDT_SOURCE_ABI.filter(entry => entry.type === "function").length,
+    STANDARD_TRC20_ABI.length
+  );
+  const signatures = new Set(TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES);
   for (const signature of [
     "balanceOf(address)", "allowance(address,address)", "decimals()", "symbol()", "name()",
     "totalSupply()", "transfer(address,uint256)", "approve(address,uint256)",
     "transferFrom(address,address,uint256)", "mint(address,uint256)", "burn(uint256)",
     "owner()", "transferOwnership(address)"
   ]) {
-    assert.ok(signatures.has(signature), `missing compiled TRC-20 artifact method: ${signature}`);
+    assert.ok(signatures.has(signature), `missing FlashUSDT source method: ${signature}`);
   }
   assert.ok(FLASHUSDT_ARTIFACT_ABI.some(entry => entry.name === "mint"));
+  assert.ok(TOKEN_DEV_FLASHUSDT_SOURCE_ABI.some(entry => entry.name === "mint"));
+
+  const sourceEvents = new Map(TOKEN_DEV_FLASHUSDT_SOURCE_ABI
+    .filter(entry => entry.type === "event")
+    .map(entry => [entry.name, entry]));
+  const expectedEvents = {
+    Transfer: [["from", "address", true], ["to", "address", true], ["value", "uint256", false]],
+    Approval: [["tokenOwner", "address", true], ["spender", "address", true], ["value", "uint256", false]],
+    OwnershipTransferred: [["previousOwner", "address", true], ["newOwner", "address", true]]
+  };
+  for (const [eventName, expectedInputs] of Object.entries(expectedEvents)) {
+    const event = sourceEvents.get(eventName);
+    assert.ok(event, `missing FlashUSDT source event: ${eventName}`);
+    assert.equal(event.anonymous, false, `${eventName} must be a non-anonymous Solidity event`);
+    assert.deepEqual(
+      event.inputs.map(input => [input.name, input.type, input.indexed]),
+      expectedInputs,
+      `${eventName} ABI must match FlashUSDT.sol`
+    );
+  }
 });
 
 test("standard TRC-20 fallback exposes required read and write methods", () => {

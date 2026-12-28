@@ -45,10 +45,13 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 };
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
-// onto another contract: only inherit a live market source (GeckoTerminal).
+// onto another contract: only inherit live, address-specific market sources.
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
  const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) || (allowGlobalOperatorPrice && source === "operator-configured") ? source : "none";
+ // Only live, address-specific market providers may be inherited by arbitrary
+ // user-added contracts. A global fixed operator estimate must never be copied
+ // onto every token a user happens to hold.
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
   : customToken?.priceSource && customToken.priceSource !== "none"
@@ -64,10 +67,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
     (needsMarketApi ? (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")) : ""),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
     (needsMarketApi ? (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")) : ""),
-  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ??
-    (String(priceSource).toLowerCase() === "operator-configured"
-      ? getNetworkEnvValue("TRON_TOKEN_PRICE_USD", network, null)
-      : null)
+  priceUsd: tokenConfig?.priceUsd ?? customToken?.priceUsd ?? null
  };
 };
 
@@ -135,9 +135,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
- const priceConfig=customToken
-  ? marketPriceConfigFor({tokenConfig,customToken,network:config.network})
-  : tokenConfig;
+ // Apply the address-based live market provider to every valid TRC-20
+ // contract, including automatically discovered holdings. Fixed operator
+ // estimates remain attached only to token records that explicitly carry them.
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
@@ -247,14 +248,14 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    // Metadata and balance reads for the authenticated account's holdings are
    // read-only operations. They do not require per-token registration or
    // transaction permission flags.
-   const discoveredRaw=item.rawBalance==null?null:String(item.rawBalance);
+   // The indexer is used only to discover candidate contract addresses.
+   // Never trust its cached balance as proof of funds: read balanceOf directly
+   // from the configured TRON node for every token shown in the wallet.
    const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
     readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
     contract.symbol().call().catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
     contract.name().call().catch(()=>tokenConfig?.name||item.name||"Token"),
-    discoveredRaw!=null
-      ?Promise.resolve(discoveredRaw)
-      :cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call())
+    cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call())
    ]);
    const decimals=Number(chainDecimals);
    if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");

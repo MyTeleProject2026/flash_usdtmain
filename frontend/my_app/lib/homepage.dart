@@ -19,6 +19,7 @@ class _HomeScreenState extends State<HomeScreen>{
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _autoRefreshSessionToken;
+ int _lastWalletActivityRevision=0;
  String? _error;
  @override void didChangeDependencies(){
   super.didChangeDependencies();
@@ -293,6 +294,12 @@ class _HomeScreenState extends State<HomeScreen>{
  }
  @override Widget build(BuildContext context){
   final auth=context.watch<authprovider>();
+  if(auth.walletActivityRevision!=_lastWalletActivityRevision){
+   _lastWalletActivityRevision=auth.walletActivityRevision;
+   WidgetsBinding.instance.addPostFrameCallback((_){
+    if(mounted&&!_loading)_refresh();
+   });
+  }
   final tokenOptions=<String,Map<String,dynamic>>{};
   for(final item in [..._tokens,..._customTokens]){
     final address=item['contractAddress']?.toString()??'';
@@ -309,6 +316,7 @@ class _HomeScreenState extends State<HomeScreen>{
     ?'Waiting for balance'
     :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
+  final coingeckoPrice=_token?['priceSource']?.toString()=='coingecko';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final pricedTokenCents = _tokenBalances
     .where((item) => item['available'] != false)
@@ -494,6 +502,8 @@ class _HomeScreenState extends State<HomeScreen>{
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(marketPrice == null ? 'Not configured' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  if(coingeckoPrice&&marketPrice!=null)
+                    const Text('CoinGecko on-chain quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
               ])),
             if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
