@@ -18,7 +18,7 @@ test("history capability recognizes the dedicated history REST URL",async()=>wit
 
 test("history capability remains false when neither history nor legacy REST URL is configured",async()=>withEnv(base,async()=>{const res=responseRecorder();await getWalletCapabilities({query:{}},res);assert.equal(res.body.historyApiConfigured,false);}));
 
-test("capabilities are resolved against the requested profile without per-operation Render gates",async()=>withEnv({
+test("capabilities mirror each requested network profile's per-operation Render permissions",async()=>withEnv({
  TRON_NETWORK:"mainnet",
  TRON_NETWORKS_JSON:JSON.stringify([
   {network:"mainnet",enabled:true,chainId:"main-chain",rpcUrl:"https://main.rpc.example",permissions:{TRON_TRANSFER_ENABLED:true,TRON_TRX_TRANSFER_ENABLED:false}},
@@ -26,7 +26,7 @@ test("capabilities are resolved against the requested profile without per-operat
  ])
 },async()=>{
  const main=responseRecorder();await getWalletCapabilities({query:{network:"mainnet"}},main);
- assert.equal(main.body.network,"mainnet");assert.equal(main.body.transfer,true);assert.equal(main.body.trxTransfer,true);
+ assert.equal(main.body.network,"mainnet");assert.equal(main.body.transfer,true);assert.equal(main.body.trxTransfer,false);assert.equal(main.body.writes,true);
  const nile=responseRecorder();await getWalletCapabilities({query:{network:"nile"}},nile);
- assert.equal(nile.body.network,"nile");assert.equal(nile.body.transfer,true);assert.equal(nile.body.trxTransfer,true);
+ assert.equal(nile.body.network,"nile");assert.equal(nile.body.transfer,false);assert.equal(nile.body.trxTransfer,true);assert.equal(nile.body.writes,true);
 }));
