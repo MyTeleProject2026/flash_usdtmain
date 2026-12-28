@@ -132,7 +132,7 @@ export const getNetwork=asyncHandler(async(req,res)=>{
  }
 });
 export const getBalance=asyncHandler(async(req,res)=>{
- const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
+ const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
  // Apply the address-based live market provider to every valid TRC-20
@@ -142,11 +142,25 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
+ const readWithFallback = async primaryRead => {
+  try { return await primaryRead(contract); }
+  catch (primaryError) {
+    if (!readFallbackContract) throw primaryError;
+    try { return await primaryRead(readFallbackContract); }
+    catch (fallbackError) {
+      const combined = new Error("Both the configured TRON RPC and the separately configured REST-compatible read provider rejected this TRC-20 read.");
+      combined.cause = fallbackError;
+      combined.rpcCause = primaryError;
+      combined.fallbackCause = fallbackError;
+      throw combined;
+    }
+  }
+ };
  const [balanceResult,decimalsResult,symbolResult,nameResult]=await Promise.allSettled([
-  cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>contract.balanceOf(address).call()),
-  readTokenDecimals(contract,config,contractAddress,tokenConfig),
-  includeTokenInfo?contract.symbol().call():Promise.resolve(sv),
-  includeTokenInfo?contract.name().call():Promise.resolve(nv)
+  cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(address).call())),
+  readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig)),
+  includeTokenInfo?readWithFallback(readContract=>readContract.symbol().call()):Promise.resolve(sv),
+  includeTokenInfo?readWithFallback(readContract=>readContract.name().call()):Promise.resolve(nv)
  ]);
  if(balanceResult.status==="fulfilled")raw=balanceResult.value;
  else balanceReadError=getProviderFailureDiagnostic(balanceResult.reason,config.fullHost,"trc20_balance");
