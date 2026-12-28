@@ -135,9 +135,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const{tronWeb,config,contract,contractAddress,tokenConfig}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
- const priceConfig=customToken
-  ? marketPriceConfigFor({tokenConfig,customToken,network:config.network})
-  : tokenConfig;
+ // Apply the address-based live market provider to every valid TRC-20
+ // contract, including automatically discovered holdings. Fixed operator
+ // estimates remain attached only to token records that explicitly carry them.
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
