@@ -716,6 +716,11 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.status = 400;
     throw error;
   }
+  if (!config.historyApiUrl) {
+    const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
+    error.status = 503;
+    throw error;
+  }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const historyHeaders = getProviderHeaders(config.network, config.historyApiUrl, "history");
   const historyHeaderName = Object.keys(historyHeaders)[0] || "";
@@ -733,11 +738,6 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.at < HISTORY_CACHE_TTL_MS) return cached.value;
   const headers = { Accept: "application/json", ...historyHeaders };
-  if (!config.historyApiUrl) {
-    const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
-    error.status = 503;
-    throw error;
-  }
   const baseWithNoSlash = stripTrailingSlashes(config.historyApiUrl);
   const base = baseWithNoSlash.toLowerCase().endsWith("/v1") ? baseWithNoSlash.slice(0, -3) : baseWithNoSlash;
   const addressPath = encodeURIComponent(address);

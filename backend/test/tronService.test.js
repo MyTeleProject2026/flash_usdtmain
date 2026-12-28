@@ -251,6 +251,15 @@ test("legacy provider-specific keys stay ignored while suffixed profile credenti
   assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {"TRON-PRO-API-KEY":"legacy-history-secret"});
 }));
 
+test("history endpoint missing returns an actionable 503 before cache-key construction", async () => withEnvAsync({
+  ...base
+}, async () => {
+  await assert.rejects(
+    getAccountHistory("TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY", 10),
+    error => error.status === 503 && /TRON_HISTORY_API_URL/.test(error.message)
+  );
+}));
+
 test("history cache is isolated by provider endpoint and history credentials", async () => withEnvAsync({
   ...base,
   TRON_API_URL:"https://rpc.operator.example",
