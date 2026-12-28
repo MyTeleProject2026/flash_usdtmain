@@ -509,7 +509,7 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
     address,
     rpcRead:()=>web.trx.getBalance(address),
     restApiUrl:config.apiUrl,
-    restHeaders:getProviderHeaders(config.network,config.apiUrl,"rpc")
+    restHeaders:getProviderHeaders(config.network,config.apiUrl,"history")
    })
   );
  } catch(cause) {
