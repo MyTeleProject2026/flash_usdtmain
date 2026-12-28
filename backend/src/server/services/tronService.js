@@ -465,8 +465,10 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     }
     if (!Array.isArray(configuredTokens)) throw new Error("TRON_TOKENS_JSON must contain a JSON array");
   }
+  const hasNetworkProfiles = Boolean(String(process.env.TRON_NETWORKS_JSON || "").trim());
   const registryAddresses = configuredTokens
-    .filter(item => item && typeof item === "object")
+    .filter(item => item && typeof item === "object" &&
+      (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()))
     .map(item => String(item.contractAddress || "").trim()).filter(Boolean);
   const allowed = String(getNetworkEnvValue("TRON_ALLOWED_CONTRACT_ADDRESSES", config.network, "") || "").split(",").map(x => x.trim()).filter(Boolean);
   const permitted = [config.contractAddress, ...config.allowedContractAddresses, ...registryAddresses, ...allowed].filter(Boolean).map(normalize);
@@ -476,7 +478,9 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     throw error;
   }
   const registryToken = configuredTokens.find(item =>
-    item && item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
+    item && item.contractAddress &&
+    (!hasNetworkProfiles || !item.network || String(item.network).toLowerCase() === config.network.toLowerCase()) &&
+    normalize(item.contractAddress) === normalize(contractAddress)
   );
   const isPrimaryContract = Boolean(config.contractAddress && normalize(config.contractAddress) === normalize(contractAddress));
   // Always attach the selected network to registry entries. The deployment's
@@ -519,7 +523,28 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
     }
-    return { tronWeb, config, contractAddress, contract, tokenConfig };
+    // Reads may use a separate, explicitly configured REST-compatible node.
+    // Never use this fallback for signing, broadcasting, or write operations.
+    let readFallbackContract = null;
+    if (config.apiUrl) {
+      try {
+        const rpcHost = new URL(config.fullHost).hostname.toLowerCase();
+        const apiHost = new URL(config.apiUrl).hostname.toLowerCase();
+        if (apiHost !== rpcHost) {
+          const fallbackBase = normalizeTronRpcBaseUrl(config.apiUrl);
+          const fallbackWeb = new TronWeb({
+            fullHost: fallbackBase,
+            headers: getProviderHeaders(config.network, fallbackBase, "rpc")
+          });
+          const fallbackAbi = isPrimaryContract ? TOKEN_DEV_FLASHUSDT_SOURCE_ABI : TOKEN_DEV_TRC20_ABI;
+          readFallbackContract = await fallbackWeb.contract(fallbackAbi, contractAddress);
+        }
+      } catch (fallbackSetupError) {
+        // Keep the primary provider usable; fallback failures surface only if needed.
+        readFallbackContract = null;
+      }
+    }
+    return { tronWeb, config, contractAddress, contract, tokenConfig, readFallbackContract };
   } catch (cause) {
     const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that the contract is deployed on the configured chain and implements standard TRC-20 methods.");
     error.status = 502;
