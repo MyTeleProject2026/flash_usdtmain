@@ -543,7 +543,9 @@ export const getAllowance=asyncHandler(async(req,res)=>{
 export const getNativeBalance=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig(req.query.network);
  const web=getTronWeb(config.network);
- const address=resolveAccountWallet(req,web,req.query.address);
+ // Native-balance lookup is a public chain read, matching the dashboard's
+ // public-address flow. Transaction preparation remains wallet-bound.
+ const address=resolvePublicReadAddress(req,web,req.query.address);
  const needBandwidth=networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",config.network),needEnergy=networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network);
  let balance;
  try {
@@ -583,7 +585,15 @@ export const getNativeBalance=asyncHandler(async(req,res)=>{
   resourceWarning
  });
 });
-export const getHistory=asyncHandler(async(req,res)=>{const web=getTronWeb(req.query.network),address=resolveAccountWallet(req,web,req.query.address),limit=Math.max(1,Math.min(Number(req.query.limit)||20,100)),data=await getAccountHistory(address,limit,req.query.network);res.json({network:getNetworkConfig(req.query.network).network,address,...data});});
+export const getHistory=asyncHandler(async(req,res)=>{
+ const web=getTronWeb(req.query.network);
+ // Account history is public chain data. Keep it consistent with public
+ // balance reads; signed transaction actions still require the account wallet.
+ const address=resolvePublicReadAddress(req,web,req.query.address);
+ const limit=Math.max(1,Math.min(Number(req.query.limit)||20,100));
+ const data=await getAccountHistory(address,limit,req.query.network);
+ res.json({network:getNetworkConfig(req.query.network).network,address,...data});
+});
 export const getVexaSwapPool=asyncHandler(async(req,res)=>{
  const pool=await getVexaSwapPoolInfo({
   tokenA:req.query.tokenA,tokenB:req.query.tokenB,
