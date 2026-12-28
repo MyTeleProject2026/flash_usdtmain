@@ -519,7 +519,28 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     if (!contract || typeof contract.balanceOf !== "function" || typeof contract.allowance !== "function") {
       throw new Error("Contract does not expose standard TRC-20 balanceOf and allowance methods");
     }
-    return { tronWeb, config, contractAddress, contract, tokenConfig };
+    // Reads may use a separate, explicitly configured REST-compatible node.
+    // Never use this fallback for signing, broadcasting, or write operations.
+    let readFallbackContract = null;
+    if (config.apiUrl) {
+      try {
+        const rpcHost = new URL(config.fullHost).hostname.toLowerCase();
+        const apiHost = new URL(config.apiUrl).hostname.toLowerCase();
+        if (apiHost !== rpcHost) {
+          const fallbackBase = normalizeTronRpcBaseUrl(config.apiUrl);
+          const fallbackWeb = new TronWeb({
+            fullHost: fallbackBase,
+            headers: getProviderHeaders(config.network, fallbackBase, "rpc")
+          });
+          const fallbackAbi = isPrimaryContract ? TOKEN_DEV_FLASHUSDT_SOURCE_ABI : TOKEN_DEV_TRC20_ABI;
+          readFallbackContract = await fallbackWeb.contract(fallbackAbi, contractAddress);
+        }
+      } catch (fallbackSetupError) {
+        // Keep the primary provider usable; fallback failures surface only if needed.
+        readFallbackContract = null;
+      }
+    }
+    return { tronWeb, config, contractAddress, contract, tokenConfig, readFallbackContract };
   } catch (cause) {
     const error = new Error("Unable to load a usable TRC-20 interface for this contract on the selected network. Verify that the contract is deployed on the configured chain and implements standard TRC-20 methods.");
     error.status = 502;
