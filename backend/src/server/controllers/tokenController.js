@@ -250,7 +250,19 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  const items=[];
  for(const item of tokenByAddress.values()){
   try{
-   const {tronWeb,contract,contractAddress,tokenConfig}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
+   const {tronWeb,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
+   const readWithFallback=async read=>{
+    try{return await read(contract);}
+    catch(primaryError){
+     if(!readFallbackContract)throw primaryError;
+     try{return await read(readFallbackContract);}
+     catch(fallbackError){
+      const combined=new Error("Configured TRON RPC and REST-compatible read provider both failed for this token.");
+      combined.cause=fallbackError;combined.rpcCause=primaryError;combined.fallbackCause=fallbackError;
+      throw combined;
+     }
+    }
+   };
    const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
    // Every discovered holding can inherit the address-based live market
    // provider. Fixed operator-configured valuations remain explicit to the
@@ -266,10 +278,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    // Never trust its cached balance as proof of funds: read balanceOf directly
    // from the configured TRON node for every token shown in the wallet.
    const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
-    readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
-    contract.symbol().call().catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
-    contract.name().call().catch(()=>tokenConfig?.name||item.name||"Token"),
-    cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call())
+    readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
+    readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
+    readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
+    cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call()))
    ]);
    const decimals=Number(chainDecimals);
    if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
