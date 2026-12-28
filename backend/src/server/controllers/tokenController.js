@@ -19,7 +19,7 @@ export const readFailureDiagnostics=(error,config,operation)=>{
  return {
   providerDiagnostic:error?.providerDiagnostic||getProviderFailureDiagnostic(primaryError,config.fullHost,operation),
   fallbackProviderDiagnostic:error?.fallbackProviderDiagnostic||error?.fallbackDiagnostic||
-   (fallbackError?getProviderFailureDiagnostic(fallbackError,config.historyApiUrl||config.apiUrl,operation+"_fallback"):null)
+   (fallbackError?getProviderFailureDiagnostic(fallbackError,config.apiUrl,operation+"_fallback"):null)
  };
 };
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
@@ -225,7 +225,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
   const error=new Error("Token decimals could not be read. Confirm this contract is deployed on the selected TRON network and implements the standard TRC-20 decimals() method.");
   error.status=502;error.expose=true;error.cause=cause;
   error.providerDiagnostic=getProviderFailureDiagnostic(cause.rpcCause||cause,config.fullHost,"token_metadata_decimals");
-  if(cause.fallbackCause)error.fallbackDiagnostic=getProviderFailureDiagnostic(cause.fallbackCause,nativeBalanceRestUrl(config),"token_metadata_decimals_fallback");
+  if(cause.fallbackCause)error.fallbackDiagnostic=getProviderFailureDiagnostic(cause.fallbackCause,config.apiUrl,"token_metadata_decimals_fallback");
   throw error;
  }
  const decimals=Number(decimalsRaw);
