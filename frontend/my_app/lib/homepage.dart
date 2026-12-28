@@ -19,6 +19,7 @@ class _HomeScreenState extends State<HomeScreen>{
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
  String? _autoRefreshSessionToken;
+ int _lastWalletActivityRevision=0;
  String? _error;
  @override void didChangeDependencies(){
   super.didChangeDependencies();
