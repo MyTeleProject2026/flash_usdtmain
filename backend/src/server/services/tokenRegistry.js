@@ -115,7 +115,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     ? getNetworkEnvValue(name, network, fallback)
     : (process.env[name] == null ? fallback : process.env[name]);
   const source = String(tokenConfig.priceSource || "none").trim().toLowerCase();
-  const enabledValue = tokenConfig?.priceEnabled ?? networkValue("TRON_TOKEN_PRICE_ENABLED", "true");
+  const enabledValue = networkValue("TRON_TOKEN_PRICE_ENABLED", tokenConfig?.priceEnabled ?? "true");
   const priceEnabled = !["false", "0", "off", "no"].includes(String(enabledValue).trim().toLowerCase());
   if (!priceEnabled || source === "none" || source === "disabled") {
     return { priceUsd: null, source: null, updatedAt: null };
@@ -163,6 +163,9 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
 
   const headers = { Accept: "application/json" };
   const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
+  if (!apiKey) {
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "A CoinGecko Demo or Pro API key is required for contract-address market pricing" };
+  }
   if (apiKey) {
     const header = String(tokenConfig?.priceApiKeyHeader || networkValue("TRON_TOKEN_PRICE_API_KEY_HEADER", "") || "").trim();
     if (!/^[A-Za-z0-9-]+$/.test(header)) {
