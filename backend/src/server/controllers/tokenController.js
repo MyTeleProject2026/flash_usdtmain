@@ -448,7 +448,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   energyRead:networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network),
   contractAllowlist:false,
   customTokenRegistration:true,
-  writes:networkMasterFeatureEnabled(config.network),
+  writes:networkMasterFeatureEnabled("writes",config.network),
   tokenWrite:tokenWriteReadiness.enabled,
   tokenWriteReason:tokenWriteReadiness.reason,
   nativeWrite:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,false),
