@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -400,8 +400,17 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   });
  }
  const feeLimitConfigured=config.feeLimit!=null;
- const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:true,feeLimitConfigured});
- const tokenActionReady=tokenWriteReadiness.enabled;
+ // Capability flags mirror the per-network permissions enforced by transaction preparation.
+ const tokenActionEnabled={
+  transfer:networkFeatureEnabled("TRON_TRANSFER_ENABLED",config.network,false),
+  tokenWithdraw:networkFeatureEnabled("TRON_TOKEN_WITHDRAW_ENABLED",config.network,false),
+  approve:networkFeatureEnabled("TRON_APPROVE_ENABLED",config.network,false),
+  transferFrom:networkFeatureEnabled("TRON_TRANSFER_FROM_ENABLED",config.network,false),
+  mint:networkFeatureEnabled("TRON_MINT_ENABLED",config.network,false),
+  burn:networkFeatureEnabled("TRON_BURN_ENABLED",config.network,false)
+ };
+ const anyTokenWriteEnabled=Object.values(tokenActionEnabled).some(Boolean);
+ const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:anyTokenWriteEnabled,feeLimitConfigured});
  const vexaswapFactoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
  const vexaswapRouterAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
  let vexaswapConfigured=false;
@@ -439,15 +448,15 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   energyRead:networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network),
   contractAllowlist:false,
   customTokenRegistration:true,
-  writes:true,
+  writes:networkMasterFeatureEnabled(config.network),
   tokenWrite:tokenWriteReadiness.enabled,
   tokenWriteReason:tokenWriteReadiness.reason,
-  nativeWrite:true,
-  transfer:tokenActionReady,
-  tokenWithdraw:tokenActionReady,
-  trxTransfer:true,
-  approve:tokenActionReady,
-  transferFrom:tokenActionReady,
+  nativeWrite:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,false),
+  transfer:feeLimitConfigured&&tokenActionEnabled.transfer,
+  tokenWithdraw:feeLimitConfigured&&tokenActionEnabled.tokenWithdraw,
+  trxTransfer:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,false),
+  approve:feeLimitConfigured&&tokenActionEnabled.approve,
+  transferFrom:feeLimitConfigured&&tokenActionEnabled.transferFrom,
   vexaswapEnabled:vexaswapConfigured,
   vexaswapSwap,
   vexaswapPoolCreate,
@@ -455,8 +464,8 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   vexaswapLiquidityWithdraw,
   vexaswapFactoryAddress:vexaswapConfigured?vexaswapFactoryAddress:null,
   vexaswapRouterAddress:vexaswapConfigured?vexaswapRouterAddress:null,
-  mint:tokenActionReady,
-  burn:tokenActionReady,
+  mint:feeLimitConfigured&&tokenActionEnabled.mint,
+  burn:feeLimitConfigured&&tokenActionEnabled.burn,
   permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
   multiNetworkProfiles:true
  });
