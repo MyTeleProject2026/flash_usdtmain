@@ -82,3 +82,32 @@ test("disables market quotes when the network price switch is off",async()=>with
 
 
 test("uses the exact TRON Tether contract address for CoinGecko valuation",async()=>{const oldFetch=globalThis.fetch;let requested;globalThis.fetch=async(value)=>{requested=String(value);return{ok:true,json:async()=>({data:{attributes:{token_prices:{TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t:"1.0001"}}}})};};try{await withEnv({TRON_NETWORK:"mainnet",TRON_NETWORKS_JSON:JSON.stringify([{network:"mainnet",enabled:true,chainId:"728126428",rpcUrl:"https://rpc.example"}]),TRON_NETWORK_ENABLED:"true",TRON_RPC_URL:"https://rpc.example",TRON_CHAIN_ID:"728126428",TRON_TOKEN_PRICE_ENABLED:"true",TRON_TOKEN_PRICE_SOURCE:"coingecko",TRON_TOKEN_PRICE_API_KEY:"demo-key",TRON_TOKEN_PRICE_API_KEY_HEADER:"x-cg-demo-api-key",TRON_TOKEN_PRICE_API_URL:"https://api.coingecko.com/api/v3/onchain/simple/networks/{network}/token_price/{addresses}",TRON_TOKEN_PRICE_NETWORK:"tron"},async()=>{const result=await getTokenMarketPrice({contractAddress:"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",tokenConfig:{network:"mainnet",priceSource:"coingecko",priceNetwork:"tron"}});assert.equal(requested,"https://api.coingecko.com/api/v3/onchain/simple/networks/tron/token_price/TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");assert.equal(result.priceUsd,"1.0001");});}finally{globalThis.fetch=oldFetch;}});
+
+test("scopes per-token decimals to the matching network profile",()=>withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORKS_JSON:JSON.stringify([
+    {network:"mainnet",enabled:true,chainId:"728126428",rpcUrl:"https://rpc.mainnet.example"},
+    {network:"nile",enabled:true,chainId:"3448148188",rpcUrl:"https://rpc.nile.example"}
+  ]),
+  TRON_TOKENS_JSON:JSON.stringify([
+    {network:"mainnet",contractAddress:"TSameContract",symbol:"MAIN",decimals:6},
+    {network:"nile",contractAddress:"TSameContract",symbol:"TEST",decimals:18},
+    {contractAddress:"TLegacyEntry",symbol:"LEGACY",decimals:8}
+  ])
+},()=>{
+  const mainnet=getConfiguredTokens("mainnet");
+  const nile=getConfiguredTokens("nile");
+  assert.deepEqual(mainnet.map(x=>[x.contractAddress,x.decimals]),[["TSameContract",6],["TLegacyEntry",8]]);
+  assert.deepEqual(nile.map(x=>[x.contractAddress,x.decimals]),[["TSameContract",18],["TLegacyEntry",8]]);
+}));
+test("supports separate decimals for two contracts on one network",()=>withEnv({
+  TRON_NETWORK:"mainnet",
+  TRON_NETWORKS_JSON:JSON.stringify([{network:"mainnet",enabled:true,chainId:"728126428",rpcUrl:"https://rpc.mainnet.example"}]),
+  TRON_TOKENS_JSON:JSON.stringify([
+    {network:"mainnet",contractAddress:"TTokenSix",symbol:"SIX",decimals:6},
+    {network:"mainnet",contractAddress:"TTokenEighteen",symbol:"EIGHTEEN",decimals:18}
+  ])
+},()=>{
+  const tokens=getConfiguredTokens("mainnet");
+  assert.deepEqual(tokens.map(x=>x.decimals),[6,18]);
+}));
