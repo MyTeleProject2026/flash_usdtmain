@@ -285,7 +285,7 @@ export const resolveCustomTokenValuation = (body = {}) => {
  const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
  if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null};
  const priceUsd=String(body.priceUsd??"").trim();
- if(!/^(?:\\d+)(?:\\.\\d{1,8})?$/.test(priceUsd)){
+ if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
   const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
   error.status=400;
   throw error;
