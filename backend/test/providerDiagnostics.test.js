@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFailureDiagnostics } from "../src/server/controllers/tokenController.js";
+
+test("reports the primary provider failure when no read fallback is available", () => {
+  const result = readFailureDiagnostics(
+    Object.assign(new Error("method not allowed"), { status: 405 }),
+    { fullHost: "https://rpc.primary.example", apiUrl: "https://api.read.example" },
+    "trc20_decimals"
+  );
+
+  assert.equal(result.providerDiagnostic.category, "provider_method_not_allowed");
+  assert.equal(result.providerDiagnostic.providerHost, "rpc.primary.example");
+  assert.equal(result.providerDiagnostic.upstreamStatus, 405);
+  assert.equal(result.fallbackProviderDiagnostic, null);
+});
+
+test("keeps primary and fallback provider failures separately diagnosable", () => {
+  const error = new Error("both providers failed");
+  error.rpcCause = Object.assign(new Error("primary method not allowed"), { status: 405 });
+  error.fallbackCause = Object.assign(new Error("fallback rate limited"), { status: 429, retryAfter: "3" });
+
+  const result = readFailureDiagnostics(
+    error,
+    { fullHost: "https://rpc.primary.example", apiUrl: "https://api.read.example" },
+    "trc20_balance"
+  );
+
+  assert.equal(result.providerDiagnostic.category, "provider_method_not_allowed");
+  assert.equal(result.providerDiagnostic.providerHost, "rpc.primary.example");
+  assert.equal(result.fallbackProviderDiagnostic.category, "provider_rate_limited");
+  assert.equal(result.fallbackProviderDiagnostic.providerHost, "api.read.example");
+  assert.equal(result.fallbackProviderDiagnostic.retryAfter, "3");
+});
