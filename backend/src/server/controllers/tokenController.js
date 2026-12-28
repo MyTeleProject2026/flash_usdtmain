@@ -247,14 +247,14 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
    // Metadata and balance reads for the authenticated account's holdings are
    // read-only operations. They do not require per-token registration or
    // transaction permission flags.
-   const discoveredRaw=item.rawBalance==null?null:String(item.rawBalance);
+   // The indexer is used only to discover candidate contract addresses.
+   // Never trust its cached balance as proof of funds: read balanceOf directly
+   // from the configured TRON node for every token shown in the wallet.
    const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
     readTokenDecimals(contract,config,contractAddress,tokenConfig,item.decimals),
     contract.symbol().call().catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
     contract.name().call().catch(()=>tokenConfig?.name||item.name||"Token"),
-    discoveredRaw!=null
-      ?Promise.resolve(discoveredRaw)
-      :cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call())
+    cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>contract.balanceOf(walletAddress).call())
    ]);
    const decimals=Number(chainDecimals);
    if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
