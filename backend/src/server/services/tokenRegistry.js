@@ -53,7 +53,17 @@ export function getConfiguredTokens(network) {
   const requestedNetwork = String(network || process.env.TRON_NETWORK || "").trim();
   const profile = getNetworkProfile(requestedNetwork);
   const selectedNetwork = String(profile?.network || process.env.TRON_NETWORK || requestedNetwork).trim();
-  const selected = tokens.filter(item => item && typeof item === "object");
+  // Explicit token network tags are enforced in multi-profile mode. In the
+  // legacy single-network deployment, older registry entries may carry stale
+  // labels; preserve their historical behavior and bind them to the selected
+  // Render network as the returned token metadata below already does.
+  const hasNetworkProfiles = Boolean(String(process.env.TRON_NETWORKS_JSON || "").trim());
+  const selected = tokens.filter(item => {
+    if (!item || typeof item !== "object") return false;
+    const entryNetwork = String(item.network || "").trim();
+    return !hasNetworkProfiles || !entryNetwork ||
+      entryNetwork.toLowerCase() === selectedNetwork.toLowerCase();
+  });
   const legacyDefaultMatches = selectedNetwork.toLowerCase() === String(process.env.TRON_NETWORK || "").trim().toLowerCase();
   const profileAddress = String(profile?.contractAddress || "").trim();
   const profilePriceNetwork = String(profile?.priceNetwork ||
