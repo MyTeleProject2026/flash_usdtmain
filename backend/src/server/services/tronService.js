@@ -599,6 +599,7 @@ async function readHistoryJson(response, source) {
     // Preserve provider throttling so clients can back off instead of treating
     // HTTP 429 as an indistinguishable gateway failure.
     error.status = response.status === 429 ? 429 : 502;
+    error.upstreamStatus = response.status;
     error.expose = true;
     if (response.status === 401 || response.status === 403) {
       error.message = `TRON ${source} history API rejected authentication (HTTP ${response.status}). Check TRON_HISTORY_API_URL, TRON_HISTORY_API_KEY, and TRON_HISTORY_API_KEY_HEADER in Render.`;
@@ -689,11 +690,45 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
       seenFingerprints.add(fingerprint);
       url.searchParams.set("fingerprint", fingerprint);
     }
-    const response = await fetch(url.toString(), {
-      headers: { Accept: "application/json", ...headersFromProvider },
-      signal: AbortSignal.timeout(15000)
-    });
-    const payload = await readHistoryJson(response, "TRC-20 account holdings");
+    let payload;
+    try {
+      const response = await fetch(url.toString(), {
+        headers: { Accept: "application/json", ...headersFromProvider },
+        signal: AbortSignal.timeout(15000)
+      });
+      payload = await readHistoryJson(response, "TRC-20 account holdings");
+    } catch (primaryError) {
+      // Some TronGrid-compatible gateways implement GET /v1/accounts/{address}
+      // but omit /trc20/balance. The account summary includes the same raw
+      // TRC-20 contract-to-balance map, so use it only for 404/405 responses.
+      if (![404, 405].includes(Number(primaryError.upstreamStatus))) throw primaryError;
+      const accountUrl = `${base}/v1/accounts/${encodeURIComponent(address)}`;
+      const accountResponse = await fetch(accountUrl, {
+        headers: { Accept: "application/json", ...headersFromProvider },
+        signal: AbortSignal.timeout(15000)
+      });
+      const accountPayload = await readHistoryJson(accountResponse, "TRC-20 account summary");
+      const account = Array.isArray(accountPayload?.data) ? accountPayload.data[0] : null;
+      if (!account || !Array.isArray(account.trc20)) throw primaryError;
+      const rows = account.trc20;
+      for (const row of rows) {
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        for (const [contractAddress, rawBalance] of Object.entries(row)) {
+          if (!tronWeb.isAddress(String(contractAddress))) continue;
+          const raw = String(rawBalance ?? "").trim();
+          if (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw)) continue;
+          const quantity = BigInt(raw);
+          if (quantity <= 0n) continue;
+          const normalizedContract = tronWeb.address.toHex(contractAddress).toLowerCase();
+          if (seen.has(normalizedContract)) continue;
+          seen.add(normalizedContract);
+          tokens.push({ contractAddress: tronWeb.address.fromHex(normalizedContract), rawBalance: quantity.toString() });
+        }
+      }
+      fingerprint = null;
+      pageCount += 1;
+      break;
+    }
     const rows = Array.isArray(payload?.data) ? payload.data : [];
     for (const row of rows) {
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;
