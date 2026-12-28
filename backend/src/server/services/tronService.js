@@ -476,7 +476,9 @@ export async function getTokenContract(addressOverride, networkOverride = null, 
     throw error;
   }
   const registryToken = configuredTokens.find(item =>
-    item && item.contractAddress && normalize(item.contractAddress) === normalize(contractAddress)
+    item && item.contractAddress &&
+    (!item.network || String(item.network).toLowerCase() === config.network.toLowerCase()) &&
+    normalize(item.contractAddress) === normalize(contractAddress)
   );
   const isPrimaryContract = Boolean(config.contractAddress && normalize(config.contractAddress) === normalize(contractAddress));
   // Always attach the selected network to registry entries. The deployment's
