@@ -266,11 +266,15 @@ class authprovider with ChangeNotifier {
     return tokens;
   }
 
-  Future<Map<String, dynamic>> addCustomToken(String contractAddress) async {
+  Future<Map<String, dynamic>> addCustomToken(String contractAddress, {String? priceUsd}) async {
     final normalized = contractAddress.trim();
     if (normalized.isEmpty) throw Exception('Enter a token contract address.');
-    final response = await _request('POST', '/api/token/tokens',
-      body: {'contractAddress': normalized});
+    final body = <String, dynamic>{'contractAddress': normalized};
+    final explicitPrice = priceUsd?.trim();
+    if (explicitPrice != null && explicitPrice.isNotEmpty) {
+      body['priceUsd'] = explicitPrice;
+    }
+    final response = await _request('POST', '/api/token/tokens', body: body);
     final metadata = response['token'] is Map
         ? Map<String, dynamic>.from(response['token'] as Map)
         : Map<String, dynamic>.from(response);
@@ -282,6 +286,8 @@ class authprovider with ChangeNotifier {
       'name': metadata['name']?.toString() ?? 'Token',
       'symbol': metadata['symbol']?.toString() ?? 'TOKEN',
       'decimals': metadata['decimals'],
+      'priceSource': metadata['priceSource']?.toString() ?? 'none',
+      if (metadata['priceUsd'] != null) 'priceUsd': metadata['priceUsd'],
       'custom': true,
       'network': metadata['network']?.toString() ?? _selectedNetwork,
     });
