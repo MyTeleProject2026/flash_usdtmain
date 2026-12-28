@@ -84,7 +84,7 @@ test("registered custom tokens do not inherit a global fixed operator valuation"
 test("explicit per-token market quote settings override global market settings", () => {
   const config = marketPriceConfigFor({
     tokenConfig: null,
-    customToken: { contractAddress: "TCustom", priceSource: "geckoterminal", priceNetwork: "tron", priceApiUrl: "https://token.example/{network}/{addresses}" },
+    customToken: { contractAddress: "TCustom", priceIsExplicit: true, priceSource: "geckoterminal", priceNetwork: "tron", priceApiUrl: "https://token.example/{network}/{addresses}" },
     network: "mainnet",
     globalMarketSource: "coingecko",
     globalPriceNetwork: "other",
