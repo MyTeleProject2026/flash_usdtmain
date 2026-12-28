@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFailureDiagnostics } from "../src/server/controllers/tokenController.js";
+import { readFailureDiagnostics, nativeBalanceRestUrl } from "../src/server/controllers/tokenController.js";
 
 test("reports the primary provider failure when no read fallback is available", () => {
   const result = readFailureDiagnostics(
@@ -47,4 +47,9 @@ test("preserves provider diagnostics already attached by contract setup", () => 
     "trc20_token_registry"
   );
   assert.equal(result.providerDiagnostic, providerDiagnostic);
+});
+
+test("native TRX fallback prefers the dedicated history REST endpoint", () => {
+  assert.equal(nativeBalanceRestUrl({ historyApiUrl: "https://history.example/v1", apiUrl: "https://rpc-rest.example" }), "https://history.example/v1");
+  assert.equal(nativeBalanceRestUrl({ historyApiUrl: "", apiUrl: "https://rpc-rest.example" }), "https://rpc-rest.example");
 });
