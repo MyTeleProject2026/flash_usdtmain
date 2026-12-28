@@ -238,7 +238,11 @@ class _HomeScreenState extends State<HomeScreen>{
   setState(()=>_loading=true);
   try{
    final priceUsd=_tokenPriceUsd.text.trim();
-   if(priceUsd.isNotEmpty&&!RegExp(r'^\\d+(?:\\.\\d{1,8})?
+   if(priceUsd.isNotEmpty&&!RegExp(r'^\d+(?:\.\d{1,8})?$').hasMatch(priceUsd)){
+    setState(()=>_error='Enter a non-negative USD estimate with up to 8 decimal places.');
+    return;
+   }
+   final metadata=await auth.addCustomToken(address,priceUsd:priceUsd.isEmpty?null:priceUsd);
    if(!mounted)return;
    setState((){
     _error=null;
