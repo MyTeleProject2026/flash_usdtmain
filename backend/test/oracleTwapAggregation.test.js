@@ -4,7 +4,7 @@ import { aggregateVerifiedPoolTwaps } from "../src/server/services/oracleTwapAgg
 
 const now = 2_000_000_000;
 const observation = (poolAddress, factoryAddress, twapFromPrevious, extra = {}) => ({
-  network: "mainnet", onChainVerified: true, poolAddress, factoryAddress,
+  network: "mainnet", onChainVerified: true, marketSourceCount: 2, poolAddress, factoryAddress,
   twapFromPrevious, blockTimestamp: now - 60, twapWindowSeconds: 1800, ...extra
 });
 
@@ -60,7 +60,7 @@ test("rejects a pool far from the cross-pool median", () => {
     ]
   });
   assert.equal(result.eligibleForReporter, false);
-  assert.equal(result.poolCount, 2);
+  assert.equal(result.poolCount, 0);
   assert.match(result.reason, /Too few independent pools/);
 });
 
