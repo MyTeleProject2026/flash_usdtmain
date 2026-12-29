@@ -4,7 +4,7 @@ import TronWeb from "tronweb";
 import connectDb from "../config/dbconnection.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, getProviderHeaders
+  getNetworkConfig, getNetworkEnvValue, getProviderHeaders
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 
@@ -23,10 +23,10 @@ const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(valu
 
 async function main() {
   const network = String(process.env.TRON_NETWORK || "").trim();
-  const oracleAddress = String(process.env.TRON_ORACLE_CONTRACT_ADDRESS || "").trim();
-  const reporterAddress = String(process.env.TRON_ORACLE_REPORTER_ADDRESS || "").trim();
-  const privateKeyConfigured = Boolean(String(process.env.TRON_ORACLE_REPORTER_PRIVATE_KEY || "").trim());
-  const factoriesRaw = String(process.env.TRON_DEX_FACTORY_ADDRESSES_JSON || "[]");
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
+  const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
+  const privateKeyConfigured = Boolean(String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim());
+  const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", "mainnet", "[]"));
   let factories = [];
 
   try {
@@ -51,8 +51,6 @@ async function main() {
     reporterAddress ? "Public reporter address configured" : "Set TRON_ORACLE_REPORTER_ADDRESS to the intended signing address");
   record("Reporter private key", privateKeyConfigured,
     privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
-  record("Mainnet reporter gate", String(process.env.TRON_ORACLE_REPORTING_ENABLED || "").toLowerCase() === "true",
-    "Reporting remains disabled until TRON_ORACLE_REPORTING_ENABLED=true");
 
   let config;
   try {
@@ -122,9 +120,11 @@ async function main() {
     signingAttempted: false,
     transactionBroadcast: false,
     checks,
+    reportingEnabled: String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() === "true",
     readyForReporterDryRun: failed.length === 0 &&
-      String(process.env.TRON_ORACLE_REPORTING_ENABLED || "").toLowerCase() !== "true",
-    readyForPublication: failed.length === 0
+      String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() !== "true",
+    readyForPublication: failed.length === 0 &&
+      String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() === "true"
   }, null, 2));
   if (failed.length) process.exitCode = 1;
 }
