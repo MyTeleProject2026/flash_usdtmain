@@ -50,14 +50,12 @@ async function main() {
     ? factories.filter(item => String(item?.network || "").toLowerCase() === "mainnet" &&
       validTronAddress(item?.factoryAddress))
     : [];
-  const factoryByHex = new Map();
+  const factoryByAddress = new Map();
   for (const item of mainnetFactories) {
-    try {
-      const hex = new TronWeb().address.toHex(String(item.factoryAddress)).toLowerCase();
-      factoryByHex.set(hex, String(item.factoryAddress).trim());
-    } catch {}
+    const address = String(item.factoryAddress).trim();
+    factoryByAddress.set(address, address);
   }
-  const uniqueFactories = [...factoryByHex.values()];
+  const uniqueFactories = [...factoryByAddress.values()];
   record("Distinct configured Mainnet factory addresses", uniqueFactories.length >= 2,
     `${uniqueFactories.length} syntactically valid distinct address(es); bytecode and pair mappings are checked separately`);
 
