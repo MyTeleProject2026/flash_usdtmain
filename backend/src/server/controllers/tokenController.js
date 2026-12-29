@@ -132,7 +132,7 @@ const formatDashboardOraclePrice = raw => {
 /** Read a fresh price already published to the configured TRON oracle. */
 export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }) {
  try {
-  if (!tronWeb || !config || !(/mainnet/i.test(String(config.network)) || /^tron$/i.test(String(config.network)))) return null;
+  if (!tronWeb || !config || !isTronMainnetConfig(config.network, config)) return null;
   const oracleAddress = String(getNetworkEnvValue(
    "TRON_ORACLE_CONTRACT_ADDRESS", config.network,
    process.env.TRON_ORACLE_CONTRACT_ADDRESS || ""
