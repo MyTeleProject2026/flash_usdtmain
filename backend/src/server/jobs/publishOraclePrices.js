@@ -5,8 +5,9 @@ import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, getProviderHeaders, envEnabled
+  getNetworkConfig, getNetworkEnvValue, getProviderHeaders
 } from "../services/tronService.js";
+import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
 import {
@@ -68,7 +69,8 @@ async function waitForSuccessfulReceipt(web, txId, attempts = 12, intervalMs = 5
 }
 
 async function main() {
-  if (!envEnabled("TRON_ORACLE_REPORTING_ENABLED", false)) {
+  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).trim().toLowerCase() === "true";
+  if (!reportingEnabled) {
     console.log(JSON.stringify({
       event: "oracle_reporter_disabled",
       message: "No signing or publication attempted. Set TRON_ORACLE_REPORTING_ENABLED=true only after deployment and reporter authorization are independently verified."
@@ -76,10 +78,15 @@ async function main() {
     return;
   }
 
-  const privateKey = String(process.env.TRON_ORACLE_REPORTER_PRIVATE_KEY || "").trim();
-  const oracleAddress = String(process.env.TRON_ORACLE_CONTRACT_ADDRESS || "").trim();
-  if (!privateKey || !oracleAddress) {
-    throw new Error("Enabled oracle reporting requires TRON_ORACLE_REPORTER_PRIVATE_KEY and TRON_ORACLE_CONTRACT_ADDRESS");
+  const privateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim();
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
+  const configuredReporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
+  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", "mainnet", "100000000"));
+  if (!privateKey || !oracleAddress || !configuredReporterAddress) {
+    throw new Error("Enabled oracle reporting requires the oracle address, configured reporter address, and protected reporter private key");
+  }
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0 || feeLimit > 1_000_000_000) {
+    throw new Error("TRON_ORACLE_FEE_LIMIT must be a positive safe integer no greater than 1,000,000,000 SUN");
   }
 
   const config = getNetworkConfig("mainnet");
@@ -91,16 +98,49 @@ async function main() {
     headers: getProviderHeaders(config.network, config.fullHost),
     privateKey
   });
-  if (!web.isAddress(oracleAddress)) throw new Error("TRON_ORACLE_CONTRACT_ADDRESS is not a valid TRON address");
+  if (!web.isAddress(oracleAddress) || !web.isAddress(configuredReporterAddress)) {
+    throw new Error("Oracle and configured reporter addresses must be valid TRON addresses");
+  }
+  const reporterAddress = web.defaultAddress.base58;
+  if (!reporterAddress || web.address.toHex(reporterAddress) !== web.address.toHex(configuredReporterAddress)) {
+    throw new Error("The reporter private key does not match TRON_ORACLE_REPORTER_ADDRESS");
+  }
 
   await connectDb();
-  const oracleCode = await web.trx.getContract(oracleAddress);
-  if (!oracleCode?.bytecode || /^0x?0*$/.test(String(oracleCode.bytecode))) {
-    throw new Error("Configured oracle contract has no deployed bytecode");
-  }
+  const [oracleCode, usdtCode] = await Promise.all([
+    web.trx.getContract(oracleAddress),
+    web.trx.getContract("TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t")
+  ]);
+  const hasCode = value => Boolean(value?.bytecode && !/^0x?0*$/.test(String(value.bytecode)));
+  if (!hasCode(oracleCode)) throw new Error("Configured oracle contract has no deployed bytecode");
+  if (!hasCode(usdtCode)) throw new Error("Canonical TRON USDT contract bytecode could not be verified on the configured Mainnet RPC");
   const oracle = await web.contract(ORACLE_ABI, oracleAddress);
-  const reporterAddress = web.defaultAddress.base58;
-  const authorized = await oracle.reporters(reporterAddress).call();
+  const [authorized, paused, owner] = await Promise.all([
+    oracle.reporters(reporterAddress).call(),
+    oracle.paused().call(),
+    oracle.owner().call()
+  ]);
+  if (paused === true || String(paused).toLowerCase() === "true") {
+    throw new Error("The deployed VexaPriceOracle is paused; publication is blocked");
+  }
+  if (web.address.toHex(owner) === web.address.toHex(reporterAddress)) {
+    throw new Error("Use a dedicated reporter account separate from the oracle owner");
+  }
+  const factoryRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", "mainnet", "[]"));
+  let factoryEntries;
+  try { factoryEntries = JSON.parse(factoryRaw); } catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
+  if (!Array.isArray(factoryEntries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
+  const factoryAddresses = [...new Set(factoryEntries
+    .filter(item => item && String(item.network || "").toLowerCase() === "mainnet" && web.isAddress(String(item.factoryAddress || "")))
+    .map(item => web.address.toHex(item.factoryAddress).toLowerCase()))];
+  if (factoryAddresses.length < Number(await oracle.minimumSources().call())) {
+    throw new Error("Configured distinct Mainnet DEX factories are fewer than the deployed oracle minimumSources policy");
+  }
+  const factoryCodes = await Promise.all(factoryAddresses.map(address => web.trx.getContract(address).catch(() => null)));
+  if (factoryCodes.filter(hasCode).length < factoryAddresses.length) {
+    throw new Error("One or more configured DEX factory addresses have no deployed bytecode");
+  }
+  if (authorized !== true && String(authorized).toLowerCase() !== "true") {
   if (authorized !== true && String(authorized).toLowerCase() !== "true") {
     throw new Error("Configured signing address is not an authorized oracle reporter");
   }
@@ -161,6 +201,32 @@ async function main() {
         skipped++;
         continue;
       }
+      const candidateByPool = new Map(rows.map(row => [row.poolAddress, row]));
+      const verification = await verifyUsdtPoolCandidatesOnChain({
+        contractAddress: tokenAddress,
+        network: config.network,
+        tronWeb: web,
+        candidatePools: aggregate.pools.map(pool => {
+          const row = candidateByPool.get(pool.poolAddress);
+          return {
+            poolAddress: pool.poolAddress,
+            dex: row?.dex || "",
+            eligible: true,
+            sourceAgreement: Number(row?.marketSourceCount) >= 2,
+            marketPriceUsdt: row?.marketPriceUsdt || null
+          };
+        })
+      });
+      const verifiedPoolKeys = new Set((verification.pools || [])
+        .filter(pool => pool.verified && pool.factoryAddress)
+        .map(pool => normalize(web, pool.poolAddress)));
+      const acceptedPoolKeys = aggregate.pools.map(pool => normalize(web, pool.poolAddress));
+      if (acceptedPoolKeys.some(key => !verifiedPoolKeys.has(key))) {
+        skipped++;
+        console.log(JSON.stringify({ event: "oracle_publication_skipped", tokenAddress, reason: "One or more persisted TWAP pools failed fresh factory, pair, reserve, or market-price verification" }));
+        continue;
+      }
+
       const sourceDigest = buildOracleProvenanceDigest({
         tokenAddress, priceScaled: aggregate.medianPriceScaled,
         observationTimestamp: observedAt, pools: aggregate.pools
@@ -177,7 +243,7 @@ async function main() {
       await tokenContract.decimals().call();
       const transaction = await oracle.updatePrice(
         tokenAddress, price, observedAt, sourceCount, sourceDigest
-      ).send({ feeLimit: Number(process.env.TRON_ORACLE_FEE_LIMIT || 100_000_000) });
+      ).send({ feeLimit });
       const txId = typeof transaction === "string" ? transaction : transaction?.txid || transaction?.txID || transaction?.transaction?.txID || transaction?.transaction?.txid || null;
       const receipt = await waitForSuccessfulReceipt(web, txId);
       published++;
