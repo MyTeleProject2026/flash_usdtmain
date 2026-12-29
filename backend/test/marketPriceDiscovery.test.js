@@ -32,7 +32,7 @@ test("accepts only direct USDT pools corroborated by both independent providers"
  assert.deepEqual(result.pools[0].independentSources,["geckoterminal","dexscreener"]);
 });
 
-test("rejects source price disagreement even when both providers list the pool",async()=>{
+test("keeps an active DEX pool unpriced pending on-chain verification when indexers disagree",async()=>{
  const TOKEN_DISAGREE="T333333333333333333333333333333333";
  const geckoFetch=async()=>({ok:true,json:async()=>({data:[{
   id:"tron_TPOOL2",attributes:{address:"TPOOL2",base_token_price_usd:"0.25",quote_token_price_usd:"1",reserve_in_usd:"50000",volume_usd:{h24:"12000"},transactions:{h24:{buys:30,sells:20}},last_trade_timestamp:recentTrade},
@@ -46,7 +46,9 @@ test("rejects source price disagreement even when both providers list the pool",
  assert.equal(result.eligible,false);
  assert.equal(result.pools[0].sourceAgreement,false);
  assert.equal(result.pools[0].marketPriceUsd,null);
- assert.equal(result.dexOnlyPools.length,0,"do not use a DEX-only candidate when both providers disagree");
+ assert.equal(result.dexOnlyPools.length,1,"retain the active direct pool for factory and reserve verification");
+ assert.equal(result.dexOnlyPools[0].onChainQuoteOnly,true);
+ assert.equal(result.dexOnlyPools[0].marketPriceUsdt,null,"never trust the disputed indexer price");
 });
 
 test("rejects low-liquidity pools and non-USDT pairs",async()=>{
