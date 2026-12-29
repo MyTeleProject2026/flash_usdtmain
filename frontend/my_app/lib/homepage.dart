@@ -349,8 +349,8 @@ class _HomeScreenState extends State<HomeScreen>{
         ?(usdtValue?.toString()??'Unavailable')
         :(_token?['priceUnavailableReason']!=null?'Price unavailable':'Price not configured');
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
-  final oraclePublishedPrice=_token?['marketPriceVerification']?.toString()=='on_chain_oracle';
-  final crossProviderPrice=_token?['marketPriceVerification']?.toString()=='cross_provider';
+  final oraclePublishedPrice=_token?['marketPriceOraclePublished']==true;
+  final crossProviderPrice=['cross_verified','cross_provider'].contains(_token?['marketPriceVerification']?.toString());
   final singleProviderPrice=_token?['marketPriceVerification']?.toString()=='single_provider';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
@@ -569,9 +569,9 @@ class _HomeScreenState extends State<HomeScreen>{
                   if(marketPriceUsdt!=null)
                     Text(_formatPrice(marketPriceUsdt)+' USDT',style:TextStyle(color:marketPrice==null?Colors.white:VexaColors.cyan,fontSize:marketPrice==null?16:12,fontWeight:FontWeight.w700)),
                   if(oraclePublishedPrice&&marketPriceUsdt!=null)
-                    const Text('Published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:9)),
+                    const Text('Oracle published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:9)),
                   if(crossProviderPrice&&marketPrice!=null)
-                    const Text('USD market quote · cross-checked TRON / USDT pool',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                    const Text('Cross-verified · TRON / USDT Tether pool + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                   if(singleProviderPrice&&marketPrice!=null)
                     const Text('USD quote · single provider, not oracle verified',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                 ])),
