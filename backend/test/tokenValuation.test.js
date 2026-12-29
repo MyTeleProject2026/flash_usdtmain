@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokenPrice, formatUsdValue, marketPriceConfigFor } from "../src/server/controllers/tokenController.js";
+import { getConfiguredTokenPrice, formatUsdValue, marketPriceConfigFor, readTokenDecimals } from "../src/server/controllers/tokenController.js";
 
 test("accepts a configured decimal token price", () => {
   const previous = process.env.TRON_TOKEN_PRICE_USD;
@@ -114,4 +114,27 @@ test("public read address resolver defaults to the account wallet when no addres
     resolvePublicReadAddress({ user: { walletAddress: validAddress } }, web, null),
     validAddress
   );
+});
+
+
+test("uses configured token decimals when the metadata RPC call is unavailable", async () => {
+  const contract = { decimals: () => ({ call: async () => { throw new Error("RPC unavailable"); } }) };
+  const result = await readTokenDecimals(
+    contract,
+    { contractAddress: "TPrimary", decimals: null },
+    "TCustom",
+    { decimals: 6 }
+  );
+  assert.equal(result, 6);
+});
+
+test("prefers actual on-chain decimals over configured metadata", async () => {
+  const contract = { decimals: () => ({ call: async () => "18" }) };
+  const result = await readTokenDecimals(
+    contract,
+    { contractAddress: "TPrimary", decimals: null },
+    "TCustom",
+    { decimals: 6 }
+  );
+  assert.equal(result, "18");
 });

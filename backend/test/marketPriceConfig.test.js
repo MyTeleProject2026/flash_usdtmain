@@ -90,9 +90,13 @@ test("unpriced custom tokens default to exact-address GeckoTerminal market looku
 test("GeckoTerminal default lookup reads only the exact TRON contract price", async () => {
   const previousProfiles = process.env.TRON_NETWORKS_JSON;
   const previousNetwork = process.env.TRON_NETWORK;
+  const previousPriceKey = process.env.TRON_TOKEN_PRICE_API_KEY;
+  const previousPriceHeader = process.env.TRON_TOKEN_PRICE_API_KEY_HEADER;
   const previousFetch = globalThis.fetch;
   const contractAddress = "TExactContractForPriceTest000000000";
   try {
+    process.env.TRON_TOKEN_PRICE_API_KEY = "unrelated-coingecko-key";
+    delete process.env.TRON_TOKEN_PRICE_API_KEY_HEADER;
     process.env.TRON_NETWORK = "mainnet";
     process.env.TRON_NETWORKS_JSON = JSON.stringify([
       { network: "mainnet", enabled: true, chainId: "tron-mainnet", rpcUrl: "https://api.trongrid.io" }
@@ -118,6 +122,10 @@ test("GeckoTerminal default lookup reads only the exact TRON contract price", as
     else process.env.TRON_NETWORKS_JSON = previousProfiles;
     if (previousNetwork === undefined) delete process.env.TRON_NETWORK;
     else process.env.TRON_NETWORK = previousNetwork;
+    if (previousPriceKey === undefined) delete process.env.TRON_TOKEN_PRICE_API_KEY;
+    else process.env.TRON_TOKEN_PRICE_API_KEY = previousPriceKey;
+    if (previousPriceHeader === undefined) delete process.env.TRON_TOKEN_PRICE_API_KEY_HEADER;
+    else process.env.TRON_TOKEN_PRICE_API_KEY_HEADER = previousPriceHeader;
     globalThis.fetch = previousFetch;
   }
 });
