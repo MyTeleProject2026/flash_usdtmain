@@ -2,6 +2,12 @@ import { createHash } from "node:crypto";
 import { getNetworkEnvValue } from "./tronService.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+// Official current SunSwap V2 Mainnet factory from SUN.io's contract registry.
+// Render's TRON_DEX_FACTORY_ADDRESSES_JSON overrides this built-in read-only
+// verification target; the reporter still requires multiple verified factories.
+const DEFAULT_FACTORY_CONFIG = JSON.stringify([
+  { network: "mainnet", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY", dexId: "sunswap-v2" }
+]);
 const FACTORY_ABI = [{
   constant: true, inputs: [{ name: "tokenA", type: "address" }, { name: "tokenB", type: "address" }],
   name: "getPair", outputs: [{ name: "pair", type: "address" }],
@@ -85,7 +91,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
   if (!targetKey || !usdtKey || targetKey === usdtKey) throw new Error("Invalid token or USDT contract address");
 
   const rawFactories = factoryConfigJson == null
-    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, "[]")
+    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, DEFAULT_FACTORY_CONFIG)
     : factoryConfigJson;
   const factories = parseFactories(rawFactories, network, tronWeb).slice(0, MAX_FACTORIES);
   const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
