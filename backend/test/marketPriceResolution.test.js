@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveTokenMarketPrice, readPublishedOraclePrice } from "../src/server/controllers/tokenController.js";
+import { resolveTokenMarketPrice, readPublishedOraclePrice, marketPriceConfigFor } from "../src/server/controllers/tokenController.js";
 
 const contractAddress = "TAFjULxiVgT4qWk6UZwjqwZXTSaGaqnVp4";
 
@@ -305,4 +305,16 @@ test("uses Mainnet pool pricing for an arbitrary Render profile label with Mainn
  assert.equal(discoveredNetwork, "mainnet");
  assert.equal(result.verificationLevel, "cross_verified");
  assert.equal(result.priceUsd, "0.00000038");
+});
+
+test("uses TRON market API defaults for a custom-named Mainnet Render profile", () => {
+  const result = marketPriceConfigFor({
+    tokenConfig: {}, customToken: null, network: "edge-lab",
+    config: { network: "edge-lab", networkKind: "mainnet", chainId: "728126428" }
+  });
+  assert.equal(result.priceSource, "geckoterminal");
+  assert.equal(result.priceNetwork, "tron");
+  assert.match(result.priceApiUrl, /\\{network\\}/);
+  assert.match(result.priceApiUrl, /\\{addresses\\}/);
+  assert.equal(result.priceUsd, null);
 });
