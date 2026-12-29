@@ -36,6 +36,11 @@ test("calculates the USD balance using token decimals and rounds to cents", () =
 });
 
 
+test("values an 18-decimal BTT balance using its exact market price without treating it as USDT units", () => {
+  const rawBalance = "35610000000000000000000";
+  assert.equal(formatUsdValue(rawBalance, 18, "0.00000038"), "$0.01");
+});
+
 test("registered custom tokens inherit a live market source but never a fixed operator price", () => {
   const config = marketPriceConfigFor({
     tokenConfig: null,
