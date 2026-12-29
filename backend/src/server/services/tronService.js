@@ -337,8 +337,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || ""
   ).trim();
   const historyApiKey = String(
-    profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY ||
-    process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || ""
+    profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || ""
   ).trim();
   // Do not send an RPC provider's credential to a different history provider.
   // A separate history key is required when the history endpoint has another host.
