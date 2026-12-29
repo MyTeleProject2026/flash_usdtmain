@@ -296,6 +296,18 @@ export const formatUsdValue=(raw,decimals,price)=>{
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
+
+/** Keep eight decimal places so portfolio totals round only after aggregation. */
+export const formatUsdValueExact=(raw,decimals,price)=>{
+ if(price===null)return null;
+ const [whole,fraction=""]=String(price).split(".");
+ const priceScale=10n**BigInt(fraction.length);
+ const priceUnits=BigInt(whole)*priceScale+BigInt(fraction||"0");
+ const numerator=BigInt(raw.toString())*priceUnits*100000000n;
+ const denominator=(10n**BigInt(decimals))*priceScale;
+ const units=numerator/denominator;
+ return (units/100000000n).toString()+"."+(units%100000000n).toString().padStart(8,"0");
+};
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
  let availableNetworks;
@@ -413,7 +425,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
   marketPriceSources:price.independentSources||[],marketPricePoolAddress:price.poolAddress||null,
   marketPriceOracleEligible:price.oracleEligible===true,marketPriceOraclePublished:price.oraclePublished===true,marketPriceOnChainVerified:price.onChainVerified===true,
   priceUnavailableReason:price.unavailableReason||null,
-  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
+  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),
+  usdValueExact:raw==null||decimals==null?null:formatUsdValueExact(raw,decimals,price.priceUsd)
  });
 });
 
@@ -683,7 +696,8 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      priceUnavailableReason:price.unavailableReason||null,
      rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
      balanceReadSource:balanceResult.source,
-     balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd)
+     balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd),
+     usdValueExact:formatUsdValueExact(balanceResult.raw,decimals,price.priceUsd)
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
