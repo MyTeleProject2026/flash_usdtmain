@@ -69,6 +69,7 @@ async function main() {
 
   let config;
   let webClient = null;
+  let rpcHeaders = {};
   try {
     config = getNetworkConfig("mainnet");
     const mainnetSelected = /mainnet/i.test(String(config.network)) || /^tron$/i.test(String(config.network));
@@ -80,15 +81,15 @@ async function main() {
 
   if (config) {
     try {
-      const headers = getProviderHeaders(config.network, config.fullHost);
+      rpcHeaders = getProviderHeaders(config.network, config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
         network: config.network, configuredChainId: config.chainId,
         rpcUrl: config.fullHost,
         jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
-        headers
+        headers: rpcHeaders
       });
       record("TRON RPC chain identity", true, `Connected to ${chainIdentity.network} (${chainIdentity.chainId})`);
-      webClient = new TronWeb({ fullHost: config.fullHost, headers });
+      webClient = new TronWeb({ fullHost: config.fullHost, headers: rpcHeaders });
     } catch (error) {
       record("TRON RPC chain identity", false, error.message);
     }
@@ -100,7 +101,7 @@ async function main() {
     try {
       const web = webClient;
       if (privateKeyConfigured) {
-        const signerWeb = new TronWeb({ fullHost: config.fullHost, headers, privateKey: reporterPrivateKey });
+        const signerWeb = new TronWeb({ fullHost: config.fullHost, headers: rpcHeaders, privateKey: reporterPrivateKey });
         const derivedReporterAddress = signerWeb.defaultAddress.base58;
         const matchesConfiguredReporter = Boolean(derivedReporterAddress) &&
           signerWeb.address.toHex(derivedReporterAddress) === signerWeb.address.toHex(reporterAddress);
