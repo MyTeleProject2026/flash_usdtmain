@@ -218,6 +218,31 @@ export async function resolveTokenMarketPrice({
      onChainVerified: published?.onChainVerified === true
     };
    }
+   const fallback = discovery?.singleProviderFallback;
+   if (fallback && /^\\d+(?:\\.\\d+)?$/.test(String(fallback.marketPriceUsd || "")) &&
+       Number(fallback.marketPriceUsd) > 0 &&
+       Number(fallback.reserveUsd) >= 10000 &&
+       Number(fallback.volume24hUsd) >= 1000 &&
+       Number(fallback.transactions24h) >= 5) {
+    return {
+     priceUsd: String(fallback.marketPriceUsd),
+     priceUsdt: published?.priceUsdt || null,
+     source: published ? "dexscreener+vexa-price-oracle" : "dexscreener",
+     updatedAt: published?.updatedAt || new Date().toISOString(),
+     verificationLevel: "single_provider",
+     usdVerificationLevel: "single_provider",
+     independentSources: published
+      ? [...new Set([...(published.independentSources || []), "dexscreener"])]
+      : ["dexscreener"],
+     quoteCurrency: "USD",
+     oracleQuoteCurrency: published ? "USDT" : null,
+     poolAddress: fallback.poolAddress || null,
+     oraclePublished: published?.oraclePublished === true,
+     oracleEligible: false,
+     onChainVerified: published?.onChainVerified === true,
+     unavailableReason: "USD market quote is from one provider only; cross-provider verification is unavailable"
+    };
+   }
    discoveryError = discovery?.unavailableReason || "No direct USDT pool passed independent market-data checks";
   } catch (error) {
    discoveryError = error?.message || "Independent market-data discovery failed";
