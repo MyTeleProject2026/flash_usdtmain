@@ -50,9 +50,16 @@ async function main() {
     ? factories.filter(item => String(item?.network || "").toLowerCase() === "mainnet" &&
       validTronAddress(item?.factoryAddress))
     : [];
-  const uniqueFactories = new Set(mainnetFactories.map(item => item.factoryAddress.toLowerCase()));
-  record("Distinct configured Mainnet factory addresses", uniqueFactories.size >= 2,
-    `${uniqueFactories.size} syntactically valid distinct address(es); bytecode and pair mappings are checked separately`);
+  const factoryByHex = new Map();
+  for (const item of mainnetFactories) {
+    try {
+      const hex = new TronWeb().address.toHex(String(item.factoryAddress)).toLowerCase();
+      factoryByHex.set(hex, String(item.factoryAddress).trim());
+    } catch {}
+  }
+  const uniqueFactories = [...factoryByHex.values()];
+  record("Distinct configured Mainnet factory addresses", uniqueFactories.length >= 2,
+    `${uniqueFactories.length} syntactically valid distinct address(es); bytecode and pair mappings are checked separately`);
 
   record("Oracle contract address", validTronAddress(oracleAddress),
     oracleAddress ? "Address format accepted; deployed bytecode will be checked" : "TRON_ORACLE_CONTRACT_ADDRESS is missing");
@@ -106,7 +113,7 @@ async function main() {
           record("Canonical TRON USDT identity", false, error.message);
         }
       }
-      const factoryCodeResults = await Promise.all([...uniqueFactories].map(async address => {
+      const factoryCodeResults = await Promise.all(uniqueFactories.map(async address => {
         const code = await web.trx.getContract(address).catch(() => null);
         return { address, deployed: hasCode(code) };
       }));
