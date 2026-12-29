@@ -24,7 +24,9 @@ const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(valu
 async function main() {
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
   const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
-  const privateKeyConfigured = Boolean(String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim());
+  const reporterPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim();
+  const privateKeyConfigured = Boolean(reporterPrivateKey);
+  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).trim().toLowerCase() === "true";
   const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", "mainnet", "[]"));
   let factories = [];
 
@@ -63,10 +65,16 @@ async function main() {
 
   if (config && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
     try {
-      const web = new TronWeb({
-        fullHost: config.fullHost,
-        headers: getProviderHeaders(config.network, config.fullHost)
-      });
+      const headers = getProviderHeaders(config.network, config.fullHost);
+      const web = new TronWeb({ fullHost: config.fullHost, headers });
+      if (privateKeyConfigured) {
+        const signerWeb = new TronWeb({ fullHost: config.fullHost, headers, privateKey: reporterPrivateKey });
+        const derivedReporterAddress = signerWeb.defaultAddress.base58;
+        const matchesConfiguredReporter = Boolean(derivedReporterAddress) &&
+          signerWeb.address.toHex(derivedReporterAddress) === signerWeb.address.toHex(reporterAddress);
+        record("Reporter key/address match", matchesConfiguredReporter,
+          matchesConfiguredReporter ? "Protected reporter key derives the configured public reporter address" : "Reporter private key does not derive TRON_ORACLE_REPORTER_ADDRESS");
+      }
       const [oracleCode, usdtCode] = await Promise.all([
         web.trx.getContract(oracleAddress),
         web.trx.getContract(USDT_MAINNET)
@@ -93,8 +101,12 @@ async function main() {
         ]);
         const sourceCount = Number(minimumSources);
         const maxAge = Number(maxPriceAge);
-        record("Reporter authorization", authorized === true || String(authorized).toLowerCase() === "true",
-          authorized === true || String(authorized).toLowerCase() === "true" ? "Configured reporter is authorized" : "Configured reporter is not authorized by the oracle owner");
+        const reporterAuthorized = authorized === true || String(authorized).toLowerCase() === "true";
+        record("Reporter authorization", reporterAuthorized,
+          reporterAuthorized ? "Configured reporter is authorized" : "Configured reporter is not authorized by the oracle owner");
+        record("Reporter/owner separation", validTronAddress(owner) &&
+          web.address.toHex(owner) !== web.address.toHex(reporterAddress),
+          "Reporter signing account must be separate from the oracle owner");
         record("Oracle policy", Number.isInteger(sourceCount) && sourceCount >= 2 && sourceCount <= 20 &&
           Number.isSafeInteger(maxAge) && maxAge >= 60 && maxAge <= 86400,
           `minimumSources=${sourceCount}; maxPriceAge=${maxAge}s`);
@@ -127,10 +139,9 @@ async function main() {
     transactionBroadcast: false,
     checks,
     reportingEnabled: String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() === "true",
-    readyForReporterDryRun: failed.length === 0 &&
-      String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() !== "true",
-    readyForPublication: failed.length === 0 &&
-      String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() === "true"
+    readyForReporterDryRun: failed.length === 0 && !reportingEnabled,
+    readyForActivation: failed.length === 0 && !reportingEnabled,
+    readyForPublication: failed.length === 0 && reportingEnabled
   }, null, 2));
   if (failed.length) process.exitCode = 1;
 }
