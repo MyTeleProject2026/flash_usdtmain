@@ -181,15 +181,16 @@ async function main() {
   for (const tokenAddress of tokens) {
     try {
       const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: config.network });
+      const discoveryCandidates = [...(discovery.pools || []), ...(discovery.dexOnlyPools || [])];
       const verification = await verifyUsdtPoolCandidatesOnChain({
         contractAddress: tokenAddress, network: config.network,
-        candidatePools: discovery.pools, tronWeb: web
+        candidatePools: discoveryCandidates, tronWeb: web
       });
       checkedTokens++;
       for (const pool of verification.pools.filter(item => item.verified)) {
         verifiedPools++;
         try {
-          const marketCandidate = discovery.pools.find(item =>
+          const marketCandidate = discoveryCandidates.find(item =>
             normalize(web, item.poolAddress) === normalize(web, pool.poolAddress));
           const marketSourceCount = marketCandidate?.independentSources?.length || 0;
           const result = await observePool({ web, tokenAddress, pool, block, marketSourceCount });
