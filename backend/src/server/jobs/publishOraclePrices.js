@@ -33,6 +33,11 @@ const ERC20_ABI = [{
   constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }],
   stateMutability: "view", type: "function"
 }];
+const USDT_IDENTITY_ABI = [
+  { constant: true, inputs: [], name: "name", outputs: [{ name: "", type: "string" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "symbol", outputs: [{ name: "", type: "string" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }], stateMutability: "view", type: "function" }
+];
 const MAX_TOKENS_PER_RUN = 100;
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
 const resultValue = (result, name, index) => result?.[name] ?? result?.[index];
@@ -114,6 +119,13 @@ async function main() {
   const hasCode = value => Boolean(value?.bytecode && !/^0x?0*$/.test(String(value.bytecode)));
   if (!hasCode(oracleCode)) throw new Error("Configured oracle contract has no deployed bytecode");
   if (!hasCode(usdtCode)) throw new Error("Canonical TRON USDT contract bytecode could not be verified on the configured Mainnet RPC");
+  const usdtIdentity = await web.contract(USDT_IDENTITY_ABI, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");
+  const [usdtName, usdtSymbol, usdtDecimals] = await Promise.all([
+    usdtIdentity.name().call(), usdtIdentity.symbol().call(), usdtIdentity.decimals().call()
+  ]);
+  if (String(usdtName).trim() !== "Tether USD" || String(usdtSymbol).trim().toUpperCase() !== "USDT" || Number(usdtDecimals) !== 6) {
+    throw new Error("Canonical TRON USDT contract metadata did not match the expected Tether USD / USDT / 6-decimal identity");
+  }
   const oracle = await web.contract(ORACLE_ABI, oracleAddress);
   const [authorized, paused, owner] = await Promise.all([
     oracle.reporters(reporterAddress).call(),
