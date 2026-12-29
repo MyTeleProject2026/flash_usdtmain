@@ -6,7 +6,7 @@ const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 // Render's TRON_DEX_FACTORY_ADDRESSES_JSON overrides this built-in read-only
 // verification target; the reporter still requires multiple verified factories.
 const DEFAULT_FACTORY_CONFIG = JSON.stringify([
-  { network: "mainnet", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY", dexId: "sunswap-v2" }
+  { network: "mainnet", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY" }
 ]);
 const FACTORY_ABI = [{
   constant: true, inputs: [{ name: "tokenA", type: "address" }, { name: "tokenB", type: "address" }],
@@ -135,11 +135,13 @@ export async function verifyUsdtPoolCandidatesOnChain({
     const candidateAddress = String(candidate?.poolAddress || "").trim();
     const candidateKey = addressKey(tronWeb, candidateAddress);
     const candidateDex = String(candidate?.dex || "").trim().toLowerCase();
-    if (!candidateKey || candidate?.eligible !== true || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
-      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or is missing a corroborated USDT quote and valid pair address" };
+    const onChainQuoteOnly = candidate?.onChainQuoteOnly === true;
+    if (!candidateKey || candidate?.eligible !== true ||
+        (!onChainQuoteOnly && (!candidate?.marketPriceUsdt || !candidate?.sourceAgreement))) {
+      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or lacks the required direct USDT quote and valid pair address" };
     }
-    const expectedPrice = Number(candidate.marketPriceUsdt);
-    if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
+    const expectedPrice = candidate?.marketPriceUsdt == null ? null : Number(candidate.marketPriceUsdt);
+    if (!onChainQuoteOnly && (!Number.isFinite(expectedPrice) || expectedPrice <= 0)) {
       return { poolAddress: candidateAddress, verified: false, reason: "Candidate market price is invalid" };
     }
 
@@ -176,8 +178,9 @@ export async function verifyUsdtPoolCandidatesOnChain({
           return { poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress, verified: false, reason: "On-chain USDT-side reserve is below the configured minimum" };
         }
         const onChainPriceUsdt = priceFromReserves({ reserveToken, reserveQuote: reserveUsdt, tokenDecimals, quoteDecimals: usdtDecimals });
-        const priceAgreement = withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
-        if (!priceAgreement) {
+        const priceAgreement = expectedPrice == null
+          ? null : withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
+        if (priceAgreement === false) {
           return {
             poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
             verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : String(onChainPriceUsdt),
@@ -193,8 +196,9 @@ export async function verifyUsdtPoolCandidatesOnChain({
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
           reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
           onChainPriceUsdt: String(onChainPriceUsdt),
-          marketPriceUsdt: String(expectedPrice),
-          priceDeviationPct: String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
+          marketPriceUsdt: expectedPrice == null ? null : String(expectedPrice),
+          priceDeviationPct: expectedPrice == null ? null : String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
+          onChainQuoteOnly,
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
