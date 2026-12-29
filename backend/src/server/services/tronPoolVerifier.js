@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import { getNetworkEnvValue } from "./tronService.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+// Official current SunSwap V2 Mainnet factory from SUN.io's contract registry.
+// Render's TRON_DEX_FACTORY_ADDRESSES_JSON overrides this built-in read-only
+// verification target; the reporter still requires multiple verified factories.
+const DEFAULT_FACTORY_CONFIG = JSON.stringify([
+  { network: "mainnet", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY" },
+  { network: "tron", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY" }
+]);
 const FACTORY_ABI = [{
   constant: true, inputs: [{ name: "tokenA", type: "address" }, { name: "tokenB", type: "address" }],
   name: "getPair", outputs: [{ name: "pair", type: "address" }],
@@ -47,13 +54,13 @@ const withinDeviation = (a, b, maxPct) =>
   Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 &&
   Math.abs(a - b) / ((a + b) / 2) * 100 <= maxPct;
 
-function parseFactories(raw, network, web) {
+function parseFactories(raw, network, web, profileNetwork = network) {
   let entries;
   try { entries = JSON.parse(String(raw || "[]")); }
   catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(entries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
   return entries.filter(entry => entry && typeof entry === "object" &&
-    String(entry.network || "").toLowerCase() === String(network).toLowerCase() &&
+    [String(network).toLowerCase(), String(profileNetwork).toLowerCase()].includes(String(entry.network || "").toLowerCase()) &&
     web.isAddress(String(entry.factoryAddress || "")) &&
     (!entry.dexId || typeof entry.dexId === "string"))
     .map(entry => ({
@@ -68,7 +75,7 @@ function parseFactories(raw, network, web) {
  * operator configuration; no aggregator-provided address is trusted by itself.
  */
 export async function verifyUsdtPoolCandidatesOnChain({
-  contractAddress, network, candidatePools = [], tronWeb = null,
+  contractAddress, network, profileNetwork = network, candidatePools = [], tronWeb = null,
   factoryConfigJson = null, maxPriceDeviationPct = 5, minimumUsdtReserve = "5000"
 }) {
   const isMainnet = /mainnet/i.test(String(network)) || /^tron$/i.test(String(network));
@@ -85,16 +92,17 @@ export async function verifyUsdtPoolCandidatesOnChain({
   if (!targetKey || !usdtKey || targetKey === usdtKey) throw new Error("Invalid token or USDT contract address");
 
   const rawFactories = factoryConfigJson == null
-    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, "[]")
+    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, DEFAULT_FACTORY_CONFIG)
     : factoryConfigJson;
-  const factories = parseFactories(rawFactories, network, tronWeb).slice(0, MAX_FACTORIES);
+  const factories = parseFactories(rawFactories, network, tronWeb, profileNetwork).slice(0, MAX_FACTORIES);
   const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
   const cacheKey = createHash("sha256").update(JSON.stringify({
-    network: String(network).toLowerCase(), targetKey, factories,
+    network: String(network).toLowerCase(), profileNetwork: String(profileNetwork).toLowerCase(), targetKey, factories,
     providerIdentity: tronWeb.fullNode?.host || tronWeb.fullHost || "default-provider",
     candidates: candidates.map(item => ({
       poolAddress: item?.poolAddress || null, dex: item?.dex || null,
       eligible: item?.eligible === true, sourceAgreement: item?.sourceAgreement === true,
+      onChainQuoteOnly: item?.onChainQuoteOnly === true,
       marketPriceUsdt: item?.marketPriceUsdt || null
     })),
     maxPriceDeviationPct, minimumUsdtReserve
@@ -129,11 +137,13 @@ export async function verifyUsdtPoolCandidatesOnChain({
     const candidateAddress = String(candidate?.poolAddress || "").trim();
     const candidateKey = addressKey(tronWeb, candidateAddress);
     const candidateDex = String(candidate?.dex || "").trim().toLowerCase();
-    if (!candidateKey || candidate?.eligible !== true || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
-      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or is missing a corroborated USDT quote and valid pair address" };
+    const onChainQuoteOnly = candidate?.onChainQuoteOnly === true;
+    if (!candidateKey || candidate?.eligible !== true ||
+        (!onChainQuoteOnly && (!candidate?.marketPriceUsdt || !candidate?.sourceAgreement))) {
+      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or lacks the required direct USDT quote and valid pair address" };
     }
-    const expectedPrice = Number(candidate.marketPriceUsdt);
-    if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
+    const expectedPrice = candidate?.marketPriceUsdt == null ? null : Number(candidate.marketPriceUsdt);
+    if (!onChainQuoteOnly && (!Number.isFinite(expectedPrice) || expectedPrice <= 0)) {
       return { poolAddress: candidateAddress, verified: false, reason: "Candidate market price is invalid" };
     }
 
@@ -170,8 +180,9 @@ export async function verifyUsdtPoolCandidatesOnChain({
           return { poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress, verified: false, reason: "On-chain USDT-side reserve is below the configured minimum" };
         }
         const onChainPriceUsdt = priceFromReserves({ reserveToken, reserveQuote: reserveUsdt, tokenDecimals, quoteDecimals: usdtDecimals });
-        const priceAgreement = withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
-        if (!priceAgreement) {
+        const priceAgreement = expectedPrice == null
+          ? null : withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
+        if (priceAgreement === false) {
           return {
             poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
             verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : String(onChainPriceUsdt),
@@ -187,8 +198,9 @@ export async function verifyUsdtPoolCandidatesOnChain({
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
           reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
           onChainPriceUsdt: String(onChainPriceUsdt),
-          marketPriceUsdt: String(expectedPrice),
-          priceDeviationPct: String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
+          marketPriceUsdt: expectedPrice == null ? null : String(expectedPrice),
+          priceDeviationPct: expectedPrice == null ? null : String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
+          onChainQuoteOnly,
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };

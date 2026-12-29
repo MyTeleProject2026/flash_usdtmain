@@ -15,7 +15,12 @@ const keys = [
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
   "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
-  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON"
+  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON","TRON_FULL_HOST","TRON_REST_API_URL",
+  "SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_API_KEY","SWIFTNODES_API_KEY",
+  "SWIFTNODES_TRON_API_KEY_HEADER","SWIFTNODES_API_KEY_HEADER",
+  "TRON_EDGE_LAB_RPC_URL","TRON_EDGE_LAB_API_URL","TRON_EDGE_LAB_REST_API_URL","TRON_EDGE_LAB_HISTORY_API_URL",
+  "TRON_EDGE_LAB_API_KEY","TRON_EDGE_LAB_API_KEY_HEADER",
+  "TRON_EDGE_LAB_HISTORY_API_KEY","TRON_EDGE_LAB_HISTORY_API_KEY_HEADER"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -125,10 +130,14 @@ test("malformed network profile JSON is rejected rather than silently ignored", 
   assert.throws(() => getNetworkConfig(), /TRON_NETWORKS_JSON must contain a valid JSON array/);
 }));
 
-test("fails closed when the active network is disabled or required RPC/chain values are absent", () => {
+test("fails closed when explicitly disabled or RPC is missing, but permits read-only access without chain ID", () => {
   withEnv({...base, TRON_NETWORK_ENABLED:"false"}, () => assert.throws(() => getNetworkConfig(), /TRON_NETWORK_ENABLED/));
   withEnv({...base, TRON_RPC_URL:""}, () => assert.throws(() => getNetworkConfig(), /TRON_RPC_URL/));
-  withEnv({...base, TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(), /TRON_CHAIN_ID/));
+  withEnv({...base, TRON_CHAIN_ID:""}, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.chainId, null);
+    assert.equal(config.fullHost, "https://rpc.operator.example");
+  });
 });
 
 test("separate REST account provider uses history credentials and never leaks RPC credentials", () => withEnv({
@@ -283,6 +292,45 @@ test("legacy provider-specific keys stay ignored while suffixed profile credenti
 }, () => {
   assert.deepEqual(getProviderHeaders("mainnet", "https://rpc.operator.example"), {});
   assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {"TRON-PRO-API-KEY":"legacy-history-secret"});
+}));
+
+test("custom profile Render settings override profile JSON endpoints and credentials", () => withEnv({
+  TRON_NETWORK: "edge-lab",
+  TRON_CHAIN_ID: "render-chain-id",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "edge-lab",
+    chainId: "profile-chain-id",
+    rpcUrl: "https://profile-rpc.example",
+    apiUrl: "https://profile-api.example",
+    historyApiUrl: "https://profile-history.example",
+    apiKey: "profile-rpc-secret",
+    apiKeyHeader: "X-Profile-RPC-Key",
+    historyApiKey: "profile-history-secret",
+    historyApiKeyHeader: "X-Profile-History-Key"
+  }]),
+  TRON_EDGE_LAB_RPC_URL: "https://render-rpc.example",
+  TRON_EDGE_LAB_REST_API_URL: "https://render-rest.example",
+  TRON_EDGE_LAB_HISTORY_API_URL: "https://render-history.example",
+  TRON_EDGE_LAB_API_KEY: "render-rpc-secret",
+  TRON_EDGE_LAB_API_KEY_HEADER: "X-Render-RPC-Key",
+  TRON_EDGE_LAB_HISTORY_API_KEY: "render-history-secret",
+  TRON_EDGE_LAB_HISTORY_API_KEY_HEADER: "X-Render-History-Key"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "edge-lab");
+  assert.equal(config.chainId, "render-chain-id", "Render chain ID must override the profile JSON default");
+  assert.equal(config.fullHost, "https://render-rpc.example");
+  assert.equal(config.apiUrl, "https://render-rest.example");
+  assert.equal(config.historyApiUrl, "https://render-history.example");
+  assert.deepEqual(
+    getProviderHeaders("edge-lab", config.fullHost),
+    { "X-Render-RPC-Key": "render-rpc-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders("edge-lab", config.historyApiUrl, "history"),
+    { "X-Render-History-Key": "render-history-secret" }
+  );
+  assert.equal(getAvailableNetworkProfiles()[0].enabled, true);
 }));
 
 test("history endpoint missing returns an actionable 503 before cache-key construction", async () => withEnvAsync({
@@ -613,4 +661,75 @@ test("falls back to account summary when the provider does not implement the TRC
   } finally {
     globalThis.fetch=oldFetch;
   }
+}));
+
+
+test("accepts arbitrary Render network profiles and their own RPC, REST, history, and API-key settings", () => withEnv({
+  TRON_NETWORK: "custom-edge-profile",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "custom-edge-profile",
+    rpcUrl: "https://rpc.custom-provider.example/rpc/tron",
+    apiUrl: "https://api.custom-provider.example/v1",
+    historyApiUrl: "https://history.custom-provider.example/v1",
+    apiKey: "rpc-profile-secret",
+    apiKeyHeader: "X-Custom-RPC-Key",
+    historyApiKey: "history-profile-secret",
+    historyApiKeyHeader: "X-Custom-History-Key"
+  }])
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "custom-edge-profile");
+  assert.equal(config.fullHost, "https://rpc.custom-provider.example/rpc/tron");
+  assert.equal(config.apiUrl, "https://api.custom-provider.example/v1");
+  assert.equal(config.historyApiUrl, "https://history.custom-provider.example/v1");
+  assert.equal(config.chainId, null);
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.fullHost, "rpc"),
+    { "X-Custom-RPC-Key": "rpc-profile-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.historyApiUrl, "history"),
+    { "X-Custom-History-Key": "history-profile-secret" }
+  );
+}));
+
+test("accepts read-only legacy RPC configuration without TRON_CHAIN_ID or an explicit enable flag", () => withEnv({
+  TRON_NETWORK: "operator-custom-chain",
+  TRON_RPC_URL: "https://rpc.operator-custom.example/path",
+  TRON_API_URL: "https://api.operator-custom.example/v1"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "operator-custom-chain");
+  assert.equal(config.fullHost, "https://rpc.operator-custom.example/path");
+  assert.equal(config.apiUrl, "https://api.operator-custom.example/v1");
+  assert.equal(config.chainId, null);
+}));
+
+test("requires TRON_CHAIN_ID before enabling transaction preparation on a read-only profile", () => withEnv({
+  TRON_NETWORK: "operator-custom-chain",
+  TRON_RPC_URL: "https://rpc.operator-custom.example",
+  TRON_NETWORK_ENABLED: "true",
+  TRON_TRANSFER_ENABLED: "true"
+}, () => {
+  assert.throws(
+    () => assertNetworkWritesEnabled("transfer"),
+    /Set TRON_CHAIN_ID.*before preparing transactions/
+  );
+}));
+
+
+test("accepts existing SwiftNodes RPC, REST URL, API key, and provider header variables", () => withEnv({
+  TRON_NETWORK: "swift-provider-profile",
+  SWIFTNODES_TRON_RPC_URL: "https://rpc.swiftnodes.io/rpc/tron",
+  TRON_REST_API_URL: "https://api.swiftnodes.io/v1",
+  SWIFTNODES_API_KEY: "swift-provider-secret",
+  SWIFTNODES_API_KEY_HEADER: "x-api-key"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.fullHost, "https://rpc.swiftnodes.io/rpc/tron");
+  assert.equal(config.apiUrl, "https://api.swiftnodes.io/v1");
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.fullHost),
+    { "x-api-key": "swift-provider-secret" }
+  );
 }));

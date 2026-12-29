@@ -24,6 +24,8 @@ The current reporter computes a deterministic SHA-256 digest over the network, t
 
 The contract is source code only. It has not been compiled, audited, deployed, verified, or funded. Mainnet deployment and reporter authorization require an explicitly approved TRON signing account and transaction fees. Do not place a wallet seed phrase or private key in the application repository or ordinary application environment.
 
+Before observation collection or publication, the backend verifies the configured RPC's live `eth_chainId` response. TRON Mainnet is `0x2b6653dc` (decimal `728126428`); Nile is `0xcd8690dc`; Shasta is `0x94a9059e`. If a provider exposes JSON-RPC on a non-default URL, configure `TRON_JSON_RPC_URL`. A profile name or configured chain ID alone is not accepted as proof of network identity.
+
 ## Integration
 
 Integrators should use the deployed contract address and ABI:
@@ -38,13 +40,13 @@ A positive answer means the oracle has a current reporter-published quote. It do
 The backend exposes unauthenticated, read-only endpoints for integrators:
 
 - `GET /api/token/market-price/:contractAddress?network=mainnet`
-  Returns an exact-contract GeckoTerminal market quote when available. The value is USD-denominated provider data, not an oracle publication and not a guarantee of redemption.
+  Returns separate `marketPriceUsd` and `marketPriceUsdt` fields when each is available. `marketPriceUsd` is USD-denominated market-provider data; `marketPriceUsdt` is the USDT-denominated quote. When a fresh VexaPriceOracle answer exists, it is exposed only as `marketPriceUsdt` and is never copied into the USD field. Neither quote guarantees redemption or backing.
 - `GET /api/token/market-pools/:contractAddress?network=mainnet`
   Returns direct TRON USDT pool candidates, pool liquidity, 24-hour volume, activity, trade freshness, and a candidate price converted from the pool's USD marks into USDT using the paired USDT quote-token USD mark.
 
-The pool-discovery service now queries GeckoTerminal and DEX Screener independently. A candidate is accepted only when both providers report the same direct TRON-USDT pair address, prices agree within 5%, and the stricter of the two liquidity, volume, and transaction observations passes policy. A provider failure, missing pair match, stale GeckoTerminal trade, or price disagreement rejects the candidate. This is independent API corroboration, not cryptographic proof: both aggregators may ultimately rely on overlapping upstream indexers, and their pool metadata can be wrong or manipulated. The API therefore continues to report `oracleEligible: false`. Before publication, the reporter must independently verify the pair's factory, token addresses, reserves, and pool implementation directly against TRON Mainnet state, then apply manipulation-resistant weighting and deviation controls.
+The pool-discovery service queries GeckoTerminal and DEX Screener independently. When both providers report the same direct TRON-USDT pair, prices agree within 5%, and the stricter liquidity, volume, transaction and freshness checks pass, the candidate receives dual-provider corroboration. If GeckoTerminal is unavailable (including HTTP 429), DEX Screener candidates that meet liquidity, volume and activity thresholds are retained without a market USD/USDT quote. These DEX-only candidates are not treated as dual-provider market data: the backend must independently verify the exact factory/pair identity, canonical USDT address, deployed pair bytecode, and live reserves on-chain, then derive the USDT-per-token quote from those reserves. The UI labels that result as cross-verified by the market-discovery source plus on-chain pair state, and does not invent a USD price from USDT parity. Both modes remain ineligible for oracle publication until the reporter's multi-factory TWAP requirements pass.
 
-The public market-pools endpoint now also performs a direct read-only verification pass when an operator has configured audited V2-compatible factory contracts in `TRON_DEX_FACTORY_ADDRESSES_JSON`. Each entry must identify its network and factory address, with an optional DEX identifier, for example `[{"network":"mainnet","factoryAddress":"T...","dexId":"sunswap"}]`. The verifier calls each configured factory's `getPair(token, canonical USDT)`, requires the returned pair address to match the candidate, reads the pair's token0/token1 and reserves, confirms deployed bytecode, reads both token decimals, checks the on-chain USDT reserve floor, and compares the reserve-derived spot price with the corroborated quote. The endpoint reports these checks under `onChainVerification`; it still hard-codes `oracleEligible: false` because a verified pool read is not yet a protected reporter or a manipulation-resistant oracle.
+The public market-pools endpoint performs a direct read-only verification pass using V2-compatible factory contracts in `TRON_DEX_FACTORY_ADDRESSES_JSON`. If that variable is absent, the verifier uses the current official SunSwap V2 Mainnet factory `TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY` published in the [SUN.io contract registry](https://docs.sun.io/protocols/sunswap-v2/reference/contract/). An explicit Render value overrides the built-in default. Each configured entry identifies its network and factory address, with an optional DEX identifier, for example `[{"network":"mainnet","factoryAddress":"T...","dexId":"sunswap-v2"}]`. The verifier calls each configured factory's `getPair(token, canonical USDT)`, requires the returned pair address to match the candidate, reads the pair's token0/token1 and reserves, confirms deployed bytecode, reads both token decimals, checks the on-chain USDT reserve floor, and compares the reserve-derived spot price with the corroborated quote. The endpoint reports these checks under `onChainVerification`; it still hard-codes `oracleEligible: false` because a verified pool read is not yet a protected reporter or a manipulation-resistant oracle.
 
 GeckoTerminal's public API is rate-limited and cached. The backend caches pool discovery responses for 60 seconds. The initial pool eligibility policy requires at least USD 10,000 liquidity, USD 1,000 24-hour volume, five 24-hour trades, and a trade observed within 24 hours. These are conservative starting thresholds, not a guarantee against manipulation; review and tune them before Mainnet oracle publication.
 
@@ -65,7 +67,8 @@ Example response fields: `priceUsdtPerToken`, `answerRaw`, `updatedAt`, `sourceC
 ## What is not complete yet
 
 - Confirmed operation against audited, genuinely independent Mainnet DEX factories and live market pools.
-- Reporter execution and transaction/retry reconciliation against a deployed Nile oracle, followed by independent security review.
+- Nile deployment and contract-behavior testing with a dedicated test owner/reporter. The current observation collector, pool verifier, and publisher are deliberately Mainnet-only because their quote-token and factory policy is bound to canonical Mainnet USDT; full testnet reporter integration needs a separate Nile USDT/pool fixture and explicit network-aware oracle configuration.
+- A live publication/retry reconciliation drill against a deployed oracle, followed by independent contract and economic-security review.
 - Dedicated reporter key custody, operational monitoring/alerting, and documented incident response.
 - Nile deployment and upgrade/recovery drills, independent contract and economic-security audit, then separately approved Mainnet deployment.
 - Explorer-specific integrations. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
@@ -86,7 +89,7 @@ This is still a market-data candidate service, not a price oracle publication sy
 
 The backend now includes a pure Uniswap-V2-compatible cumulative-price TWAP calculator at backend/src/server/services/v2Twap.js. It handles Q112.112 cumulative prices, uint32 timestamp rollover, uint256 cumulative rollover, token/quote decimal normalization, and strict observation-window bounds. It also provides a median helper for multiple already-verified pool TWAPs.
 
-This calculator is deliberately not wired into oracleEligible or the reporter yet. It requires two durable, independently timestamped on-chain cumulative observations per verified pool, collected at least 30 minutes apart, plus a policy that rejects stale observations, shallow pools, source overlap, and excessive pool-to-pool deviation. Until persistent observation storage, live TRON pair compatibility checks, and reporter controls are implemented and tested, the public API must continue to return oracleEligible: false.
+The calculator is now used by the persistent observation collector and protected publisher. Observations are collected at least 5 minutes apart; a publishable pool TWAP requires at least a 30-minute window and no more than 24 hours. Aggregation rejects stale observations, duplicate pools, fewer than two distinct configured factory contracts, and excessive pool-to-pool deviation. The public API continues to report `oracleEligible: false` for market discovery and pool verification responses; only a successful on-chain oracle read is described as published.
 
 The Solidity oracle now also rejects token addresses without deployed code, refuses observations that are not strictly newer than the previous update, protects the uint80 round counter from overflow, and treats invalidated/zero-answer records as stale in getPrice.
 
@@ -98,11 +101,11 @@ A scheduled backend worker now persists TRON Mainnet V2 cumulative-price observa
 - Model: `backend/src/server/models/OracleObservation.js`.
 - Worker: `backend/src/server/jobs/collectOracleObservations.js`.
 - Run command from the backend directory: `npm run oracle:observe`.
-- Recommended Render Cron schedule: every 10 minutes (`*/10 * * * *`).
+- Recommended Render Cron schedule: run `npm run oracle:cycle` every 5 minutes (`*/5 * * * *`). The cycle always runs publication after collection, so one token's collection failure does not prevent mature observations for other tokens from being published.
 - The worker reads the current Mainnet block, discovers eligible direct USDT pools, requires the configured factory to return the exact candidate pair, and reads the pair's cumulative-price accumulator and reserves.
 - It stores observations keyed by network, token, pool, and block. When an observation at least 30 minutes older is available, it calculates and stores that pool's V2 cumulative-price TWAP. Observation windows longer than 24 hours are not accepted.
 - The worker is read-only with respect to TRON. It does not sign transactions, publish prices, authorize a reporter, or change oracle contract state.
-- It scans up to 100 distinct tokens per run from the configured token registry and user-registered Mainnet custom tokens. This limit is deliberate to bound provider and database load.
+- It scans all distinct token contracts from the active Render profile's configured token registry, saved custom-token lists, and indexed TRC-20 holdings for registered wallet addresses. Contracts are deduplicated by normalized address and the canonical USDT contract itself is excluded from publication.
 
 Before enabling the Render Cron Job, configure a genuine, independently checked V2-compatible Mainnet factory in `TRON_DEX_FACTORY_ADDRESSES_JSON`, ensure the backend's existing MongoDB and TRON Mainnet provider settings work, and confirm that the configured factory ABI is compatible with the selected DEX. A missing or invalid factory configuration produces no verified pool observations.
 
@@ -111,16 +114,16 @@ This worker is an observation-collection milestone, not a completed oracle repor
 
 ## Multi-pool TWAP aggregation policy
 
-The backend now includes a pure reporter-readiness filter at `backend/src/server/services/oracleTwapAggregation.js`. It accepts only persisted Mainnet observations marked as on-chain verified and carrying two-provider market-data corroboration. It rejects stale/future observations, invalid TWAP windows, duplicate pools, and pools whose TWAP deviates more than the configured median threshold. It requires at least two distinct factory contract addresses and two surviving pools before returning `eligibleForReporter: true`.
+The backend now includes a pure reporter-readiness filter at `backend/src/server/services/oracleTwapAggregation.js`. It accepts only persisted Mainnet observations marked as on-chain verified and carrying at least one market-discovery source. Dual-provider corroboration is retained when available; during a GeckoTerminal outage, on-chain reserve-derived quotes can be collected from DEX-only candidates. Oracle publication still requires the configured minimum number of distinct factory contracts, fresh TWAPs, and re-verification immediately before signing. It rejects stale/future observations, invalid TWAP windows, duplicate pools, and pools whose TWAP deviates more than the configured median threshold. It requires at least two distinct factory contract addresses and two surviving pools before returning `eligibleForReporter: true`.
 
-The aggregator returns a median price scaled by 1e18 plus the accepted pool/factory provenance. It deliberately returns `oracleEligible: false`: it is not connected to a signer or the Solidity contract, and two distinct factory addresses do not by themselves prove economic independence. Before publication, a reviewer must validate the venues, factory ownership, pool liquidity/depth, provider overlap, and the reporter's key custody and operational controls.
+The aggregator returns a median price scaled by 1e18 plus the accepted pool/factory provenance. It deliberately returns `oracleEligible: false`: it is not connected to a signer or the Solidity contract, and distinct factory addresses still require protocol ownership, liquidity-depth, and economic-independence review. Before publication, a reviewer must validate the venues, factory ownership, pool liquidity/depth, provider overlap, and the reporter's key custody and operational controls.
 
 
 ## Disabled-by-default protected reporter
 
 A separate reporter worker is now available at `backend/src/server/jobs/publishOraclePrices.js`:
 
-- Command: `npm run oracle:publish` from the backend directory.
+- Command: `npm run oracle:publish` from the backend directory, or use the combined scheduled command `npm run oracle:cycle` to collect observations and then publish every eligible token in one cycle.
 - It is disabled unless `TRON_ORACLE_REPORTING_ENABLED=true` is explicitly set.
 - It requires a deployed TRON Mainnet oracle address and a dedicated reporter private key supplied only as a backend/Cron secret. Never put the key in Flutter, Git, logs, or a public API.
 - Before signing, it checks that the oracle has deployed bytecode, the configured signer is authorized by the contract, the contract's minimum source and freshness policies are valid, and the token has a callable decimals method.

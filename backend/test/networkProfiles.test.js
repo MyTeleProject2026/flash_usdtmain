@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getNetworkConfig, getAvailableNetworkProfiles, getProviderHeaders, assertNetworkWritesEnabled } from "../src/server/services/tronService.js";
 
-const keys = ["TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER","TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED","TRON_TRANSFER_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_NETWORKS_JSON","TRON_MAINNET_TRANSFER_ENABLED","TRON_NILE_TRANSFER_ENABLED","TRON_MAINNET_TRX_TRANSFER_ENABLED","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_API_KEY"];
+const keys = ["TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID","TRON_RPC_URL","TRON_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER","TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_CONTRACT_ADDRESS","TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED","TRON_TRANSFER_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ENABLED","TRON_NETWORKS_JSON","TRON_MAINNET_TRANSFER_ENABLED","TRON_NILE_TRANSFER_ENABLED","TRON_MAINNET_TRX_TRANSFER_ENABLED","TRON_NILE_NETWORK_ENABLED","TRON_NETWORK_ENABLED_NILE","SWIFTNODES_TRON_RPC_URL","SWIFTNODES_API_KEY"];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -53,10 +53,14 @@ test("malformed profile JSON is rejected instead of silently ignored", () => wit
   assert.throws(()=>getNetworkConfig(),/valid JSON array/);
 }));
 
-test("fails closed when the single network is disabled or RPC/chain identity is missing", () => {
+test("fails closed when explicitly disabled or RPC is missing, but permits read-only access without chain ID", () => {
   withEnv({...base,TRON_NETWORK_ENABLED:"false"}, () => assert.throws(() => getNetworkConfig(),/TRON_NETWORK_ENABLED/));
   withEnv({...base,TRON_RPC_URL:""}, () => assert.throws(() => getNetworkConfig(),/TRON_RPC_URL/));
-  withEnv({...base,TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(),/TRON_CHAIN_ID/));
+  withEnv({...base,TRON_CHAIN_ID:""}, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.chainId, null);
+    assert.equal(config.fullHost, "https://rpc.operator.example");
+  });
 });
 
 test("generic provider credentials work regardless of provider hostname", () => withEnv({...base,TRON_API_KEY:"provider-secret",TRON_API_KEY_HEADER:"X-Provider-Key"}, () => {
@@ -95,4 +99,19 @@ test("each network profile can independently allow or deny the same write action
 }));
 test("network-specific Render switches override generic write switches", () => withEnv({...base,TRON_NETWORK:"mainnet",TRON_WRITES_ENABLED:"false",TRON_TRANSFER_ENABLED:"false",TRON_MAINNET_TRANSFER_ENABLED:"true"}, () => {
   assert.doesNotThrow(()=>assertNetworkWritesEnabled("transfer","mainnet"));
+}));
+
+
+test("an explicit global disable switch cannot be overridden by a profile enable switch", () => withEnv({
+  TRON_NETWORK: "nile",
+  TRON_NETWORK_ENABLED: "false",
+  TRON_NILE_NETWORK_ENABLED: "true",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "nile",
+    enabled: true,
+    rpcUrl: "https://nile.rpc.example"
+  }])
+}, () => {
+  assert.throws(() => getNetworkConfig(), /disabled by explicit configuration/);
+  assert.equal(getAvailableNetworkProfiles()[0].enabled, false);
 }));

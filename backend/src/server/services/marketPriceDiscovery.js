@@ -6,6 +6,27 @@ const numeric = value => {
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
+const decimalString = value => {
+  const raw = String(value ?? "").trim();
+  const match = raw.match(/^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+  if (!match) return null;
+  const whole = match[1];
+  const fraction = match[2] || "";
+  const exponent = Number(match[3] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 60) return null;
+  const digits = whole + fraction;
+  const position = whole.length + exponent;
+  const expanded = position <= 0
+    ? "0." + "0".repeat(-position) + digits
+    : position >= digits.length
+      ? digits + "0".repeat(position - digits.length)
+      : digits.slice(0, position) + "." + digits.slice(position);
+  const [integerPart, fractionalPart = ""] = expanded.split(".");
+  const cleanInteger = integerPart.replace(/^0+(?=\d)/, "");
+  const cleanFraction = fractionalPart.replace(/0+$/, "");
+  const result = cleanFraction ? cleanInteger + "." + cleanFraction : cleanInteger;
+  return /^\d+(?:\.\d+)?$/.test(result) && Number(result) > 0 ? result : null;
+};
 const normalizeAddress = value => String(value || "").trim().toLowerCase();
 const relationshipAddress = (row, name) => {
   const id = row?.relationships?.[name]?.data?.id;
@@ -90,6 +111,7 @@ async function readDexScreenerPools({ address, fetchImpl }) {
       dex: row.dexId || null,
       baseTokenAddress: base, quoteTokenAddress: quote,
       priceUsd: numeric(row.priceUsd),
+      priceUsdRaw: String(row.priceUsd ?? ""),
       reserveUsd: numeric(row.liquidity?.usd),
       volume24hUsd: numeric(row.volume?.h24),
       transactions24h: txCount,
@@ -155,6 +177,36 @@ export async function discoverUsdtPoolCandidates({
   }
   pools.sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0));
   const eligiblePools = pools.filter(pool => pool.eligible);
+  // Keep every active, sufficiently liquid direct TRON/USDT DEX candidate
+  // for independent factory, pair identity and reserve verification. This
+  // path also covers GeckoTerminal 429s, missing listings, stale listings and
+  // disagreement between indexers. It carries no indexer-supplied price:
+  // the quote is derived from live on-chain reserves after factory validation.
+  const dexOnlyPools = dex
+    .filter(pool => pool.poolKey && Number(pool.reserveUsd) >= 10_000 &&
+      Number(pool.volume24hUsd) >= 1_000 && Number(pool.transactions24h) >= 5 &&
+      Boolean(pool.poolAddress))
+    .sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0))
+    .map(pool => ({
+      poolAddress: pool.poolAddress,
+      dex: pool.dex,
+      baseTokenAddress: pool.baseTokenAddress,
+      quoteTokenAddress: pool.quoteTokenAddress,
+      marketPriceUsd: null,
+      marketPriceUsdt: null,
+      reserveUsd: pool.reserveUsd,
+      volume24hUsd: pool.volume24hUsd,
+      transactions24h: pool.transactions24h,
+      independentSources: ["dexscreener"],
+      sourceAgreement: false,
+      eligible: true,
+      onChainQuoteOnly: true,
+      eligibilityPolicy: {
+        minimumReserveUsd: 10_000, minimumVolume24hUsd: 1_000,
+        minimumTransactions24h: 5, requiresOnChainReserveVerification: true
+      }
+    }));
+
   const value = {
     source: "geckoterminal+dexscreener",
     sourceCount: geckoResult.status === "fulfilled" && dexResult.status === "fulfilled" ? 2 : 1,
@@ -166,6 +218,7 @@ export async function discoverUsdtPoolCandidates({
     marketPriceUsd: eligiblePools.length ? eligiblePools[0].marketPriceUsd : null,
     marketPriceUsdt: eligiblePools.length ? eligiblePools[0].marketPriceUsdt : null,
     pools,
+    dexOnlyPools,
     providerStatus: {
       geckoterminal: geckoResult.status === "fulfilled" ? "ok" : "unavailable",
       dexscreener: dexResult.status === "fulfilled" ? "ok" : "unavailable"

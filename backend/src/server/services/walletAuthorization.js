@@ -50,7 +50,8 @@ export function validatePreparedWalletAuthorization({
   if (!prepared || prepared.status !== "prepared" ||
       String(prepared.txID).toLowerCase() !== String(transaction.txID).toLowerCase() ||
       prepared.signerAddress !== loginAddress ||
-      prepared.network !== network || prepared.chainId !== chainId ||
+      prepared.network !== network ||
+      prepared.chainId !== chainId ||
       !prepared.expiresAt || new Date(prepared.expiresAt).getTime() <= now) {
     reject(403, "Transaction was not prepared for this account, wallet and network, or it has expired");
   }

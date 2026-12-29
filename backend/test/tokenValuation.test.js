@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokenPrice, formatUsdValue, marketPriceConfigFor, readTokenDecimals } from "../src/server/controllers/tokenController.js";
+import { getConfiguredTokenPrice, formatUsdValue, formatUsdValueExact, marketPriceConfigFor, readTokenDecimals } from "../src/server/controllers/tokenController.js";
 
 test("accepts a configured decimal token price", () => {
   const previous = process.env.TRON_TOKEN_PRICE_USD;
@@ -35,6 +35,16 @@ test("calculates the USD balance using token decimals and rounds to cents", () =
   assert.equal(formatUsdValue("2500000", 6, "0.5"), "$1.25");
 });
 
+
+test("values an 18-decimal BTT balance using its exact market price without treating it as USDT units", () => {
+  const rawBalance = "35610000000000000000000";
+  assert.equal(formatUsdValue(rawBalance, 18, "0.00000038"), "$0.01");
+});
+
+test("retains sub-cent token values before portfolio aggregation", () => {
+  assert.equal(formatUsdValueExact("35610000000000000000000", 18, "0.00000038"), "0.01353180");
+  assert.equal(formatUsdValue("35610000000000000000000", 18, "0.00000038"), "$0.01");
+});
 
 test("registered custom tokens inherit a live market source but never a fixed operator price", () => {
   const config = marketPriceConfigFor({

@@ -297,16 +297,18 @@ class _HomeScreenState extends State<HomeScreen>{
   final whole=parts.first.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+',');
   return r'$'+whole+'.'+fraction;
  }
- int? _usdCents(Object? value) {
+ BigInt? _usdUnits8(Object? value) {
   if (value == null) return null;
-  final raw = value.toString().trim().replaceFirst(r'$', '');
-  if (!RegExp(r'^\d+(?:\.\d+)?$').hasMatch(raw)) return null;
+  final raw = value.toString().trim().replaceFirst(String.fromCharCode(36), '');
+  final match = RegExp(r'^\d+(?:\.\d{1,8})?').firstMatch(raw);
+  if (match == null || match.end != raw.length) return null;
   final parts = raw.split('.');
-  final whole = int.tryParse(parts.first);
-  if (whole == null) return null;
-  final fraction = (parts.length > 1 ? parts[1] : '').padRight(3, '0');
-  final cents = int.tryParse(fraction.substring(0, 2)) ?? 0;
-  return whole * 100 + cents + ((int.tryParse(fraction[2]) ?? 0) >= 5 ? 1 : 0);
+  final fraction = (parts.length > 1 ? parts[1] : '').padRight(8, '0').substring(0, 8);
+  try {
+   return BigInt.parse(parts.first) * BigInt.from(100000000) + BigInt.parse(fraction);
+  } catch (_) {
+   return null;
+  }
  }
  String _providerDiagnosticLabel(dynamic value) {
   if (value is! Map) return '';
@@ -334,12 +336,22 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   final tokenBalance=_token==null?'—':(_token?['balanceAvailable']==false?'Unavailable':(_token?['balance']?.toString()??'—'));
   final marketPrice=_token?['marketPriceUsd'];
+  final marketPriceUsdt=_token?['marketPriceUsdt'];
   final usdValue=_token?['usdValue'];
+  final usdtValue=_token?['usdtValue'];
+  final estimatedValueTitle=marketPrice==null&&marketPriceUsdt!=null
+    ?'ESTIMATED USDT VALUE':'ESTIMATED USD VALUE';
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
+    :marketPrice!=null
+      ?_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:true)
+      :marketPriceUsdt!=null
+        ?(usdtValue?.toString()??'Unavailable')
+        :(_token?['priceUnavailableReason']!=null?'Price unavailable':'Price not configured');
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
-  final coingeckoPrice=_token?['priceSource']?.toString()=='coingecko';
+  final oraclePublishedPrice=_token?['marketPriceOraclePublished']==true;
+  final crossProviderPrice=['cross_verified','cross_provider'].contains(_token?['marketPriceVerification']?.toString());
+  final singleProviderPrice=_token?['marketPriceVerification']?.toString()=='single_provider';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
     ? Map<String,dynamic>.from(_token!['balanceProviderDiagnostic'] as Map)
@@ -349,15 +361,27 @@ class _HomeScreenState extends State<HomeScreen>{
   // Count only balances explicitly confirmed by an on-chain read and
   // independently valued by a configured price source. Missing availability
   // flags must never be treated as a successful balance.
-  final pricedTokenCents = _tokenBalances
+  final pricedTokenUnits8 = _tokenBalances
     .where((item) => item['available'] == true && item['balanceAvailable'] == true)
-    .where((item) => item['marketPriceUsd'] != null && item['usdValue'] != null)
-    .map((item) => _usdCents(item['usdValue']))
-    .whereType<int>()
+    .where((item) => item['marketPriceUsd'] != null && (item['usdValueExact'] ?? item['usdValue']) != null)
+    .map((item) => _usdUnits8(item['usdValueExact'] ?? item['usdValue']))
+    .whereType<BigInt>()
     .toList(growable: false);
-  final combinedUsdCents = pricedTokenCents.isEmpty
+  final combinedUsdCents = pricedTokenUnits8.isEmpty
     ? null
-    : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+    : (pricedTokenUnits8.fold<BigInt>(BigInt.zero, (sum, value) => sum + value) + BigInt.from(500000)) ~/ BigInt.from(1000000);
+  final pricedTokenUsdtUnits8 = _tokenBalances
+    .where((item) => item['available'] == true && item['balanceAvailable'] == true)
+    .where((item) => item['marketPriceUsdt'] != null && item['usdtValueExact'] != null)
+    .map((item) => _usdUnits8(item['usdtValueExact']))
+    .whereType<BigInt>()
+    .toList(growable: false);
+  final combinedUsdtUnits8 = pricedTokenUsdtUnits8.isEmpty
+    ? null
+    : pricedTokenUsdtUnits8.fold<BigInt>(BigInt.zero, (sum, value) => sum + value);
+  final combinedUsdtLabel = combinedUsdtUnits8 == null
+    ? null
+    : '${combinedUsdtUnits8 ~/ BigInt.from(100000000)}.${(combinedUsdtUnits8 % BigInt.from(100000000)).toString().padLeft(8, '0')} USDT';
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
     ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
@@ -542,7 +566,7 @@ class _HomeScreenState extends State<HomeScreen>{
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('ESTIMATED USD VALUE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                  Text(estimatedValueTitle, style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(estimatedUsdLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                 ])),
@@ -550,15 +574,21 @@ class _HomeScreenState extends State<HomeScreen>{
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null
-                    ? (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable')
-                    : _formatPrice(marketPrice)+' USD',
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                  if(coingeckoPrice&&marketPrice!=null)
-                    const Text('CoinGecko on-chain quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                  if(marketPrice!=null)
+                    Text(_formatPrice(marketPrice)+' USD',style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w700))
+                  else if(marketPriceUsdt==null)
+                    Text(_token?['priceUnavailableReason']==null?'Not configured':'Unavailable',style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w700)),
+                  if(marketPriceUsdt!=null)
+                    Text(_formatPrice(marketPriceUsdt)+' USDT',style:TextStyle(color:marketPrice==null?Colors.white:VexaColors.cyan,fontSize:marketPrice==null?16:12,fontWeight:FontWeight.w700)),
+                  if(oraclePublishedPrice&&marketPriceUsdt!=null)
+                    const Text('Oracle published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:9)),
+                  if(crossProviderPrice&&marketPriceUsdt!=null)
+                    const Text('Cross-verified · TRON / USDT Tether pool + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                  if(singleProviderPrice&&marketPrice!=null)
+                    const Text('USD quote · single provider, not oracle verified',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                 ])),
               ])),
-            if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if (_token != null && marketPrice == null && marketPriceUsdt == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -569,15 +599,33 @@ class _HomeScreenState extends State<HomeScreen>{
         ),
 if (_tokenBalances.isNotEmpty) ...[
           const SizedBox(height: 12),
-          VexaPanel(child: Row(children: [
+          VexaPanel(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(combinedUsdCents == null ? 'Unavailable' : _formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 3),
-              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or price is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              if (combinedUsdCents != null) ...[
+                const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(_formatUsd('${combinedUsdCents ~/ BigInt.from(100)}.${(combinedUsdCents % BigInt.from(100)).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('${pricedTokenUnits8.length} balances valued in USD · ${_tokenBalances.length-pricedTokenUnits8.length} excluded', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              if (combinedUsdtLabel != null) ...[
+                if (combinedUsdCents != null) const Divider(height: 20, color: VexaColors.border),
+                const Text('COMBINED ESTIMATED USDT VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(combinedUsdtLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('${pricedTokenUsdtUnits8.length} balances valued in USDT · ${_tokenBalances.length-pricedTokenUsdtUnits8.length} excluded', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              if (combinedUsdCents == null && combinedUsdtLabel == null) ...[
+                const Text('COMBINED ESTIMATED TOKEN VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                const Text('Unavailable', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                Text('0 of ${_tokenBalances.length} token balances have a confirmed balance and verified market price.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              const SizedBox(height: 6),
+              const Text('Market estimates only. These values are not redeemable USD or USDT.', style: TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
@@ -604,6 +652,10 @@ if (_tokenBalances.isNotEmpty) ...[
                   Expanded(child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(item['marketPriceVerification']=='cross_verified')
+                      const Text('Cross-verified · direct TRON / USDT pool + on-chain reserves',style:TextStyle(color:VexaColors.cyan,fontSize:8,fontWeight:FontWeight.w600),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(item['marketPriceOraclePublished']==true)
+                      const Text('Published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:8,fontWeight:FontWeight.w600)),
                     if(item['decimalsMatch']==false)
                       Text('Configured decimals differ · using on-chain decimals ${item['decimals'] ?? 'unknown'}',style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
@@ -614,9 +666,13 @@ if (_tokenBalances.isNotEmpty) ...[
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null)
-                      Text('${_formatPrice(item['marketPriceUsd'])} / token · ${item['priceSource']=='operator-configured'?'estimate':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                      Text('${_formatPrice(item['marketPriceUsd'])} USD / token · market quote',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['marketPriceUsdt']!=null)
+                      Text('${_formatPrice(item['marketPriceUsdt'])} USDT / token · ${item['marketPriceOraclePublished']==true?'on-chain oracle':item['marketPriceOnChainVerified']==true?'on-chain reserve quote':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
+                    if(item['usdValue']==null&&item['usdtValue']!=null)
+                      Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null && item['balanceAvailable']!=true && item['marketPriceUsd']!=null)
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)

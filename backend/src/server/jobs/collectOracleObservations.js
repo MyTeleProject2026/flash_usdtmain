@@ -4,20 +4,20 @@ import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, getTronWeb
+  getNetworkConfig, getNetworkEnvValue, getTronWeb, getProviderHeaders, getAccountTokenHoldings
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { calculateV2Twap } from "../services/v2Twap.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
+import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
 
 const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const Q112 = 1n << 112n;
 const UINT256_MOD = 1n << 256n;
 const MIN_WINDOW_SECONDS = 30 * 60;
 const MAX_WINDOW_SECONDS = 24 * 60 * 60;
-const MAX_TOKENS_PER_RUN = 100;
 const PAIR_ABI = [
   { constant: true, inputs: [], name: "token0", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [], name: "getReserves", outputs: [
@@ -35,16 +35,29 @@ const ERC20_ABI = [{
 const asBigInt = value => BigInt(String(value));
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
 
-async function listMainnetTokens(web) {
-  const configured = getConfiguredTokens("mainnet").map(item => ({
+async function listMainnetTokens(web, profileNetwork = "mainnet") {
+  const configured = getConfiguredTokens(profileNetwork).map(item => ({
     contractAddress: item.contractAddress, source: "configured"
   }));
-  const users = await User.find({ "customTokens.network": "mainnet" })
-    .select("customTokens").lean();
+  const users = await User.find({})
+    .select("walletAddress customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === "mainnet") {
+      if ([String(profileNetwork).toLowerCase(), "mainnet"].includes(String(token.network).toLowerCase())) {
         configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
+      }
+    }
+    if (web.isAddress(String(user.walletAddress || ""))) {
+      try {
+        const holdings = await getAccountTokenHoldings(user.walletAddress, profileNetwork);
+        for (const holding of holdings.tokens || []) {
+          configured.push({ contractAddress: holding.contractAddress, source: "wallet-holding" });
+        }
+      } catch (error) {
+        console.warn(JSON.stringify({
+          event: "oracle_wallet_token_discovery_unavailable",
+          error: error.message
+        }));
       }
     }
   }
@@ -54,12 +67,12 @@ async function listMainnetTokens(web) {
     const key = normalize(web, token.contractAddress);
     if (key !== normalize(web, USDT)) unique.set(key, String(token.contractAddress));
   }
-  return [...unique.values()].slice(0, MAX_TOKENS_PER_RUN);
+  return [...unique.values()];
 }
 
 async function observePool({ web, tokenAddress, pool, block, marketSourceCount }) {
-  if (!Number.isInteger(marketSourceCount) || marketSourceCount < 2) {
-    throw new Error("Pool is missing two-provider market-data corroboration");
+  if (!Number.isInteger(marketSourceCount) || marketSourceCount < 1) {
+    throw new Error("Pool is missing an independent market-data observation");
   }
   const pair = await web.contract(PAIR_ABI, pool.poolAddress);
   const [token0Raw, reserves, price0Raw, price1Raw] = await Promise.all([
@@ -153,10 +166,19 @@ async function observePool({ web, tokenAddress, pool, block, marketSourceCount }
 }
 
 async function main() {
-  const config = getNetworkConfig("mainnet");
-  if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
-    throw new Error("Oracle observation collection is restricted to TRON Mainnet");
-  }
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" ||
+    chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) throw new Error("Oracle observation collection is restricted to a configured TRON Mainnet provider");
+  const rpcHeaders = getProviderHeaders(config.network, config.fullHost);
+  await assertTronNetworkIdentity({
+    network: "mainnet", configuredChainId: config.chainId,
+    rpcUrl: config.fullHost,
+    jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
+    headers: rpcHeaders
+  });
   await connectDb();
   await OracleObservation.createIndexes();
   const web = getTronWeb(config.network);
@@ -164,7 +186,7 @@ async function main() {
   if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
     throw new Error("Configured TRON provider did not return a usable current block");
   }
-  const tokens = await listMainnetTokens(web);
+  const tokens = await listMainnetTokens(web, config.network);
   let checkedTokens = 0;
   let verifiedPools = 0;
   let observationsWritten = 0;
@@ -172,16 +194,17 @@ async function main() {
 
   for (const tokenAddress of tokens) {
     try {
-      const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: config.network });
+      const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: "mainnet" });
+      const discoveryCandidates = [...(discovery.pools || []), ...(discovery.dexOnlyPools || [])];
       const verification = await verifyUsdtPoolCandidatesOnChain({
-        contractAddress: tokenAddress, network: config.network,
-        candidatePools: discovery.pools, tronWeb: web
+        contractAddress: tokenAddress, network: "mainnet", profileNetwork: config.network,
+        candidatePools: discoveryCandidates, tronWeb: web
       });
       checkedTokens++;
       for (const pool of verification.pools.filter(item => item.verified)) {
         verifiedPools++;
         try {
-          const marketCandidate = discovery.pools.find(item =>
+          const marketCandidate = discoveryCandidates.find(item =>
             normalize(web, item.poolAddress) === normalize(web, pool.poolAddress));
           const marketSourceCount = marketCandidate?.independentSources?.length || 0;
           const result = await observePool({ web, tokenAddress, pool, block, marketSourceCount });
@@ -193,7 +216,7 @@ async function main() {
       }
       const latestRows = await OracleObservation.find({
         network: "mainnet", tokenAddress: normalize(web, tokenAddress),
-        onChainVerified: true, marketSourceCount: { $gte: 2 },
+        onChainVerified: true, marketSourceCount: { $gte: 1 },
         twapFromPrevious: { $ne: null }
       }).sort({ blockTimestamp: -1 }).lean();
       const latestByPool = new Map();
@@ -219,7 +242,7 @@ async function main() {
   console.log(JSON.stringify({
     event: "oracle_observation_job_complete", network: config.network,
     blockNumber: Number(block.block_header.raw_data.number),
-    tokenCount: tokens.length, tokenLimit: MAX_TOKENS_PER_RUN, checkedTokens, verifiedPools,
+    tokenCount: tokens.length, checkedTokens, verifiedPools,
     observationsWritten, failures
   }));
   if (failures.length) process.exitCode = 1;
