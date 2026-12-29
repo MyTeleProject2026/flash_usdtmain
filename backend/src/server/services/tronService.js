@@ -793,6 +793,47 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
   return value;
 }
 
+/**
+ * Read verified TRC-20 metadata from TronGrid's indexed contract-info API.
+ * This is a read-only fallback for periods when constant-call RPC is
+ * unavailable. Requests are batched to the provider's documented limit.
+ */
+export async function getTrc20TokenInfo(contractAddresses, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  const tronWeb = getTronWeb(config.network);
+  const providerBase = config.historyApiUrl || config.apiUrl;
+  if (!providerBase) throw new Error("A TronGrid-compatible REST API URL is required for token metadata fallback");
+  const addresses = [...new Set((Array.isArray(contractAddresses) ? contractAddresses : [])
+    .map(value => String(value || "").trim())
+    .filter(value => tronWeb.isAddress(value)))];
+  const result = new Map();
+  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, providerBase, "history") };
+  for (let offset = 0; offset < addresses.length; offset += 20) {
+    const batch = addresses.slice(offset, offset + 20);
+    const url = new URL(`${base}/v1/trc20/info`);
+    url.searchParams.set("contract_list", batch.join(","));
+    const response = await fetch(url.toString(), {
+      headers,
+      signal: AbortSignal.timeout(15000)
+    });
+    const payload = await readHistoryJson(response, "TRC-20 token metadata");
+    for (const item of Array.isArray(payload?.data) ? payload.data : []) {
+      const address = String(item?.contract_address || item?.contractAddress || "").trim();
+      if (!tronWeb.isAddress(address)) continue;
+      const decimals = Number(item?.decimals);
+      if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) continue;
+      result.set(tronWeb.address.toHex(address).toLowerCase(), {
+        contractAddress: tronWeb.address.fromHex(tronWeb.address.toHex(address)),
+        name: String(item?.name || "").trim(),
+        symbol: String(item?.symbol || "").trim(),
+        decimals
+      });
+    }
+  }
+  return result;
+}
+
 const historyCache = new Map();
 const HISTORY_CACHE_TTL_MS = 20_000;
 const HISTORY_CACHE_MAX_ENTRIES = 250;
