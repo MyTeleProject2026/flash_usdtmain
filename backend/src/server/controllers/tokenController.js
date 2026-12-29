@@ -3,10 +3,11 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
@@ -24,11 +25,19 @@ export const readFailureDiagnostics=(error,config,operation)=>{
 };
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
 const resolveAccountWallet=(req,web,requestedAddress)=>{
- const candidate=String(requestedAddress||req.user?.walletAddress||"").trim();
- if(!validAddress(web,candidate)){
-  const error=new Error("Valid TRON wallet address required");error.status=400;throw error;
+ const registered=String(req.user?.walletAddress||"").trim();
+ if(!validAddress(web,registered)){
+  const error=new Error("No valid TRON wallet is registered to this account");error.status=409;throw error;
  }
- return candidate;
+ if(requestedAddress){
+  if(!validAddress(web,String(requestedAddress).trim())){
+   const error=new Error("Valid TRON wallet address required");error.status=400;throw error;
+  }
+  if(web.address.toHex(String(requestedAddress).trim()).toLowerCase()!==web.address.toHex(registered).toLowerCase()){
+   const error=new Error("This account can only access its registered wallet");error.status=403;throw error;
+  }
+ }
+ return registered;
 };
 export const resolvePublicReadAddress = (req, web, requestedAddress) => {
  const address = String(requestedAddress || req.user?.walletAddress || "").trim();
@@ -90,15 +99,13 @@ export const getConfiguredTokenPrice=()=>{
  if(!/^\d+(?:\.\d{1,8})?$/.test(raw))throw new Error("TRON_TOKEN_PRICE_USD must be a non-negative decimal with up to 8 decimal places");
  return raw;
 };
-export const formatUsdValue=(raw,_decimals,price)=>{
- if(raw===null||raw===undefined||price===null||price===undefined||price==="")return null;
- const normalizedPrice=String(price).trim();
- if(!/^\d+(?:\.\d+)?$/.test(normalizedPrice))return null;
- const [whole,fraction=""]=normalizedPrice.split(".");
+export const formatUsdValue=(raw,decimals,price)=>{
+ if(price===null)return null;
+ const [whole,fraction=""]=price.split(".");
  const priceScale=10n**BigInt(fraction.length);
  const priceUnits=BigInt(whole)*priceScale+BigInt(fraction||"0");
  const numerator=BigInt(raw.toString())*priceUnits*100n;
- const denominator=priceScale;
+ const denominator=(10n**BigInt(decimals))*priceScale;
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
@@ -110,7 +117,7 @@ export const getNetwork=asyncHandler(async(req,res)=>{
  } catch(error) {
   // Report malformed operator configuration as a client-readable configuration
   // problem; do not collapse it into an opaque HTTP 500.
-  return res.status(200).json({network:null,chainId:null,contractAddress:null,configurationReady:true,configurationError:error.message,message:error.message,availableNetworks:[]});
+  return res.status(200).json({network:null,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,message:error.message,availableNetworks:[]});
  }
  const requested=String(req.query.network||"").trim();
  const activeProfile=availableNetworks.find(item=>item.enabled&&item.selected) ||
@@ -133,17 +140,17 @@ export const getNetwork=asyncHandler(async(req,res)=>{
   // Network discovery must remain available even before RPC credentials and
   // chain metadata have been entered in Render. Never return provider secrets.
   const status=error.status===403?403:200;
-  return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:true,configurationError:error.message,message:error.message,availableNetworks});
+  return res.status(status).json({network:selected,chainId:null,contractAddress:null,configurationReady:false,configurationError:error.message,message:error.message,availableNetworks});
  }
 });
 export const getBalance=asyncHandler(async(req,res)=>{
- const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:true});
+ const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
  // Apply the address-based live market provider to every valid TRC-20
  // contract, including automatically discovered holdings. Fixed operator
  // estimates remain attached only to token records that explicitly carry them.
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:true});
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
  let balanceReadError=null,decimalsReadError=null;
@@ -187,16 +194,15 @@ export const getBalance=asyncHandler(async(req,res)=>{
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
- const effectivePriceUsd=price?.priceUsd??"1";
  const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
   balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
-  marketPriceUsd:effectivePriceUsd,priceCurrency:"USDT",
+  marketPriceUsd:price.priceUsd,priceCurrency:"USD",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-  usdValue:raw==null?null:formatUsdValue(raw,decimals,effectivePriceUsd)
+  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
  });
 });
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
@@ -229,7 +235,7 @@ export const getTokenMetadata=asyncHandler(async(req,res)=>{
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
   error.status=409;throw error;
  }
- let symbol=tokenConfig?.symbol||"TRC-20",name=tokenConfig?.name||"USDT";
+ let symbol=tokenConfig?.symbol||"TOKEN",name=tokenConfig?.name||"Token";
  [symbol,name]=await Promise.all([
   readWithFallback(readContract=>readContract.symbol().call()).catch(()=>symbol),
   readWithFallback(readContract=>readContract.name().call()).catch(()=>name)
@@ -280,7 +286,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
   const batch=registryEntries.slice(offset,offset+registryConcurrency);
   const batchItems=await Promise.all(batch.map(async item=>{
    try{
-    const {tronWeb,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:true});
+    const {tronWeb,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(item.contractAddress,config.network,{enforceAllowlist:false});
     const readWithFallback=async read=>{
      try{return await read(contract);}
      catch(primaryError){
@@ -306,8 +312,8 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     // directly from the selected chain provider before it reaches the UI.
     const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
      readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
-     readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"USDT"),
-     readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"USDT"),
+     readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
+     readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
      cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call()))
     ]);
     const decimals=Number(chainDecimals);
@@ -319,13 +325,12 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      console.warn("Token market-price lookup unavailable:", error.message);
      price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
     }
-    const effectivePriceUsd=price?.priceUsd??"1";
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
-     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:effectivePriceUsd,
+     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
      rawBalance:rawBalance.toString(),balance:formatUnits(rawBalance,decimals),
-     balanceAvailable:true,available:true,usdValue:formatUsdValue(rawBalance,decimals,effectivePriceUsd)
+     balanceAvailable:true,available:true,usdValue:formatUsdValue(rawBalance,decimals,price.priceUsd)
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
@@ -350,7 +355,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
 });
 export const resolveCustomTokenValuation = (body = {}) => {
  const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
- if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null,priceIsExplicit:true};
+ if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null,priceIsExplicit:false};
  const priceUsd=String(body.priceUsd??"").trim();
  if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
   const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
@@ -380,7 +385,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  }
  let verifiedAddress,decimalsRaw,symbol,name;
  try{
-  const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:true});
+  const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
   verifiedAddress=loaded.contractAddress;
   const readWithFallback=async read=>{
    try{return await read(loaded.contract);}
@@ -438,14 +443,14 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   // Capability discovery must describe feature policy, not perform provider
   // authentication validation. A malformed/expired API header must not stop
   // Flutter from issuing balance/metadata requests or hide their real upstream
-  // diagnostic behind configurationReady=true. Provider headers are validated
+  // diagnostic behind configurationReady=false. Provider headers are validated
   // by the actual RPC/history operation and reported on that operation.
  } catch(error) {
   // Capabilities discovery must remain readable even when the operator's
   // profile JSON is malformed or incomplete. Never expose provider secrets.
   const status=error.status===403?403:200;
   return res.status(status).json({
-   network:null,chainId:null,configurationReady:true,
+   network:null,chainId:null,configurationReady:false,
    configurationError:error.message,message:error.message,
    availableNetworks,capabilities:null
   });
@@ -453,25 +458,25 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
  const feeLimitConfigured=config.feeLimit!=null;
  // Capability flags mirror the per-network permissions enforced by transaction preparation.
  const tokenActionEnabled={
-  transfer:networkFeatureEnabled("TRON_TRANSFER_ENABLED",config.network,true),
-  tokenWithdraw:networkFeatureEnabled("TRON_TOKEN_WITHDRAW_ENABLED",config.network,true),
+  transfer:networkFeatureEnabled("TRON_TRANSFER_ENABLED",config.network,false),
+  tokenWithdraw:networkFeatureEnabled("TRON_TOKEN_WITHDRAW_ENABLED",config.network,false),
   approve:networkFeatureEnabled("TRON_APPROVE_ENABLED",config.network,false),
-  transferFrom:networkFeatureEnabled("TRON_TRANSFER_FROM_ENABLED",config.network,true),
-  mint:networkFeatureEnabled("TRON_MINT_ENABLED",config.network,true),
-  burn:networkFeatureEnabled("TRON_BURN_ENABLED",config.network,true)
+  transferFrom:networkFeatureEnabled("TRON_TRANSFER_FROM_ENABLED",config.network,false),
+  mint:networkFeatureEnabled("TRON_MINT_ENABLED",config.network,false),
+  burn:networkFeatureEnabled("TRON_BURN_ENABLED",config.network,false)
  };
  const anyTokenWriteEnabled=Object.values(tokenActionEnabled).some(Boolean);
  const tokenWriteReadiness=getTokenWriteReadiness({writesEnabled:anyTokenWriteEnabled,feeLimitConfigured});
  const vexaswapFactoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
  const vexaswapRouterAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
- let vexaswapConfigured=true;
- if(networkFeatureEnabled("TRON_VEXASWAP_ENABLED",config.network,true)&&vexaswapFactoryAddress&&vexaswapRouterAddress){
-  try{const swapWeb=getTronWeb(config.network);vexaswapConfigured=swapWeb.isAddress(vexaswapFactoryAddress)&&swapWeb.isAddress(vexaswapRouterAddress);}catch{vexaswapConfigured=true;}
+ let vexaswapConfigured=false;
+ if(networkFeatureEnabled("TRON_VEXASWAP_ENABLED",config.network,false)&&vexaswapFactoryAddress&&vexaswapRouterAddress){
+  try{const swapWeb=getTronWeb(config.network);vexaswapConfigured=swapWeb.isAddress(vexaswapFactoryAddress)&&swapWeb.isAddress(vexaswapRouterAddress);}catch{vexaswapConfigured=false;}
  }
- const vexaswapSwap=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_SWAP_ENABLED",config.network,true);
- const vexaswapPoolCreate=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",config.network,true);
- const vexaswapLiquidity=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",config.network,true);
- const vexaswapLiquidityWithdraw=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED",config.network,true);
+ const vexaswapSwap=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_SWAP_ENABLED",config.network,false);
+ const vexaswapPoolCreate=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_POOL_CREATE_ENABLED",config.network,false);
+ const vexaswapLiquidity=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_ENABLED",config.network,false);
+ const vexaswapLiquidityWithdraw=vexaswapConfigured&&feeLimitConfigured&&networkFeatureEnabled("TRON_VEXASWAP_LIQUIDITY_WITHDRAW_ENABLED",config.network,false);
  res.json({
   network:config.network,
   chainId:config.chainId,
@@ -486,7 +491,7 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   tokenPriceSource:config.priceSource,
   tokenPriceConfigured:config.priceSource==="operator-configured"
     ?config.priceUsd!=null&&String(config.priceUsd).trim()!==""
-    :["coingecko","geckoterminal"].includes(String(config.priceSource||"tether").toLowerCase())&&Boolean(config.priceNetwork)&&Boolean(String(process.env.TRON_TOKEN_PRICE_API_URL||"").trim()),
+    :["coingecko","geckoterminal"].includes(String(config.priceSource||"").toLowerCase())&&Boolean(config.priceNetwork)&&Boolean(String(process.env.TRON_TOKEN_PRICE_API_URL||"").trim()),
   networkEnabled:true,
   balanceRead:true,
   nativeBalanceRead:true,
@@ -497,15 +502,15 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   walletConnect:Boolean(String(getNetworkEnvValue("TRON_DAPP_URL",config.network,"")||"").trim()&&String(getNetworkEnvValue("TRON_WALLET_CALLBACK_URL",config.network,"")||"").trim()),
   bandwidthRead:networkFeatureEnabled("TRON_BANDWIDTH_ENABLED",config.network),
   energyRead:networkFeatureEnabled("TRON_ENERGY_ENABLED",config.network),
-  contractAllowlist:true,
+  contractAllowlist:false,
   customTokenRegistration:true,
   writes:networkMasterFeatureEnabled("writes",config.network),
   tokenWrite:tokenWriteReadiness.enabled,
   tokenWriteReason:tokenWriteReadiness.reason,
-  nativeWrite:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,true),
+  nativeWrite:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,false),
   transfer:feeLimitConfigured&&tokenActionEnabled.transfer,
   tokenWithdraw:feeLimitConfigured&&tokenActionEnabled.tokenWithdraw,
-  trxTransfer:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,true),
+  trxTransfer:networkFeatureEnabled("TRON_TRX_TRANSFER_ENABLED",config.network,false),
   approve:feeLimitConfigured&&tokenActionEnabled.approve,
   transferFrom:feeLimitConfigured&&tokenActionEnabled.transferFrom,
   vexaswapEnabled:vexaswapConfigured,
@@ -518,12 +523,12 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:feeLimitConfigured&&tokenActionEnabled.mint,
   burn:feeLimitConfigured&&tokenActionEnabled.burn,
   permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
-  multiNetworkProfiles:false
+  multiNetworkProfiles:true
  });
 });
 export const getAllowance=asyncHandler(async(req,res)=>{
  const{spender}=req.query;
- const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:true});
+ const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const owner=resolvePublicReadAddress(req,tronWeb,req.query.owner);
  if(!validAddress(tronWeb,spender))return res.status(400).json({message:"Valid spender address required"});
  const readWithFallback=async read=>{
@@ -628,6 +633,8 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   const action=["approveGeneralInitiator","approveGeneralInitiatorxhr","approveGeneralInitiatorXHR"].includes(requestedAction)?"approve":requestedAction;
   const supported=["transfer","token-withdraw","mint","burn","approve","transferFrom","trx-transfer","vexaswap","vexaswap-create-pool","vexaswap-add-liquidity","vexaswap-remove-liquidity"];
   if(!supported.includes(action)) return res.status(400).json({message:"Unsupported or missing transaction action. Use transfer, token-withdraw, mint, burn, approve, transferFrom, or trx-transfer."});
+  // Enforce the same Render action switch advertised by capabilities before any unsigned transaction is built.
+  assertNetworkWritesEnabled(action, req.body?.network);
   const result=action==="trx-transfer"
     ? await buildUnsignedTrxTransfer({...req.body,network:req.body?.network})
     : action==="vexaswap"
@@ -643,7 +650,10 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
         return buildUnsignedTokenTransaction({...req.body,action,network:config.network});
       })();
   const walletWeb=getTronWeb(result.network);
-  resolveAccountWallet(req,walletWeb,result.signerAddress||req.user?.walletAddress);
+  const registeredWallet=resolveAccountWallet(req,walletWeb,req.user.walletAddress);
+  if(!result.signerAddress||walletWeb.address.toHex(result.signerAddress).toLowerCase()!==walletWeb.address.toHex(registeredWallet).toLowerCase()){
+    return res.status(403).json({message:"Transaction signer must be the wallet registered to this authenticated account"});
+  }
   const expiresAt=new Date(Date.now()+5*60*1000);
   if(!result.transaction?.txID||!result.transaction?.raw_data_hex||!result.transaction?.raw_data){
     return res.status(502).json({message:"TRON node returned an incomplete unsigned transaction; no signing authorization was stored"});
@@ -651,6 +661,11 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"
       ?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}
+      :["transfer","token-withdraw","transferFrom","mint","burn"].includes(action)?{
+        fromAddress:action==="mint"?"0x0000000000000000000000000000000000000000":action==="transferFrom"?String(req.body?.ownerAddress||""):registeredWallet,
+        toAddress:action==="burn"?"0x0000000000000000000000000000000000000000":String(req.body?.recipientAddress||""),
+        amountRaw:String(req.body?.amountRaw||"")
+      }
       :action==="vexaswap"?{
         tokenIn:result.quote.tokenIn,tokenOut:result.quote.tokenOut,
         amountInRaw:result.quote.amountInRaw,quotedAmountOutRaw:result.quote.amountOutRaw,
@@ -910,11 +925,25 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
     const operation=prepared.operation||{};
-    const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:true});
-    effectVerification=await verifyApprovalAllowance({
-      contract,ownerAddress:prepared.signerAddress,
-      spenderAddress:operation.spenderAddress,
-      expectedAllowanceRaw:operation.amountRaw
+    try{
+      const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:false});
+      effectVerification=await verifyApprovalAllowance({
+        contract,ownerAddress:prepared.signerAddress,
+        spenderAddress:operation.spenderAddress,
+        expectedAllowanceRaw:operation.amountRaw
+      });
+    }catch{
+      // A provider outage is not proof that the approval effect failed. Keep
+      // the solidified receipt pending until the allowance can be read.
+      effectVerification={verified:false,reason:"The confirmed approval receipt is solidified, but the resulting allowance could not yet be read from the configured TRON provider"};
+    }
+    if(!effectVerification.verified)status="pending";
+  }else if(status==="confirmed"&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
+    const operation=prepared.operation||{};
+    effectVerification=verifyTrc20TransferEffect({
+      logs:info.log||[],web,contractAddress:prepared.contractAddress,
+      fromAddress:operation.fromAddress,toAddress:operation.toAddress,
+      amountRaw:operation.amountRaw
     });
     if(!effectVerification.verified)status="pending";
   }
@@ -924,6 +953,10 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,
       failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null
     }};
+    if(status==="confirmed"&&effectVerification?.verified&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
+      transactionUpdate.$set["operation.actualTransferAmountRaw"]=effectVerification.amountRaw;
+      transactionUpdate.$set["operation.transferEffectVerifiedAt"]=new Date();
+    }
     if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
       transactionUpdate.$set["operation.actualAmountOutRaw"]=vexaSwapEffect.amountOutRaw;
       transactionUpdate.$set["operation.actualOutputVerifiedAt"]=new Date();
@@ -937,7 +970,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
     }
     await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
-    if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
+    if(status==="confirmed")await User.updateOne({_id:req.user._id,"transactions.txID":{$ne:txID}},{$push:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",

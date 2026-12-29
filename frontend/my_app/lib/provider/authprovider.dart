@@ -127,6 +127,7 @@ class authprovider with ChangeNotifier {
       try {
         final session=await _request('GET','/api/auth/me');
         final user=Map<String,dynamic>.from(session['user'] as Map);
+        _error=null;
         _name=user['name']?.toString()??_name;
         _email=user['email']?.toString()??_email;
         final serverAddress=user['walletAddress']?.toString();
@@ -138,7 +139,21 @@ class authprovider with ChangeNotifier {
         } else {
           _walletAddress=serverAddress;
         }
-      } catch(_) { await logout(); return; }
+      } catch(error) {
+        final detail=error.toString().toLowerCase();
+        final rejectedSession=detail.contains('invalid or expired session')||
+          detail.contains('authentication required')||
+          detail.contains('account no longer exists')||
+          detail.contains('http 401');
+        if(rejectedSession){
+          await logout();
+          return;
+        }
+        // A Render outage, provider timeout, or temporary network failure is
+        // not evidence that the user's JWT is invalid. Keep the cached session
+        // so a transient backend failure does not force an unnecessary logout.
+        _error='Unable to validate the saved session with VexaWallet right now. Your session was kept; reconnect and retry.';
+      }
 
     }
     notifyListeners();
