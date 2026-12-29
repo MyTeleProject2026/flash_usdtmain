@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { discoverUsdtPoolCandidates } from "../src/server/services/marketPriceDiscovery.js";
 
-const TOKEN="T1111111111111111111111111111111111";
+const TOKEN="T111111111111111111111111111111111";
 const USDT="TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 
 test("accepts only exact-token direct USDT pools that pass liquidity and activity thresholds", async()=>{
