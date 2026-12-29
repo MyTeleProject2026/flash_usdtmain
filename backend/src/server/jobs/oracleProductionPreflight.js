@@ -9,6 +9,7 @@ import {
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
+import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const USDT_IDENTITY_ABI = [
