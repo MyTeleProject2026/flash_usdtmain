@@ -270,3 +270,34 @@ test("cross-verifies a DEX-only USDT reserve quote on-chain when GeckoTerminal i
  assert.equal(result.oraclePublished, false);
  assert.equal(result.onChainVerified, true);
 });
+
+
+test("uses Mainnet pool pricing for an arbitrary Render profile label with Mainnet chain identity", async () => {
+ let discoveredNetwork = null;
+ const poolAddress = "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn";
+ const result = await resolveTokenMarketPrice({
+  contractAddress, network: "edge-lab",
+  config: { network: "edge-lab", networkKind: "mainnet", chainId: "728126428" },
+  tronWeb: { address: { toHex: value => String(value) } },
+  oracleReaderFn: async () => null,
+  discoverFn: async ({ network }) => {
+   discoveredNetwork = network;
+   return { pools: [{
+    poolAddress, eligible: true, sourceAgreement: true,
+    independentSources: ["geckoterminal", "dexscreener"],
+    reserveUsd: 4000000, volume24hUsd: 4900, transactions24h: 25,
+    marketPriceUsd: "0.00000038", marketPriceUsdt: "0.00000039"
+   }] };
+  },
+  verifyFn: async ({ network, candidatePools }) => ({
+   pools: [{ verified: true, poolAddress: candidatePools[0].poolAddress,
+    factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY",
+    onChainPriceUsdt: "0.00000039", reserveUsdt: "4000000",
+    verifiedAt: "2026-12-30T00:00:00.000Z", network }
+   ]
+  })
+ });
+ assert.equal(discoveredNetwork, "mainnet");
+ assert.equal(result.verificationLevel, "cross_verified");
+ assert.equal(result.priceUsd, "0.00000038");
+});
