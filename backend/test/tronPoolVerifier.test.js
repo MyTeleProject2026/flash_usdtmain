@@ -45,7 +45,7 @@ test("verifies a corroborated pool against its configured factory and on-chain r
 
 test("rejects a candidate not returned by the configured factory", async () => {
   const result = await verifyUsdtPoolCandidatesOnChain({
-    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "1.0002" }],
     tronWeb: mockWeb({ factoryPair: "T444444444444444444444444444444444" }),
     factoryConfigJson: config
   });
@@ -54,7 +54,7 @@ test("rejects a candidate not returned by the configured factory", async () => {
 
 test("rejects pair contracts with incorrect token addresses", async () => {
   const result = await verifyUsdtPoolCandidatesOnChain({
-    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "1.0003" }],
     tronWeb: mockWeb({ token1: "T555555555555555555555555555555555" }),
     factoryConfigJson: config
   });
@@ -63,7 +63,7 @@ test("rejects pair contracts with incorrect token addresses", async () => {
 
 test("rejects insufficient on-chain USDT reserves", async () => {
   const result = await verifyUsdtPoolCandidatesOnChain({
-    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "1.0004" }],
     tronWeb: mockWeb({ reserve1: "1000000" }), factoryConfigJson: config
   });
   assert.equal(result.verified, false);
