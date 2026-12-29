@@ -7,10 +7,25 @@ const numeric = value => {
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 const decimalString = value => {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const fixed = n.toFixed(30);
-  return fixed.includes("e") ? n.toString() : fixed.replace(/\.?0+$/, "");
+  const raw = String(value ?? "").trim();
+  const match = raw.match(/^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+  if (!match) return null;
+  const whole = match[1];
+  const fraction = match[2] || "";
+  const exponent = Number(match[3] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 60) return null;
+  const digits = whole + fraction;
+  const position = whole.length + exponent;
+  const expanded = position <= 0
+    ? "0." + "0".repeat(-position) + digits
+    : position >= digits.length
+      ? digits + "0".repeat(position - digits.length)
+      : digits.slice(0, position) + "." + digits.slice(position);
+  const [integerPart, fractionalPart = ""] = expanded.split(".");
+  const cleanInteger = integerPart.replace(/^0+(?=\d)/, "");
+  const cleanFraction = fractionalPart.replace(/0+$/, "");
+  const result = cleanFraction ? cleanInteger + "." + cleanFraction : cleanInteger;
+  return /^\d+(?:\.\d+)?$/.test(result) && Number(result) > 0 ? result : null;
 };
 const normalizeAddress = value => String(value || "").trim().toLowerCase();
 const relationshipAddress = (row, name) => {
@@ -96,6 +111,7 @@ async function readDexScreenerPools({ address, fetchImpl }) {
       dex: row.dexId || null,
       baseTokenAddress: base, quoteTokenAddress: quote,
       priceUsd: numeric(row.priceUsd),
+      priceUsdRaw: String(row.priceUsd ?? ""),
       reserveUsd: numeric(row.liquidity?.usd),
       volume24hUsd: numeric(row.volume?.h24),
       transactions24h: txCount,
@@ -172,7 +188,7 @@ export async function discoverUsdtPoolCandidates({
     .sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0))
     .map(pool => ({
       poolAddress: pool.poolAddress,
-      marketPriceUsd: decimalString(pool.priceUsd),
+      marketPriceUsd: decimalString(pool.priceUsdRaw),
       reserveUsd: pool.reserveUsd,
       volume24hUsd: pool.volume24hUsd,
       transactions24h: pool.transactions24h,
