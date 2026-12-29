@@ -210,3 +210,28 @@ test("preserves both discovery and provider failure reasons when no price is ava
   assert.match(result.unavailableReason, /No corroborated USDT pool/);
   assert.match(result.unavailableReason, /HTTP 404/);
 });
+
+
+test("uses a qualifying DEX-only direct USDT quote as a single-provider fallback", async () => {
+ const result = await resolveTokenMarketPrice({
+  contractAddress, network: "mainnet", tokenConfig: {},
+  discoverFn: async () => ({
+   eligible: false, pools: [],
+   singleProviderFallback: {
+    poolAddress: "TPOOL429", marketPriceUsd: "0.00000038",
+    reserveUsd: 4000000, volume24hUsd: 4900, transactions24h: 25,
+    independentSources: ["dexscreener"]
+   }
+  }),
+  singleSourceFn: async () => {
+   throw new Error("the fallback must not retry the throttled provider");
+  }
+ });
+ assert.equal(result.priceUsd, "0.00000038");
+ assert.equal(result.source, "dexscreener");
+ assert.equal(result.verificationLevel, "single_provider");
+ assert.deepEqual(result.independentSources, ["dexscreener"]);
+ assert.equal(result.oracleEligible, false);
+ assert.equal(result.onChainVerified, false);
+ assert.match(result.unavailableReason, /one provider only/);
+});
