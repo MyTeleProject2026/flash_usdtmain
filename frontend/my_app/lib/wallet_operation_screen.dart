@@ -265,8 +265,31 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
       backgroundColor: VexaColors.navy,
       appBar: AppBar(title: Text(_title), backgroundColor: VexaColors.deep, elevation: 0,
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context))),
-      body: VexaBackground(child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
+      body: VexaBackground(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 36),
+              children: [
         VexaPageIntro(icon: _icon, title: _title, subtitle: _subtitle),
+        Row(
+          children: [
+            VexaStatusBadge(
+              label: wallet == null ? 'Wallet not connected' : 'Local signer ready',
+              icon: wallet == null ? Icons.link_off_rounded : Icons.lock_outline_rounded,
+              color: wallet == null ? Colors.orangeAccent : VexaColors.green,
+            ),
+            const Spacer(),
+            if (_busy)
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         VexaPanel(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('CONNECTED SIGNER', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: 1)),
           const SizedBox(height: 6),
@@ -326,7 +349,11 @@ class _WalletOperationScreenState extends State<WalletOperationScreen> {
             color: _confirmed == true ? VexaColors.green : Colors.orangeAccent)),
         const SizedBox(height: 12),
         TextButton.icon(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back), label: const Text('Back to operations')),
-      ])),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
