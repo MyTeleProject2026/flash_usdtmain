@@ -95,3 +95,33 @@ test("does not verify a pool that failed market-data eligibility", async () => {
   assert.equal(result.verified, false);
   assert.match(result.pools[0].reason, /did not pass market-data eligibility/);
 });
+
+
+test("reuses a recent verification result without repeating RPC reads", async () => {
+  let factoryCalls = 0;
+  const web = mockWeb();
+  const originalContract = web.contract;
+  web.contract = async (...args) => {
+    if (args[1] === FACTORY) factoryCalls++;
+    return originalContract(...args);
+  };
+  const args = { contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate], tronWeb: web, factoryConfigJson: config };
+  const first = await verifyUsdtPoolCandidatesOnChain(args);
+  const callsAfterFirst = factoryCalls;
+  const second = await verifyUsdtPoolCandidatesOnChain(args);
+  assert.equal(first.cache.hit, false);
+  assert.equal(second.cache.hit, true);
+  assert.equal(factoryCalls, callsAfterFirst);
+});
+
+test("caps the number of candidates checked per public request", async () => {
+  const manyCandidates = Array.from({ length: 25 }, (_, index) => ({
+    ...candidate, poolAddress: "T" + String(index + 1).padStart(33, "1")
+  }));
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: manyCandidates,
+    tronWeb: mockWeb({ factoryPair: "T999999999999999999999999999999999" }), factoryConfigJson: config
+  });
+  assert.equal(result.pools.length, 20);
+  assert.equal(result.truncatedCandidateCount, 5);
+});
