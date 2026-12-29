@@ -14,7 +14,7 @@ test("accepts only exact-token direct USDT pools that pass liquidity and activit
    relationships:{base_token:{data:{id:"tron_"+TOKEN}},quote_token:{data:{id:"tron_"+USDT}},dex:{data:{id:"sunswap"}}}
   }] ,included:[]})};
  };
- const result=await discoverVerifiedUsdtPools({contractAddress:TOKEN,network:"mainnet",fetchImpl});
+ const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN,network:"mainnet",fetchImpl});
  assert.equal(result.eligible,true);
  assert.equal(result.marketPriceUsdt,"0.25");
  assert.equal(result.oracleEligible,false);
@@ -26,12 +26,12 @@ test("rejects low-liquidity pools and non-USDT pairs",async()=>{
   id:"tron_pool2",attributes:{address:"TPOOL2",base_token_price_usd:"9",reserve_in_usd:"50",volume_usd:{h24:"1"},transactions:{h24:{buys:1,sells:0}}},
   relationships:{base_token:{data:{id:"tron_"+TOKEN}},quote_token:{data:{id:"tron_TOTHER"}},dex:{data:{id:"sunswap"}}}
  }]})});
- const result=await discoverVerifiedUsdtPools({contractAddress:TOKEN,network:"mainnet",fetchImpl});
+ const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN,network:"mainnet",fetchImpl});
  assert.equal(result.eligible,false);
  assert.equal(result.pools.length,0);
 });
 
 test("does not claim testnet support from mainnet pool data",async()=>{
- const result=await discoverVerifiedUsdtPools({contractAddress:TOKEN,network:"nile",fetchImpl:async()=>{throw new Error("must not call");}});
+ const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN,network:"nile",fetchImpl:async()=>{throw new Error("must not call");}});
  assert.equal(result.eligible,false);
 });
