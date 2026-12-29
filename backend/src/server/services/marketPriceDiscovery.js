@@ -6,6 +6,12 @@ const numeric = value => {
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
+const decimalString = value => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const fixed = n.toFixed(30);
+  return fixed.includes("e") ? n.toString() : fixed.replace(/\\.?0+$/, "");
+};
 const normalizeAddress = value => String(value || "").trim().toLowerCase();
 const relationshipAddress = (row, name) => {
   const id = row?.relationships?.[name]?.data?.id;
@@ -166,7 +172,7 @@ export async function discoverUsdtPoolCandidates({
     .sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0))
     .map(pool => ({
       poolAddress: pool.poolAddress,
-      marketPriceUsd: String(pool.priceUsd),
+      marketPriceUsd: decimalString(pool.priceUsd),
       reserveUsd: pool.reserveUsd,
       volume24hUsd: pool.volume24hUsd,
       transactions24h: pool.transactions24h,
