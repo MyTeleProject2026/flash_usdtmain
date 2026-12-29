@@ -21,6 +21,16 @@ test("accepts the official TRON Mainnet chain ID in hexadecimal and decimal conf
   }
 });
 
+test("accepts legacy TRON Mainnet profile labels", async () => {
+  for (const network of ["tron", "tron-mainnet"]) {
+    const result = await assertTronNetworkIdentity({
+      network, configuredChainId: TRON_CHAIN_IDS.mainnet.decimal, rpcUrl: "https://rpc.example",
+      fetchImpl: async () => response({ result: TRON_CHAIN_IDS.mainnet.hex })
+    });
+    assert.equal(result.chainId, TRON_CHAIN_IDS.mainnet.hex);
+  }
+});
+
 test("rejects an RPC connected to Nile when Mainnet is configured", async () => {
   await assert.rejects(() => assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: "728126428", rpcUrl: "https://rpc.example",
