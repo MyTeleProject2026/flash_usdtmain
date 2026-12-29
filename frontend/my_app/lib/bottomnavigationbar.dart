@@ -47,6 +47,20 @@ class _HomePageState extends State<HomePage> {
     setState(() => _selectedIndex = index);
   }
 
+  Widget _buildScreenStack({required bool constrainContent}) {
+    final screens = constrainContent
+        ? _screens
+            .map((screen) => Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1180),
+                    child: screen,
+                  ),
+                ))
+            .toList(growable: false)
+        : _screens;
+    return IndexedStack(index: _selectedIndex, children: screens);
+  }
+
   Widget _buildMobileNavigation() => SafeArea(
         top: false,
         child: Container(
@@ -295,10 +309,7 @@ class _HomePageState extends State<HomePage> {
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= _wideLayoutBreakpoint;
             if (!wide) {
-              return IndexedStack(
-                index: _selectedIndex,
-                children: _screens,
-              );
+              return _buildScreenStack(constrainContent: false);
             }
             return Row(
               children: [
@@ -308,10 +319,7 @@ class _HomePageState extends State<HomePage> {
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(24),
-                      child: IndexedStack(
-                        index: _selectedIndex,
-                        children: _screens,
-                      ),
+                      child: _buildScreenStack(constrainContent: true),
                     ),
                   ),
                 ),
