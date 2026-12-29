@@ -176,7 +176,7 @@ export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }
 export async function resolveTokenMarketPrice({
  contractAddress, network, tokenConfig, tronWeb = null, config = null,
  discoverFn = discoverUsdtPoolCandidates,
- singleSourceFn = getTokenMarketPrice,
+ verifyFn = verifyUsdtPoolCandidatesOnChain,
  oracleReaderFn = readPublishedOraclePrice
 }) {
  const isMainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
@@ -188,7 +188,7 @@ export async function resolveTokenMarketPrice({
  if (isMainnet) {
   try {
    const discovery = await discoverFn({ contractAddress, network });
-   const eligiblePool = (discovery?.pools || []).find(pool =>
+   const candidates = (discovery?.pools || []).filter(pool =>
     pool?.eligible === true &&
     pool?.sourceAgreement === true &&
     Array.isArray(pool.independentSources) &&
@@ -196,59 +196,65 @@ export async function resolveTokenMarketPrice({
     pool.independentSources.includes("dexscreener") &&
     Number(pool.reserveUsd) >= 10000 &&
     Number(pool.volume24hUsd) >= 1000 &&
-    Number(pool.transactions24h) >= 5
+    Number(pool.transactions24h) >= 5 &&
+    /^\\d+(?:\\.\\d+)?$/.test(String(pool.marketPriceUsdt || "")) &&
+    Number(pool.marketPriceUsdt) > 0
    );
-   const priceUsd = String(discovery?.marketPriceUsd || eligiblePool?.marketPriceUsd || "").trim();
-   if (eligiblePool && /^\d+(?:\.\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
-    return {
-     priceUsd,
-     priceUsdt: published?.priceUsdt || eligiblePool.marketPriceUsdt || null,
-     source: published ? "vexa-price-oracle+geckoterminal+dexscreener" : "geckoterminal+dexscreener",
-     updatedAt: published?.updatedAt || eligiblePool.lastTradeAt || new Date().toISOString(),
-     verificationLevel: published ? "on_chain_oracle" : "cross_provider",
-     usdVerificationLevel: "cross_provider",
-     independentSources: published
-      ? [...new Set([...(published.independentSources || []), "geckoterminal", "dexscreener"])]
-      : ["geckoterminal", "dexscreener"],
-     quoteCurrency: "USD",
-     oracleQuoteCurrency: published ? "USDT" : null,
-     poolAddress: eligiblePool.poolAddress || null,
-     oraclePublished: published?.oraclePublished === true,
-     oracleEligible: false,
-     onChainVerified: published?.onChainVerified === true
-    };
+   if (!candidates.length) {
+    discoveryError = discovery?.unavailableReason || "No direct TRON/USDT pool passed two-provider liquidity, activity and freshness checks";
+   } else if (!tronWeb) {
+    discoveryError = "Configured TRON provider is unavailable for direct on-chain pool verification";
+   } else {
+    const verification = await verifyFn({
+     contractAddress, network, candidatePools: candidates,
+     tronWeb, maxPriceDeviationPct: 5
+    });
+    const verifiedPool = (verification?.pools || []).find(item => item.verified === true);
+    if (verifiedPool) {
+     const candidate = candidates.find(item => {
+      try {
+       return tronWeb.address.toHex(item.poolAddress).toLowerCase() ===
+        tronWeb.address.toHex(verifiedPool.poolAddress).toLowerCase();
+      } catch { return false; }
+     });
+     if (candidate) {
+      return {
+       priceUsd: String(candidate.marketPriceUsd),
+       priceUsdt: String(verifiedPool.onChainPriceUsdt || candidate.marketPriceUsdt),
+       source: "geckoterminal+dexscreener+tron-onchain",
+       updatedAt: verifiedPool.verifiedAt || candidate.lastTradeAt || new Date().toISOString(),
+       verificationLevel: "cross_verified",
+       usdVerificationLevel: "cross_provider",
+       independentSources: ["geckoterminal", "dexscreener", "tron-onchain-pair"],
+       quoteCurrency: "USD",
+       oracleQuoteCurrency: "USDT",
+       poolAddress: verifiedPool.poolAddress,
+       oraclePublished: published?.oraclePublished === true,
+       oracleEligible: false,
+       onChainVerified: true,
+       onChainVerification: {
+        factoryAddress: verifiedPool.factoryAddress,
+        reserveUsdt: verifiedPool.reserveUsdt,
+        onChainPriceUsdt: verifiedPool.onChainPriceUsdt,
+        priceDeviationPct: verifiedPool.priceDeviationPct,
+        blockNumber: verifiedPool.blockNumber,
+        verifiedAt: verifiedPool.verifiedAt
+       },
+       oraclePriceUsdt: published?.priceUsdt || null,
+       oracleUpdatedAt: published?.updatedAt || null
+      };
+     }
+    }
+    discoveryError = verification?.reason ||
+     (verification?.pools || []).map(item => item.reason).filter(Boolean).join("; ") ||
+     "No pool passed direct factory, pair identity, reserve and price verification";
    }
-   const fallback = discovery?.singleProviderFallback;
-   if (fallback && /^\d+(?:\.\d+)?$/.test(String(fallback.marketPriceUsd || "")) &&
-       Number(fallback.marketPriceUsd) > 0 &&
-       Number(fallback.reserveUsd) >= 10000 &&
-       Number(fallback.volume24hUsd) >= 1000 &&
-       Number(fallback.transactions24h) >= 5) {
-    return {
-     priceUsd: String(fallback.marketPriceUsd),
-     priceUsdt: published?.priceUsdt || null,
-     source: published ? "dexscreener+vexa-price-oracle" : "dexscreener",
-     updatedAt: published?.updatedAt || new Date().toISOString(),
-     verificationLevel: "single_provider",
-     usdVerificationLevel: "single_provider",
-     independentSources: published
-      ? [...new Set([...(published.independentSources || []), "dexscreener"])]
-      : ["dexscreener"],
-     quoteCurrency: "USD",
-     oracleQuoteCurrency: published ? "USDT" : null,
-     poolAddress: fallback.poolAddress || null,
-     oraclePublished: published?.oraclePublished === true,
-     oracleEligible: false,
-     onChainVerified: published?.onChainVerified === true
-    };
-   }
-   discoveryError = discovery?.unavailableReason || "No direct USDT pool passed independent market-data checks";
   } catch (error) {
-   discoveryError = error?.message || "Independent market-data discovery failed";
+   discoveryError = error?.message || "Direct TRON/USDT pool verification failed";
   }
  }
- // A published oracle answer is denominated in USDT. Never put it in the USD
- // field or silently assume USDT trades at exactly one US dollar.
+ // A published oracle answer is independently read from deployed contract
+ // state. Never infer publication from an API quote or reporter readiness.
  if (published) {
   return {
    ...published,
@@ -257,39 +263,20 @@ export async function resolveTokenMarketPrice({
    unavailableReason: discoveryError || null
   };
  }
- try {
-  const quote = await singleSourceFn({ contractAddress, tokenConfig });
-  if (quote?.priceUsd != null && /^\d+(?:\.\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
-   return {
-    ...quote,
-    priceUsdt: null,
-    verificationLevel: "single_provider",
-    independentSources: [String(quote.source || "market-provider")],
-    quoteCurrency: "USD",
-    poolAddress: null,
-    oracleEligible: false,
-    onChainVerified: false
-   };
-  }
-  return {
-   ...quote,
-   priceUsd: null,
-   priceUsdt: null,
-   verificationLevel: "unavailable",
-   oracleEligible: false,
-   onChainVerified: false,
-   unavailableReason: [discoveryError, quote?.unavailableReason].filter(Boolean).join("; ") ||
-    "No usable market quote is available for this contract"
-  };
- } catch (error) {
-  return {
-   priceUsd: null, priceUsdt: null, source: "unavailable", updatedAt: null,
-   verificationLevel: "unavailable",
-   oracleEligible: false, onChainVerified: false,
-   unavailableReason: [discoveryError, error?.message].filter(Boolean).join("; ") ||
-    "Market-price providers are unavailable"
-  };
- }
+ return {
+  priceUsd: null,
+  priceUsdt: null,
+  source: "unavailable",
+  updatedAt: null,
+  verificationLevel: "unavailable",
+  independentSources: [],
+  quoteCurrency: null,
+  oracleEligible: false,
+  oraclePublished: false,
+  onChainVerified: false,
+  unavailableReason: discoveryError ||
+   "No direct TRON/USDT pool passed cross-provider and on-chain verification"
+ };
 }
 
 const findUserCustomToken = (tokens, address, network, tronWeb) => {
