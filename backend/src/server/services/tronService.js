@@ -184,7 +184,9 @@ export function getNetworkConfig(networkOverride = null) {
   if (!/^[a-zA-Z0-9_.-]{2,64}$/.test(selected)) throw new Error("TRON_NETWORK must be a valid network label");
   // An explicitly disabled network remains disabled. When the operator has
   // supplied an RPC URL but omitted the legacy enable flag, accept the config.
-  if (!envEnabled("TRON_NETWORK_ENABLED", Boolean(String(process.env.TRON_RPC_URL || "").trim()))) {
+  const hasConfiguredRpc = [process.env.TRON_RPC_URL, process.env.TRON_FULL_HOST, process.env.SWIFTNODES_TRON_RPC_URL]
+    .some(value => String(value || "").trim() !== "");
+  if (!envEnabled("TRON_NETWORK_ENABLED", hasConfiguredRpc)) {
     const error = new Error("The configured TRON network is disabled by TRON_NETWORK_ENABLED");
     error.status = 403;
     throw error;
