@@ -73,7 +73,7 @@ test("user-added tokens do not inherit a global fixed operator valuation",async(
     TRON_TOKEN_PRICE_SOURCE:"operator-configured",
     TRON_TOKEN_PRICE_USD:"1.00"
   },()=>marketPriceConfigFor({tokenConfig:null,customToken:{contractAddress:"TCustom",decimals:6},network:"active-network"}));
-  assert.equal(result.priceSource,"none");
+  assert.equal(result.priceSource,"geckoterminal");
   assert.equal(result.priceUsd,null);
 });
 

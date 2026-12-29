@@ -13,7 +13,7 @@ test("does not assign one fixed operator valuation to every automatically discov
     globalPriceNetwork: "tron",
     globalPriceApiUrl: "https://prices.example/{network}/{addresses}"
   });
-  assert.equal(result.priceSource, "none");
+  assert.equal(result.priceSource, "geckoterminal");
   assert.equal(result.priceUsd, null);
 });
 
@@ -68,7 +68,7 @@ test("ignores legacy custom-token prices that were not explicitly assigned per c
     network: "mainnet",
     globalMarketSource: "none"
   });
-  assert.equal(result.priceSource, "none");
+  assert.equal(result.priceSource, "geckoterminal");
   assert.equal(result.priceUsd, null);
 });
 

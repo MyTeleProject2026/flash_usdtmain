@@ -69,7 +69,7 @@ test("registered custom tokens do not inherit a global fixed operator valuation"
       network: "mainnet",
       globalMarketSource: "operator-configured"
     });
-    assert.equal(config.priceSource, "none");
+    assert.equal(config.priceSource, "geckoterminal");
     assert.equal(config.priceUsd, null);
   } finally {
     if (previous.network === undefined) delete process.env.TRON_NETWORK;

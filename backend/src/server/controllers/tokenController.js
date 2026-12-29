@@ -58,13 +58,14 @@ const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,regist
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit live, address-specific market sources.
 export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
- const source = String(globalMarketSource ?? getNetworkEnvValue("TRON_TOKEN_PRICE_SOURCE", network, "none") ?? "none").trim().toLowerCase();
- // Only live, address-specific market providers may be inherited by arbitrary
- // user-added contracts. A global fixed operator estimate must never be copied
- // onto every token a user happens to hold.
- // Custom contracts without an explicit per-token price use GeckoTerminal's
- // address-specific TRON market feed by default. A fixed estimate for the
- // primary token is never copied to unrelated contracts.
+ const networkValue = (name, fallback = "") => {
+  try { return getNetworkEnvValue(name, network, fallback); }
+  catch { return fallback; }
+ };
+ const source = String(globalMarketSource ?? networkValue("TRON_TOKEN_PRICE_SOURCE", "none") ?? "none").trim().toLowerCase();
+ // Custom contracts never inherit a fixed operator estimate from the primary
+ // token. When no live source is configured, use exact-address GeckoTerminal
+ // quotes by default; unsupported/unlisted tokens remain unpriced.
  const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source)
   ? source
   : (source === "disabled" ? "none" : "geckoterminal");
@@ -75,15 +76,19 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
     ? customToken.priceSource
     : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
+ const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
+ const defaultPriceUrl = priceSource === "geckoterminal"
+  ? "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
+  : "";
  return {
   ...(tokenConfig || {}),
   ...(customToken || {}),
   network,
   priceSource,
   priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
-    (needsMarketApi ? (globalPriceNetwork ?? getNetworkEnvValue("TRON_TOKEN_PRICE_NETWORK", network, "")) : ""),
+    (needsMarketApi ? (globalPriceNetwork ?? networkValue("TRON_TOKEN_PRICE_NETWORK", mainnet ? "tron" : "")) : ""),
   priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
-    (needsMarketApi ? (globalPriceApiUrl ?? getNetworkEnvValue("TRON_TOKEN_PRICE_API_URL", network, "")) : ""),
+    (needsMarketApi ? (globalPriceApiUrl ?? networkValue("TRON_TOKEN_PRICE_API_URL", defaultPriceUrl)) : ""),
   priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? null
  };
 };
