@@ -130,9 +130,13 @@ async function main() {
   let factoryEntries;
   try { factoryEntries = JSON.parse(factoryRaw); } catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(factoryEntries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
-  const factoryAddresses = [...new Set(factoryEntries
-    .filter(item => item && String(item.network || "").toLowerCase() === "mainnet" && web.isAddress(String(item.factoryAddress || "")))
-    .map(item => web.address.toHex(item.factoryAddress).toLowerCase()))];
+  const factoryByKey = new Map();
+  for (const item of factoryEntries) {
+    const address = String(item?.factoryAddress || "").trim();
+    if (!item || String(item.network || "").toLowerCase() !== "mainnet" || !web.isAddress(address)) continue;
+    factoryByKey.set(web.address.toHex(address).toLowerCase(), address);
+  }
+  const factoryAddresses = [...factoryByKey.values()];
   if (factoryAddresses.length < Number(await oracle.minimumSources().call())) {
     throw new Error("Configured distinct Mainnet DEX factories are fewer than the deployed oracle minimumSources policy");
   }
@@ -140,7 +144,6 @@ async function main() {
   if (factoryCodes.filter(hasCode).length < factoryAddresses.length) {
     throw new Error("One or more configured DEX factory addresses have no deployed bytecode");
   }
-  if (authorized !== true && String(authorized).toLowerCase() !== "true") {
   if (authorized !== true && String(authorized).toLowerCase() !== "true") {
     throw new Error("Configured signing address is not an authorized oracle reporter");
   }
