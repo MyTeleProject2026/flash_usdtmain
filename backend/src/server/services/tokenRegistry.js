@@ -151,8 +151,15 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   // token entry may override them, but credentials are never returned to clients.
   const isTronMainnet = /mainnet/i.test(network) || /^tron$/i.test(network);
   const defaultGeckoTemplate = "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}";
-  const template = String(tokenConfig?.priceApiUrl || networkValue("TRON_TOKEN_PRICE_API_URL", "") ||
-    (source === "geckoterminal" ? defaultGeckoTemplate : "")).trim();
+  const configuredTemplate = String(tokenConfig?.priceApiUrl || networkValue("TRON_TOKEN_PRICE_API_URL", "") || "").trim();
+  // A malformed legacy Render URL must not disable the built-in public
+  // GeckoTerminal source. Fall back only for GeckoTerminal; other providers
+  // retain their explicit configuration/error behavior.
+  const configuredTemplateIsUsable = configuredTemplate.includes("{network}") &&
+    configuredTemplate.includes("{addresses}") && /^https:\/\//i.test(configuredTemplate);
+  const template = source === "geckoterminal"
+    ? (configuredTemplateIsUsable ? configuredTemplate : defaultGeckoTemplate)
+    : configuredTemplate;
   const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") ||
     (source === "geckoterminal" && isTronMainnet ? "tron" : "")).trim();
   if (!template || !priceNetwork) {
