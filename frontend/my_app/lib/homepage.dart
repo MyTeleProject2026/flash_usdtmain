@@ -371,6 +371,7 @@ class _HomeScreenState extends State<HomeScreen>{
     ? null
     : (pricedTokenUnits8.fold<BigInt>(BigInt.zero, (sum, value) => sum + value) + BigInt.from(500000)) ~/ BigInt.from(1000000);
   final pricedTokenUsdtUnits8 = _tokenBalances
+    .where((item) => item['available'] == true && item['balanceAvailable'] == true)
     .where((item) => item['marketPriceUsdt'] != null && item['usdtValueExact'] != null)
     .map((item) => _usdUnits8(item['usdtValueExact']))
     .whereType<BigInt>()
@@ -381,7 +382,6 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdtLabel = combinedUsdtUnits8 == null
     ? null
     : '${combinedUsdtUnits8 ~/ BigInt.from(100000000)}.${(combinedUsdtUnits8 % BigInt.from(100000000)).toString().padLeft(8, '0')} USDT';
-  final displayedValuedCount = combinedUsdCents != null ? pricedTokenUnits8.length : pricedTokenUsdtUnits8.length;
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
     ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
@@ -599,15 +599,33 @@ class _HomeScreenState extends State<HomeScreen>{
         ),
 if (_tokenBalances.isNotEmpty) ...[
           const SizedBox(height: 12),
-          VexaPanel(child: Row(children: [
+          VexaPanel(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(combinedUsdCents != null ? 'COMBINED ESTIMATED USD VALUE' : 'COMBINED ESTIMATED USDT VALUE', style: const TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(combinedUsdCents != null ? _formatUsd('${combinedUsdCents ~/ BigInt.from(100)}.${(combinedUsdCents % BigInt.from(100)).toString().padLeft(2, '0')}') : (combinedUsdtLabel ?? 'Unavailable'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 3),
-              Text('${displayedValuedCount} valued token balance(s) · ${_tokenBalances.length-displayedValuedCount} excluded because balance or verified price is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              if (combinedUsdCents != null) ...[
+                const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(_formatUsd('${combinedUsdCents ~/ BigInt.from(100)}.${(combinedUsdCents % BigInt.from(100)).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('${pricedTokenUnits8.length} balances valued in USD · ${_tokenBalances.length-pricedTokenUnits8.length} excluded', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              if (combinedUsdtLabel != null) ...[
+                if (combinedUsdCents != null) const Divider(height: 20, color: VexaColors.border),
+                const Text('COMBINED ESTIMATED USDT VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(combinedUsdtLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('${pricedTokenUsdtUnits8.length} balances valued in USDT · ${_tokenBalances.length-pricedTokenUsdtUnits8.length} excluded', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              if (combinedUsdCents == null && combinedUsdtLabel == null) ...[
+                const Text('COMBINED ESTIMATED TOKEN VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                const Text('Unavailable', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                Text('0 of ${_tokenBalances.length} token balances have a confirmed balance and verified market price.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              ],
+              const SizedBox(height: 6),
+              const Text('Market estimates only. These values are not redeemable USD or USDT.', style: TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
