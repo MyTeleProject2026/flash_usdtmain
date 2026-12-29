@@ -5,7 +5,7 @@ import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, envEnabled
+  getNetworkConfig, getProviderHeaders, envEnabled
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
@@ -86,7 +86,11 @@ async function main() {
   if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
     throw new Error("Oracle reporting is restricted to TRON Mainnet");
   }
-  const web = new TronWeb({ fullHost: config.fullHost, privateKey });
+  const web = new TronWeb({
+    fullHost: config.fullHost,
+    headers: getProviderHeaders(config.network, config.fullHost),
+    privateKey
+  });
   if (!web.isAddress(oracleAddress)) throw new Error("TRON_ORACLE_CONTRACT_ADDRESS is not a valid TRON address");
 
   await connectDb();
@@ -174,7 +178,7 @@ async function main() {
       const transaction = await oracle.updatePrice(
         tokenAddress, price, observedAt, sourceCount, sourceDigest
       ).send({ feeLimit: Number(process.env.TRON_ORACLE_FEE_LIMIT || 100_000_000) });
-      const txId = typeof transaction === "string" ? transaction : transaction?.txid || transaction?.transaction?.txID || null;
+      const txId = typeof transaction === "string" ? transaction : transaction?.txid || transaction?.txID || transaction?.transaction?.txID || transaction?.transaction?.txid || null;
       const receipt = await waitForSuccessfulReceipt(web, txId);
       published++;
       console.log(JSON.stringify({
