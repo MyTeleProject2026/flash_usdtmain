@@ -101,3 +101,18 @@ This worker is an observation-collection milestone, not a completed oracle repor
 The backend now includes a pure reporter-readiness filter at `backend/src/server/services/oracleTwapAggregation.js`. It accepts only persisted Mainnet observations marked as on-chain verified and carrying two-provider market-data corroboration. It rejects stale/future observations, invalid TWAP windows, duplicate pools, and pools whose TWAP deviates more than the configured median threshold. It requires at least two distinct factory contract addresses and two surviving pools before returning `eligibleForReporter: true`.
 
 The aggregator returns a median price scaled by 1e18 plus the accepted pool/factory provenance. It deliberately returns `oracleEligible: false`: it is not connected to a signer or the Solidity contract, and two distinct factory addresses do not by themselves prove economic independence. Before publication, a reviewer must validate the venues, factory ownership, pool liquidity/depth, provider overlap, and the reporter's key custody and operational controls.
+
+
+## Disabled-by-default protected reporter
+
+A separate reporter worker is now available at `backend/src/server/jobs/publishOraclePrices.js`:
+
+- Command: `npm run oracle:publish` from the backend directory.
+- It is disabled unless `TRON_ORACLE_REPORTING_ENABLED=true` is explicitly set.
+- It requires a deployed TRON Mainnet oracle address and a dedicated reporter private key supplied only as a backend/Cron secret. Never put the key in Flutter, Git, logs, or a public API.
+- Before signing, it checks that the oracle has deployed bytecode, the configured signer is authorized by the contract, the contract's minimum source and freshness policies are valid, and the token has a callable decimals method.
+- It reads the latest on-chain price timestamp to avoid replaying an older observation, then converts the 18-decimal TWAP result to the oracle contract's 8-decimal answer units.
+- It creates a deterministic SHA-256 provenance digest over the token, quote, TWAP, accepted pools, factory addresses, timestamps and deviations.
+- It refuses publication unless the aggregation policy has enough fresh pools and distinct configured factory addresses to meet the deployed contract's minimum source count.
+
+This worker has not been run against a deployed oracle and has not sent a transaction. Keep reporting disabled until the oracle contract has been independently reviewed and deployed, a dedicated low-balance reporter account has been created, its address has been authorized by the contract owner, and the factory/pool independence policy has been reviewed. The private key must be configured only in the Render Cron Job's secret environment, never in the public web service. The worker does not deploy contracts, authorize reporters, or change owner/policy settings.
