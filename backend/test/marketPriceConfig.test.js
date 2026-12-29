@@ -87,6 +87,19 @@ test("unpriced custom tokens default to exact-address GeckoTerminal market looku
   assert.equal(result.priceUsd, null);
 });
 
+test("invalid legacy GeckoTerminal URL falls back to the built-in exact-address endpoint", () => {
+  const result = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: null,
+    network: "mainnet",
+    globalMarketSource: "geckoterminal",
+    globalPriceNetwork: "tron",
+    globalPriceApiUrl: "https://api.example.invalid/prices"
+  });
+  assert.equal(result.priceApiUrl,
+    "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}");
+});
+
 test("GeckoTerminal default lookup reads only the exact TRON contract price", async () => {
   const previousProfiles = process.env.TRON_NETWORKS_JSON;
   const previousNetwork = process.env.TRON_NETWORK;
