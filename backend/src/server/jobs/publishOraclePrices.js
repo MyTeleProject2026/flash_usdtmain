@@ -99,9 +99,14 @@ async function main() {
   if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
     throw new Error("Oracle reporting is restricted to TRON Mainnet");
   }
+  const rpcHeaders = getProviderHeaders(config.network, config.fullHost);
+  await assertTronNetworkIdentity({
+    network: config.network, configuredChainId: config.chainId,
+    rpcUrl: config.fullHost, headers: rpcHeaders
+  });
   const web = new TronWeb({
     fullHost: config.fullHost,
-    headers: getProviderHeaders(config.network, config.fullHost),
+    headers: rpcHeaders,
     privateKey
   });
   if (!web.isAddress(oracleAddress) || !web.isAddress(configuredReporterAddress)) {
