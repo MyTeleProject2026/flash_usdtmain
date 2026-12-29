@@ -32,3 +32,25 @@ Integrators should use the deployed contract address and ABI:
 - Or call latestRoundData(token) for the aggregator-shaped response.
 
 A positive answer means the oracle has a current reporter-published quote. It does not make the token's price automatically appear in third-party explorers. Explorers must separately index or accept the token's market data.
+
+## Public backend read endpoints
+
+The backend exposes unauthenticated, read-only endpoints for integrators:
+
+- `GET /api/token/market-price/:contractAddress?network=mainnet`
+  Returns an exact-contract GeckoTerminal market quote when available. The value is USD-denominated provider data, not an oracle publication and not a guarantee of redemption.
+- `GET /api/token/market-pools/:contractAddress?network=mainnet`
+  Returns direct TRON USDT pool candidates, pool liquidity, 24-hour volume, activity, trade freshness, and a candidate price converted from the pool's USD marks into USDT using the paired USDT quote-token USD mark.
+
+The pool-discovery response currently uses one aggregator (GeckoTerminal), so it reports `sourceCount: 1` and `oracleEligible: false`. It is deliberately not sufficient to call the oracle reporter. Before a price can be published, a second independent source and direct on-chain verification of the pool factory/pair token addresses and reserves must be implemented. A single API provider's pool relationship metadata is discovery evidence, not cryptographic proof of pool identity.
+
+GeckoTerminal's public API is rate-limited and cached. The backend caches pool discovery responses for 60 seconds. The initial pool eligibility policy requires at least USD 10,000 liquidity, USD 1,000 24-hour volume, five 24-hour trades, and a trade observed within 24 hours. These are conservative starting thresholds, not a guarantee against manipulation; review and tune them before Mainnet oracle publication.
+
+## What is not complete yet
+
+- Independent second market-data source and consensus/median aggregation.
+- On-chain verification of each pool's factory, pair token addresses and reserves against the selected TRON network.
+- A protected reporter service with key custody outside the web app and explicit operational authorization.
+- Reporter integration, retry/reconciliation, and monitoring.
+- Nile deployment tests, independent security audit, and Mainnet deployment.
+- Explorer-specific submissions. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
