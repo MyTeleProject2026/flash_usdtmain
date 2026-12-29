@@ -18,7 +18,7 @@ This contract publishes a reporter-attested market observation. It does not prov
 
 The reporter must independently verify the token address, pool identity, quote-token address, liquidity, trading activity, source independence, price deviation, and observation freshness before calling updatePrice. A token without qualifying markets must not be published.
 
-The source digest should be a keccak256 hash of canonical provenance data containing the network, token address, accepted pool addresses, quote-token addresses, source names, observation timestamps, and validation-policy version. Store the full provenance off-chain in the public API so integrators can audit the digest.
+The current reporter computes a deterministic SHA-256 digest over the network, token address, quote currency, TWAP value, accepted pool and factory addresses, observation timestamps, TWAP windows, and deviations. The contract stores this digest as opaque provenance metadata. The digest is not an on-chain proof that the underlying market data is truthful; integrators must obtain the corresponding observation records and independently reproduce the digest.
 
 ## Deployment status
 
@@ -48,14 +48,27 @@ The public market-pools endpoint now also performs a direct read-only verificati
 
 GeckoTerminal's public API is rate-limited and cached. The backend caches pool discovery responses for 60 seconds. The initial pool eligibility policy requires at least USD 10,000 liquidity, USD 1,000 24-hour volume, five 24-hour trades, and a trade observed within 24 hours. These are conservative starting thresholds, not a guarantee against manipulation; review and tune them before Mainnet oracle publication.
 
+
+## Public on-chain oracle read endpoint
+
+The backend also exposes an unauthenticated, read-only endpoint for the deployed oracle:
+
+- `GET /api/token/oracle-price/:contractAddress?network=mainnet`
+- Requires `TRON_ORACLE_CONTRACT_ADDRESS` in the backend's private environment.
+- Validates the requested TRC-20 address, restricts reads to TRON Mainnet, checks that the configured oracle address has deployed bytecode, and calls the oracle's `getPrice(token)` view.
+- Returns the exact token address, oracle address, USDT-per-token answer formatted from the contract's 8-decimal integer, update timestamp, source count, provenance digest, and explicit availability/staleness flags.
+- Returns no price when the on-chain record is missing, invalidated, or stale. It never substitutes a market API estimate or a fixed dollar value.
+- The endpoint is a read interface only. It cannot deploy the contract, authorize reporters, sign transactions, or publish prices.
+
+Example response fields: `priceUsdtPerToken`, `answerRaw`, `updatedAt`, `sourceCount`, `sourceDigest`, `oraclePriceAvailable`. A returned on-chain answer is still a reporter-attested observation, not proof of backing or redemption.
+
 ## What is not complete yet
 
-- Independent second market-data source and consensus/median aggregation.
-- On-chain verification of each pool's factory, pair token addresses and reserves against the selected TRON network.
-- A protected reporter service with key custody outside the web app and explicit operational authorization.
-- Reporter integration, retry/reconciliation, and monitoring.
-- Nile deployment tests, independent security audit, and Mainnet deployment.
-- Explorer-specific submissions. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
+- Confirmed operation against audited, genuinely independent Mainnet DEX factories and live market pools.
+- Reporter execution and transaction/retry reconciliation against a deployed Nile oracle, followed by independent security review.
+- Dedicated reporter key custody, operational monitoring/alerting, and documented incident response.
+- Nile deployment and upgrade/recovery drills, independent contract and economic-security audit, then separately approved Mainnet deployment.
+- Explorer-specific integrations. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
 
 ## Two-provider discovery behavior
 
