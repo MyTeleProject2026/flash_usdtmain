@@ -81,19 +81,18 @@ void main() {
   }
 
   testWidgets('operation form keeps signing wallet review visible', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => authprovider(),
         child: const MaterialApp(home: WalletOperationScreen(action: 'transfer')),
       ),
     );
-    expect(find.byType(SelectableText), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byType(VexaNotice).first,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
     expect(find.byType(VexaNotice), findsWidgets);
     expect(find.byType(TextField), findsNWidgets(3));
   });
