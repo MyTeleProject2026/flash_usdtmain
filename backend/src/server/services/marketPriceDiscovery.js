@@ -181,7 +181,7 @@ export async function discoverUsdtPoolCandidates({
   // DEX Screener direct USDT pairs as candidates for independent on-chain
   // factory/pair/reserve verification. They carry no USD price and cannot
   // pass the dual-provider market-data policy on their own.
-  const dexOnlyPools = geckoResult.status !== "fulfilled" ? dex
+  const dexOnlyPools = (geckoResult.status !== "fulfilled" || gecko.length === 0) ? dex
     .filter(pool => pool.poolKey && Number(pool.reserveUsd) >= 10_000 &&
       Number(pool.volume24hUsd) >= 1_000 && Number(pool.transactions24h) >= 5 &&
       Boolean(pool.poolAddress))
