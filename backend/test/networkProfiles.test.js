@@ -53,10 +53,14 @@ test("malformed profile JSON is rejected instead of silently ignored", () => wit
   assert.throws(()=>getNetworkConfig(),/valid JSON array/);
 }));
 
-test("fails closed when the single network is disabled or RPC/chain identity is missing", () => {
+test("fails closed when explicitly disabled or RPC is missing, but permits read-only access without chain ID", () => {
   withEnv({...base,TRON_NETWORK_ENABLED:"false"}, () => assert.throws(() => getNetworkConfig(),/TRON_NETWORK_ENABLED/));
   withEnv({...base,TRON_RPC_URL:""}, () => assert.throws(() => getNetworkConfig(),/TRON_RPC_URL/));
-  withEnv({...base,TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(),/TRON_CHAIN_ID/));
+  withEnv({...base,TRON_CHAIN_ID:""}, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.chainId, null);
+    assert.equal(config.fullHost, "https://rpc.operator.example");
+  });
 });
 
 test("generic provider credentials work regardless of provider hostname", () => withEnv({...base,TRON_API_KEY:"provider-secret",TRON_API_KEY_HEADER:"X-Provider-Key"}, () => {
