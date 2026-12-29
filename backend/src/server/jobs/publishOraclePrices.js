@@ -5,7 +5,7 @@ import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, getNetworkEnvValue, getProviderHeaders
+  getNetworkConfig, getNetworkEnvValue, getProviderHeaders, getAccountTokenHoldings
 } from "../services/tronService.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
@@ -39,25 +39,36 @@ const USDT_IDENTITY_ABI = [
   { constant: true, inputs: [], name: "symbol", outputs: [{ name: "", type: "string" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }], stateMutability: "view", type: "function" }
 ];
-const MAX_TOKENS_PER_RUN = 100;
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
 const resultValue = (result, name, index) => result?.[name] ?? result?.[index];
 
 async function listMainnetTokens(web, profileNetwork = "mainnet") {
   const candidates = getConfiguredTokens(profileNetwork).map(item => item.contractAddress);
-  const users = await User.find({ "customTokens.network": profileNetwork }).select("customTokens").lean();
+  const users = await User.find({}).select("walletAddress customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
       if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) candidates.push(token.contractAddress);
     }
+    if (web.isAddress(String(user.walletAddress || ""))) {
+      try {
+        const holdings = await getAccountTokenHoldings(user.walletAddress, profileNetwork);
+        for (const holding of holdings.tokens || []) candidates.push(holding.contractAddress);
+      } catch (error) {
+        console.warn(JSON.stringify({
+          event: "oracle_wallet_token_discovery_unavailable",
+          error: error.message
+        }));
+      }
+    }
   }
   const unique = new Map();
+  const usdtKey = normalize(web, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");
   for (const address of candidates) {
     if (!web.isAddress(String(address || ""))) continue;
     const key = normalize(web, address);
-    unique.set(key, String(address));
+    if (key !== usdtKey) unique.set(key, String(address));
   }
-  return [...unique.values()].slice(0, MAX_TOKENS_PER_RUN);
+  return [...unique.values()];
 }
 
 async function waitForSuccessfulReceipt(web, txId, attempts = 12, intervalMs = 5000) {
