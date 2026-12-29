@@ -49,7 +49,7 @@ export const resolvePublicReadAddress = (req, web, requestedAddress) => {
  return address;
 };
 const formatUnits=(raw,decimals)=>{const value=BigInt(raw.toString()),base=10n**BigInt(decimals),whole=value/base,fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");return fraction?`${whole}.${fraction}`:whole.toString();};
-const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,registryDecimals=null)=>{
+export const readTokenDecimals=async(contract,config,contractAddress,tokenConfig,registryDecimals=null)=>{
  const fallback=tokenConfig?.decimals??registryDecimals??(config.contractAddress===contractAddress?config.decimals:null);
  try{return await contract.decimals().call();}
  catch(error){if(fallback==null)throw error;return fallback;}
@@ -446,9 +446,11 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
    }
   };
   [decimalsRaw,symbol,name]=await Promise.all([
-   readWithFallback(contract=>contract.decimals().call()),
-   typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>""):Promise.resolve(""),
-   typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>""):Promise.resolve("")
+   // Use verified on-chain decimals when available, otherwise honor the
+   // explicitly configured per-contract decimals from TRON_TOKENS_JSON.
+   readWithFallback(contract=>readTokenDecimals(contract,config,verifiedAddress,loaded.tokenConfig)),
+   typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>String(loaded.tokenConfig?.symbol||"")):Promise.resolve(String(loaded.tokenConfig?.symbol||"")),
+   typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>String(loaded.tokenConfig?.name||"")):Promise.resolve(String(loaded.tokenConfig?.name||""))
   ]);
  }catch(cause){
   if(cause.status===400||cause.status===403||cause.status===404)throw cause;
