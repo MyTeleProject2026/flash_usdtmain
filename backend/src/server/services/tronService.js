@@ -807,7 +807,7 @@ export async function getTrc20TokenInfo(contractAddresses, networkOverride = nul
     .map(value => String(value || "").trim())
     .filter(value => tronWeb.isAddress(value)))];
   const result = new Map();
-  const base = stripTrailingSlashes(providerBase).replace(/\\/v1$/i, "");
+  const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
   const headers = { Accept: "application/json", ...getProviderHeaders(config.network, providerBase, "history") };
   for (let offset = 0; offset < addresses.length; offset += 20) {
     const batch = addresses.slice(offset, offset + 20);
