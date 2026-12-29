@@ -94,3 +94,10 @@ A scheduled backend worker now persists TRON Mainnet V2 cumulative-price observa
 Before enabling the Render Cron Job, configure a genuine, independently checked V2-compatible Mainnet factory in `TRON_DEX_FACTORY_ADDRESSES_JSON`, ensure the backend's existing MongoDB and TRON Mainnet provider settings work, and confirm that the configured factory ABI is compatible with the selected DEX. A missing or invalid factory configuration produces no verified pool observations.
 
 This worker is an observation-collection milestone, not a completed oracle reporter. A single pool's TWAP is not enough to publish a market price. The remaining work includes independent multi-pool TWAP aggregation, pool/source independence checks, staleness and deviation policy, durable provenance generation, a separately secured reporter signer, and testnet validation. The public API and Solidity oracle must continue to treat all prices as not oracle-published until those controls have been independently tested.
+
+
+## Multi-pool TWAP aggregation policy
+
+The backend now includes a pure reporter-readiness filter at `backend/src/server/services/oracleTwapAggregation.js`. It accepts only persisted Mainnet observations marked as on-chain verified and carrying two-provider market-data corroboration. It rejects stale/future observations, invalid TWAP windows, duplicate pools, and pools whose TWAP deviates more than the configured median threshold. It requires at least two distinct factory contract addresses and two surviving pools before returning `eligibleForReporter: true`.
+
+The aggregator returns a median price scaled by 1e18 plus the accepted pool/factory provenance. It deliberately returns `oracleEligible: false`: it is not connected to a signer or the Solidity contract, and two distinct factory addresses do not by themselves prove economic independence. Before publication, a reviewer must validate the venues, factory ownership, pool liquidity/depth, provider overlap, and the reporter's key custody and operational controls.
