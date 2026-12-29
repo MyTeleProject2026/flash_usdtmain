@@ -220,11 +220,15 @@ async function main() {
           };
         })
       });
-      const verifiedPoolKeys = new Set((verification.pools || [])
+      const verifiedFactoryByPool = new Map((verification.pools || [])
         .filter(pool => pool.verified && pool.factoryAddress)
-        .map(pool => normalize(web, pool.poolAddress)));
-      const acceptedPoolKeys = aggregate.pools.map(pool => normalize(web, pool.poolAddress));
-      if (acceptedPoolKeys.some(key => !verifiedPoolKeys.has(key))) {
+        .map(pool => [normalize(web, pool.poolAddress), normalize(web, pool.factoryAddress)]));
+      const acceptedPoolsMatchVerifiedFactories = aggregate.pools.every(pool => {
+        const poolKey = normalize(web, pool.poolAddress);
+        const verifiedFactory = verifiedFactoryByPool.get(poolKey);
+        return Boolean(verifiedFactory) && verifiedFactory === normalize(web, pool.factoryAddress);
+      });
+      if (!acceptedPoolsMatchVerifiedFactories) {
         skipped++;
         console.log(JSON.stringify({ event: "oracle_publication_skipped", tokenAddress, reason: "One or more persisted TWAP pools failed fresh factory, pair, reserve, or market-price verification" }));
         continue;
