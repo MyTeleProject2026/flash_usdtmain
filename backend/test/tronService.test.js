@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getAccountHistory, getAccountTokenHoldings, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getAccountHistory, getAccountTokenHoldings, getTrc20TokenInfo, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI, TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE, TOKEN_DEV_FLASHUSDT_SOURCE_ABI, TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES
 } from "../src/server/services/tronService.js";
 
@@ -551,6 +551,31 @@ test("discovers every non-zero TRC-20 holding across TronGrid pagination", async
   }
 }));
 
+
+test("reads token decimals, symbol, and name from TronGrid metadata when RPC metadata is unavailable", async () => withEnvAsync({
+  ...base,
+  TRON_HISTORY_API_URL:"https://history.operator.example/v1"
+}, async () => {
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async url=>{
+    assert.equal(String(url),"https://history.operator.example/v1/trc20/info?contract_list=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t");
+    return {
+      ok:true,status:200,
+      headers:{get:name=>String(name).toLowerCase()==="content-type"?"application/json":null},
+      text:async()=>JSON.stringify({data:[{
+        contract_address:"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+        name:"Tether USD",symbol:"USDT",decimals:"6"
+      }]})
+    };
+  };
+  try {
+    const result=await getTrc20TokenInfo(["TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"]);
+    const item=result.get("41a614f803b6fd780986a42c78ec9c7f77e6ded13");
+    assert.equal(item.name,"Tether USD");
+    assert.equal(item.symbol,"USDT");
+    assert.equal(item.decimals,6);
+  } finally { globalThis.fetch=oldFetch; }
+}));
 
 test("falls back to account summary when the provider does not implement the TRC-20 balance index", async () => withEnvAsync({
   ...base,
