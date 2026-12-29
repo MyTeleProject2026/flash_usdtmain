@@ -55,7 +55,8 @@ test("rejects a pool far from the cross-pool median", () => {
     observations: [
       observation("pool-a", "factory-a", "1000000000000000000"),
       observation("pool-b", "factory-b", "1010000000000000000"),
-      observation("pool-c", "factory-c", "3000000000000000000")
+      observation("pool-c", "factory-c", "3000000000000000000"),
+      observation("pool-d", "factory-d", "3100000000000000000")
     ]
   });
   assert.equal(result.eligibleForReporter, false);
