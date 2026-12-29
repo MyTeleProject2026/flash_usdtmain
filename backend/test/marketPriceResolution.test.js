@@ -314,7 +314,7 @@ test("uses TRON market API defaults for a custom-named Mainnet Render profile", 
   });
   assert.equal(result.priceSource, "geckoterminal");
   assert.equal(result.priceNetwork, "tron");
-  assert.match(result.priceApiUrl, /\\{network\\}/);
-  assert.match(result.priceApiUrl, /\\{addresses\\}/);
+  assert.ok(result.priceApiUrl.includes("{network}"));
+  assert.ok(result.priceApiUrl.includes("{addresses}"));
   assert.equal(result.priceUsd, null);
 });
