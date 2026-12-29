@@ -177,7 +177,12 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   }
 
   const headers = { Accept: source === "geckoterminal" ? "application/json;version=20230203" : "application/json" };
-  const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
+  // GeckoTerminal's public endpoint does not require the CoinGecko API key.
+  // Do not let an unrelated global CoinGecko credential block or contaminate
+  // the default public GeckoTerminal quote path.
+  const apiKey = source === "geckoterminal"
+    ? String(tokenConfig?.priceApiKey || "").trim()
+    : String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
   if (source === "coingecko" && !apiKey) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "A CoinGecko Demo or Pro API key is required for contract-address market pricing" };
   }
