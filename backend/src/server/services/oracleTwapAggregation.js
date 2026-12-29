@@ -34,6 +34,7 @@ export function aggregateVerifiedPoolTwaps({
     let reason = null;
     if (item?.network !== "mainnet") reason = "Observation is not from TRON Mainnet";
     else if (item?.onChainVerified !== true) reason = "Pool has no persisted on-chain verification flag";
+    else if (Number(item?.marketSourceCount) < 2) reason = "Pool lacks two-provider market-data corroboration";
     else if (!pool || !factory || !price) reason = "Pool identity, factory identity, or TWAP is invalid";
     else if (seenPools.has(pool)) reason = "Duplicate pool observation";
     else if (!Number.isSafeInteger(timestamp) || age < 0 || age > maximumObservationAgeSeconds) reason = "TWAP observation is stale or from the future";
