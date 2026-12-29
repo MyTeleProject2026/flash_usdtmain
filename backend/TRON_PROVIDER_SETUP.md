@@ -56,7 +56,18 @@ The backend's history service specifically validates `TRON_HISTORY_API_KEY_HEADE
 
 TronGrid supplies chain data; it does not supply a market price feed. Configure the market-price provider separately using `TRON_TOKEN_PRICE_SOURCE`, `TRON_TOKEN_PRICE_NETWORK`, and `TRON_TOKEN_PRICE_API_URL`.
 
-For an arbitrary token, only display a market quote when the provider response identifies the exact requested contract on the selected network. A USDT reference price must not be substituted for a custom token's price. If no reliable quote exists, keep the price unavailable or use an explicitly operator-configured value with a clear label.
+For an arbitrary token, use the public GeckoTerminal exact-address endpoint by default:
+
+```env
+TRON_TOKEN_PRICE_ENABLED=true
+TRON_TOKEN_PRICE_SOURCE=geckoterminal
+TRON_TOKEN_PRICE_NETWORK=tron
+TRON_TOKEN_PRICE_API_URL=https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}
+TRON_TOKEN_PRICE_API_KEY=
+TRON_TOKEN_PRICE_API_KEY_HEADER=
+```
+
+The URL must retain both literal placeholders. Only display a market quote when the provider response identifies the exact requested contract on the selected network. A USDT reference price must not be substituted for a custom token's price. If no reliable quote exists, keep the price unavailable or use an explicitly operator-configured value with a clear label.
 
 ## 6. Safe verification order
 
