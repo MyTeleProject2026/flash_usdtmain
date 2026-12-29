@@ -261,7 +261,9 @@ export async function resolveTokenMarketPrice({
        updatedAt: verifiedPool.verifiedAt || candidate.lastTradeAt || new Date().toISOString(),
        verificationLevel: "cross_verified",
        usdVerificationLevel: "cross_provider",
-       independentSources: ["geckoterminal", "dexscreener", "tron-onchain-pair"],
+       independentSources: published
+        ? ["VexaPriceOracle", "geckoterminal", "dexscreener", "tron-onchain-pair"]
+        : ["geckoterminal", "dexscreener", "tron-onchain-pair"],
        quoteCurrency: "USD",
        oracleQuoteCurrency: "USDT",
        poolAddress: verifiedPool.poolAddress,
