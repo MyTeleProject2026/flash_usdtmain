@@ -115,6 +115,13 @@ const DASHBOARD_ORACLE_ABI = [{
  type: "function"
 }];
 
+const isTronMainnetConfig = (network, config = null) => {
+ const label = String(config?.networkKind || config?.networkClass || network || "").trim().toLowerCase();
+ const chainId = String(config?.chainId || "").trim().toLowerCase();
+ return /mainnet/.test(label) || label === "tron" || label === "tron-mainnet" ||
+  chainId === "728126428" || chainId === "0x2b6653dc";
+};
+
 const formatDashboardOraclePrice = raw => {
  const value = BigInt(String(raw));
  const whole = value / 100000000n;
@@ -179,7 +186,8 @@ export async function resolveTokenMarketPrice({
  verifyFn = verifyUsdtPoolCandidatesOnChain,
  oracleReaderFn = readPublishedOraclePrice
 }) {
- const isMainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
+ const isMainnet = isTronMainnetConfig(network, config);
+ const marketNetwork = isMainnet ? "mainnet" : network;
  let discoveryError = null;
  let published = null;
  if (isMainnet && tronWeb && config) {
@@ -187,7 +195,7 @@ export async function resolveTokenMarketPrice({
  }
  if (isMainnet) {
   try {
-   const discovery = await discoverFn({ contractAddress, network });
+   const discovery = await discoverFn({ contractAddress, network: marketNetwork });
    const corroboratedCandidates = (discovery?.pools || []).filter(pool =>
     pool?.eligible === true &&
     pool?.sourceAgreement === true &&
@@ -216,7 +224,7 @@ export async function resolveTokenMarketPrice({
     discoveryError = "Configured TRON provider is unavailable for direct on-chain pool verification";
    } else {
     const verification = await verifyFn({
-     contractAddress, network, candidatePools: candidates,
+     contractAddress, network: marketNetwork, candidatePools: candidates,
      tronWeb, maxPriceDeviationPct: 5
     });
     const verifiedPool = (verification?.pools || []).find(item => item.verified === true);
