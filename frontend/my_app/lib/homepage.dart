@@ -337,7 +337,9 @@ class _HomeScreenState extends State<HomeScreen>{
   final usdValue=_token?['usdValue'];
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
+    :marketPrice==null
+      ?(_token?['priceUnavailableReason']!=null?'Price unavailable':'Price not configured')
+      :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:true);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final oraclePublishedPrice=_token?['marketPriceVerification']?.toString()=='on_chain_oracle';
   final crossProviderPrice=_token?['marketPriceVerification']?.toString()=='cross_provider';
