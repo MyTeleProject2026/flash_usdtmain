@@ -187,7 +187,7 @@ async function main() {
       const tokenKey = normalize(web, tokenAddress);
       const rows = await OracleObservation.find({
         network: "mainnet", tokenAddress: tokenKey,
-        onChainVerified: true, marketSourceCount: { $gte: 2 },
+        onChainVerified: true, marketSourceCount: { $gte: 1 },
         twapFromPrevious: { $ne: null }
       }).sort({ blockTimestamp: -1 }).lean();
       const latestByPool = new Map();
