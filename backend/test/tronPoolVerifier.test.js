@@ -143,3 +143,16 @@ test("verifies a DEX-only pool from its on-chain USDT reserve ratio", async () =
   assert.equal(result.pools[0].marketPriceUsdt, null);
   assert.equal(result.pools[0].onChainPriceUsdt, "1");
 });
+
+
+test("accepts factory entries scoped to an arbitrary Render Mainnet profile", async () => {
+  const profileFactoryConfig = JSON.stringify([
+    { network: "edge-lab", factoryAddress: FACTORY, dexId: "sunswap" }
+  ]);
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", profileNetwork: "edge-lab",
+    candidatePools: [candidate], tronWeb: mockWeb(),
+    factoryConfigJson: profileFactoryConfig
+  });
+  assert.equal(result.verified, true);
+});
