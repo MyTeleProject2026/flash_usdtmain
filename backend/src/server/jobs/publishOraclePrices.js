@@ -236,6 +236,7 @@ async function main() {
             dex: row?.dex || "",
             eligible: true,
             sourceAgreement: Number(row?.marketSourceCount) >= 2,
+            onChainQuoteOnly: Number(row?.marketSourceCount) < 2,
             marketPriceUsdt: row?.marketPriceUsdt || null
           };
         })
