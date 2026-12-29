@@ -80,18 +80,26 @@ function profileEnvValue(network, name) {
 function profileValue(profile, network, name, property, fallback = "") {
   const specific = profileEnvValue(network, name);
   if (specific != null) return specific;
+  const generic = process.env[name];
+  if (generic != null && String(generic).trim() !== "") return generic;
   if (profile[property] != null) return profile[property];
-  return process.env[name] == null ? fallback : process.env[name];
+  return fallback;
 }
 function firstConfiguredProfileValue(profile, network, candidates, fallback = "") {
+  // Render environment variables are authoritative. Resolve all profile-scoped
+  // overrides first, then global Render values, and only then JSON defaults.
   for (const candidate of candidates) {
     const specific = profileEnvValue(network, candidate.name);
     if (specific != null && String(specific).trim() !== "") return specific;
+  }
+  for (const candidate of candidates) {
+    const generic = process.env[candidate.name];
+    if (generic != null && String(generic).trim() !== "") return generic;
+  }
+  for (const candidate of candidates) {
     for (const property of candidate.properties || []) {
       if (profile[property] != null && String(profile[property]).trim() !== "") return profile[property];
     }
-    const generic = process.env[candidate.name];
-    if (generic != null && String(generic).trim() !== "") return generic;
   }
   return fallback;
 }
