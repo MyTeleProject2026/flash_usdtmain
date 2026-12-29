@@ -43,12 +43,12 @@ const MAX_TOKENS_PER_RUN = 100;
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
 const resultValue = (result, name, index) => result?.[name] ?? result?.[index];
 
-async function listMainnetTokens(web) {
-  const candidates = getConfiguredTokens("mainnet").map(item => item.contractAddress);
-  const users = await User.find({ "customTokens.network": "mainnet" }).select("customTokens").lean();
+async function listMainnetTokens(web, profileNetwork = "mainnet") {
+  const candidates = getConfiguredTokens(profileNetwork).map(item => item.contractAddress);
+  const users = await User.find({ "customTokens.network": profileNetwork }).select("customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === "mainnet") candidates.push(token.contractAddress);
+      if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) candidates.push(token.contractAddress);
     }
   }
   const unique = new Map();
@@ -75,7 +75,13 @@ async function waitForSuccessfulReceipt(web, txId, attempts = 12, intervalMs = 5
 }
 
 async function main() {
-  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).trim().toLowerCase() === "true";
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" ||
+    chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) throw new Error("Oracle reporting is restricted to a configured TRON Mainnet provider");
+  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", config.network, "false")).trim().toLowerCase() === "true";
   if (!reportingEnabled) {
     console.log(JSON.stringify({
       event: "oracle_reporter_disabled",
@@ -84,10 +90,10 @@ async function main() {
     return;
   }
 
-  const privateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim();
-  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
-  const configuredReporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
-  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", "mainnet", "100000000"));
+  const privateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", config.network, "")).trim();
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
+  const configuredReporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", config.network, "")).trim();
+  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", config.network, "100000000"));
   if (!privateKey || !oracleAddress || !configuredReporterAddress) {
     throw new Error("Enabled oracle reporting requires the oracle address, configured reporter address, and protected reporter private key");
   }
@@ -95,13 +101,9 @@ async function main() {
     throw new Error("TRON_ORACLE_FEE_LIMIT must be a positive safe integer no greater than 1,000,000,000 SUN");
   }
 
-  const config = getNetworkConfig("mainnet");
-  if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
-    throw new Error("Oracle reporting is restricted to TRON Mainnet");
-  }
   const rpcHeaders = getProviderHeaders(config.network, config.fullHost);
   await assertTronNetworkIdentity({
-    network: config.network, configuredChainId: config.chainId,
+    network: "mainnet", configuredChainId: config.chainId,
     rpcUrl: config.fullHost,
     jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
     headers: rpcHeaders
@@ -146,14 +148,14 @@ async function main() {
   if (web.address.toHex(owner) === web.address.toHex(reporterAddress)) {
     throw new Error("Use a dedicated reporter account separate from the oracle owner");
   }
-  const factoryRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", "mainnet", "[]"));
+  const factoryRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", config.network, "[]"));
   let factoryEntries;
   try { factoryEntries = JSON.parse(factoryRaw); } catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(factoryEntries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
   const factoryByKey = new Map();
   for (const item of factoryEntries) {
     const address = String(item?.factoryAddress || "").trim();
-    if (!item || String(item.network || "").toLowerCase() !== "mainnet" || !web.isAddress(address)) continue;
+    if (!item || !["mainnet", String(config.network).toLowerCase()].includes(String(item.network || "").toLowerCase()) || !web.isAddress(address)) continue;
     factoryByKey.set(web.address.toHex(address).toLowerCase(), address);
   }
   const factoryAddresses = [...factoryByKey.values()];
@@ -177,7 +179,7 @@ async function main() {
   const block = await web.trx.getCurrentBlock();
   const nowSeconds = Math.floor(Number(block?.block_header?.raw_data?.timestamp) / 1000);
   if (!Number.isSafeInteger(nowSeconds)) throw new Error("Current TRON Mainnet block timestamp is unavailable");
-  const tokens = await listMainnetTokens(web);
+  const tokens = await listMainnetTokens(web, config.network);
   let published = 0;
   let skipped = 0;
   const failures = [];
@@ -227,7 +229,7 @@ async function main() {
       const candidateByPool = new Map(rows.map(row => [row.poolAddress, row]));
       const verification = await verifyUsdtPoolCandidatesOnChain({
         contractAddress: tokenAddress,
-        network: config.network,
+        network: "mainnet", profileNetwork: config.network,
         tronWeb: web,
         candidatePools: aggregate.pools.map(pool => {
           const row = candidateByPool.get(pool.poolAddress);
