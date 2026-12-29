@@ -35,7 +35,8 @@ test("reads only a fresh oracle answer with the configured minimum independent s
     };
     const config = { network: "mainnet" };
     const fresh = await readPublishedOraclePrice({ tronWeb, config, tokenAddress: contractAddress });
-    assert.equal(fresh.priceUsd, "0.00000038");
+    assert.equal(fresh.priceUsdt, "0.00000038");
+    assert.equal(fresh.priceUsd, null);
     assert.equal(fresh.verificationLevel, "on_chain_oracle");
     assert.equal(fresh.onChainVerified, true);
     assert.equal(fresh.oraclePublished, true);
@@ -64,7 +65,7 @@ test("reads only a fresh oracle answer with the configured minimum independent s
   }
 });
 
-test("prefers a fresh published on-chain oracle price over off-chain market providers", async () => {
+test("keeps the published USDT oracle quote distinct from corroborated USD market pricing", async () => {
   let discoveryCalls = 0;
   let providerCalls = 0;
   const result = await resolveTokenMarketPrice({
@@ -74,7 +75,8 @@ test("prefers a fresh published on-chain oracle price over off-chain market prov
     tronWeb: {},
     config: { network: "mainnet" },
     oracleReaderFn: async () => ({
-      priceUsd: "0.00000039",
+      priceUsdt: "0.00000039",
+      priceUsd: null,
       source: "vexa-price-oracle",
       updatedAt: "2026-12-30T00:00:00.000Z",
       verificationLevel: "on_chain_oracle",
@@ -84,15 +86,49 @@ test("prefers a fresh published on-chain oracle price over off-chain market prov
       oracleEligible: false,
       onChainVerified: true
     }),
-    discoverFn: async () => { discoveryCalls++; throw new Error("must not run"); },
+    discoverFn: async () => {
+      discoveryCalls++;
+      return {
+        marketPriceUsd: "0.00000038",
+        pools: [{
+          eligible: true, sourceAgreement: true,
+          independentSources: ["geckoterminal", "dexscreener"],
+          reserveUsd: 4000000, volume24hUsd: 4900, transactions24h: 25,
+          marketPriceUsd: "0.00000038", marketPriceUsdt: "0.00000039",
+          poolAddress: "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn",
+          lastTradeAt: "2026-12-30T00:00:00.000Z"
+        }]
+      };
+    },
     singleSourceFn: async () => { providerCalls++; throw new Error("must not run"); }
   });
-  assert.equal(result.priceUsd, "0.00000039");
+  assert.equal(result.priceUsd, "0.00000038");
+  assert.equal(result.priceUsdt, "0.00000039");
   assert.equal(result.verificationLevel, "on_chain_oracle");
+  assert.equal(result.usdVerificationLevel, "cross_provider");
   assert.equal(result.oraclePublished, true);
   assert.equal(result.onChainVerified, true);
-  assert.equal(discoveryCalls, 0);
+  assert.equal(discoveryCalls, 1);
   assert.equal(providerCalls, 0);
+});
+
+test("does not treat an oracle USDT quote as a USD price when market USD data is unavailable", async () => {
+  const result = await resolveTokenMarketPrice({
+    contractAddress, network: "mainnet", tokenConfig: {},
+    tronWeb: {}, config: { network: "mainnet" },
+    oracleReaderFn: async () => ({
+      priceUsdt: "0.00000039", priceUsd: null,
+      source: "vexa-price-oracle", verificationLevel: "on_chain_oracle",
+      independentSources: ["VexaPriceOracle"], quoteCurrency: "USDT",
+      oraclePublished: true, oracleEligible: false, onChainVerified: true
+    }),
+    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "Market USD quote unavailable" }),
+    singleSourceFn: async () => { throw new Error("must not replace published USDT quote"); }
+  });
+  assert.equal(result.priceUsd, null);
+  assert.equal(result.priceUsdt, "0.00000039");
+  assert.equal(result.quoteCurrency, "USDT");
+  assert.equal(result.oraclePublished, true);
 });
 
 test("uses a corroborated direct TRON/USDT pool when the simple price endpoint fails", async () => {
@@ -112,6 +148,7 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
         volume24hUsd: 4900,
         transactions24h: 25,
         marketPriceUsd: "0.00000038",
+        marketPriceUsdt: "0.00000039",
         poolAddress: "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn",
         lastTradeAt: "2026-12-30T00:00:00.000Z"
       }]
