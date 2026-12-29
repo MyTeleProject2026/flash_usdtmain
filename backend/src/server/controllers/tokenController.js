@@ -286,7 +286,7 @@ export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  if(!network)return res.status(400).json({message:"A configured TRON network is required"});
  const {tronWeb,config,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
- const discovery=await discoverVerifiedUsdtPools({contractAddress:verifiedAddress,network:config.network});
+ const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:config.network});
  res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,...discovery});
 });
