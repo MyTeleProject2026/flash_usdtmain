@@ -11,6 +11,8 @@ test("prefers a fresh published on-chain oracle price over off-chain market prov
     contractAddress,
     network: "mainnet",
     tokenConfig: {},
+    tronWeb: {},
+    config: { network: "mainnet" },
     oracleReaderFn: async () => ({
       priceUsd: "0.00000039",
       source: "vexa-price-oracle",
