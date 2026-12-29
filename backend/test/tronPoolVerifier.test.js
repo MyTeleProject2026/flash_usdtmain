@@ -6,7 +6,7 @@ const TOKEN = "T111111111111111111111111111111111";
 const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const FACTORY = "T222222222222222222222222222222222";
 const PAIR = "T333333333333333333333333333333333";
-const candidate = { poolAddress: PAIR, dex: "sunswap", sourceAgreement: true, marketPriceUsdt: "1" };
+const candidate = { poolAddress: PAIR, dex: "sunswap", eligible: true, sourceAgreement: true, marketPriceUsdt: "1" };
 
 function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "5000000000", reserve1 = "5000000000", bytecode = "60006000" } = {}) {
   const web = {
@@ -84,4 +84,14 @@ test("does not claim testnet support", async () => {
   });
   assert.equal(result.supported, false);
   assert.equal(result.oracleEligible, false);
+});
+
+test("does not verify a pool that failed market-data eligibility", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet",
+    candidatePools: [{ ...candidate, eligible: false }],
+    tronWeb: mockWeb(), factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+  assert.match(result.pools[0].reason, /did not pass market-data eligibility/);
 });
