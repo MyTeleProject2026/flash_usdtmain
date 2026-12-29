@@ -350,6 +350,27 @@ test("partial history results are not cached so a failed source can recover on r
   } finally {globalThis.fetch=oldFetch;}
 }));
 
+test("provider diagnostics inspect nested RPC and REST wrapper errors", () => {
+  const diagnostic=getProviderFailureDiagnostic({
+    message:"TRC-20 read failed",
+    rpcCause:{message:"RPC wrapper",cause:{response:{status:429,headers:{"retry-after":"3"}},code:"ERR_BAD_REQUEST"}},
+    fallbackCause:{message:"REST fallback unavailable",status:503}
+  },"https://api.trongrid.io","trc20_balance");
+  assert.equal(diagnostic.category,"provider_rate_limited");
+  assert.equal(diagnostic.upstreamStatus,429);
+  assert.equal(diagnostic.retryAfter,"3");
+});
+
+test("provider diagnostics classify nested network failures without exposing raw messages", () => {
+  const diagnostic=getProviderFailureDiagnostic({
+    message:"contract call failed",
+    cause:{cause:{code:"ECONNRESET",message:"socket hang up"}}
+  },"https://api.trongrid.io","trc20_balance");
+  assert.equal(diagnostic.category,"provider_network_error");
+  assert.match(diagnostic.summary,/could not establish a connection/);
+  assert.equal(diagnostic.summary.includes("socket hang up"),false);
+});
+
 test("provider diagnostics classify HTTP 405 as an incompatible endpoint method", () => {
   const diagnostic=getProviderFailureDiagnostic(
     {response:{status:405},code:"ERR_BAD_REQUEST"},
