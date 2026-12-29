@@ -346,8 +346,12 @@ class _HomeScreenState extends State<HomeScreen>{
     : <String,dynamic>{};
   final selectedPrimaryDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['providerDiagnostic']);
   final selectedFallbackDiagnostic=_providerDiagnosticLabel(selectedDiagnostics['fallbackProviderDiagnostic']);
+  // Count only balances explicitly confirmed by an on-chain read and
+  // independently valued by a configured price source. Missing availability
+  // flags must never be treated as a successful balance.
   final pricedTokenCents = _tokenBalances
-    .where((item) => item['available'] != false)
+    .where((item) => item['available'] == true && item['balanceAvailable'] == true)
+    .where((item) => item['marketPriceUsd'] != null && item['usdValue'] != null)
     .map((item) => _usdCents(item['usdValue']))
     .whereType<int>()
     .toList(growable: false);
@@ -546,7 +550,10 @@ class _HomeScreenState extends State<HomeScreen>{
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null ? 'Not configured' : _formatPrice(marketPrice)+' USD', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(marketPrice == null
+                    ? (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable')
+                    : _formatPrice(marketPrice)+' USD',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                   if(coingeckoPrice&&marketPrice!=null)
                     const Text('CoinGecko on-chain quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
