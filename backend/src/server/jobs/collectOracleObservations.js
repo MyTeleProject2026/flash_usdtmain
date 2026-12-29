@@ -1,0 +1,201 @@
+import "dotenv/config";
+import mongoose from "mongoose";
+import connectDb from "../config/dbconnection.js";
+import User from "../models/User.js";
+import OracleObservation from "../models/OracleObservation.js";
+import {
+  getNetworkConfig, getTronWeb
+} from "../services/tronService.js";
+import { getConfiguredTokens } from "../services/tokenRegistry.js";
+import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
+import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
+import { calculateV2Twap } from "../services/v2Twap.js";
+
+const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const Q112 = 1n << 112n;
+const UINT256_MOD = 1n << 256n;
+const MIN_WINDOW_SECONDS = 30 * 60;
+const MAX_WINDOW_SECONDS = 24 * 60 * 60;
+const PAIR_ABI = [
+  { constant: true, inputs: [], name: "token0", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "getReserves", outputs: [
+    { name: "_reserve0", type: "uint112" }, { name: "_reserve1", type: "uint112" },
+    { name: "_blockTimestampLast", type: "uint32" }
+  ], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "price0CumulativeLast", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "price1CumulativeLast", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" }
+];
+const ERC20_ABI = [{
+  constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }],
+  stateMutability: "view", type: "function"
+}];
+
+const asBigInt = value => BigInt(String(value));
+const normalize = (web, address) => web.address.toHex(address).toLowerCase();
+
+async function listMainnetTokens(web) {
+  const configured = getConfiguredTokens("mainnet").map(item => ({
+    contractAddress: item.contractAddress, source: "configured"
+  }));
+  const users = await User.find({ "customTokens.network": "mainnet" })
+    .select("customTokens").lean();
+  for (const user of users) {
+    for (const token of user.customTokens || []) {
+      if (String(token.network).toLowerCase() === "mainnet") {
+        configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
+      }
+    }
+  }
+  const unique = new Map();
+  for (const token of configured) {
+    if (!web.isAddress(String(token.contractAddress || ""))) continue;
+    const key = normalize(web, token.contractAddress);
+    if (key !== normalize(web, USDT)) unique.set(key, String(token.contractAddress));
+  }
+  return [...unique.values()];
+}
+
+async function observePool({ web, tokenAddress, pool, block }) {
+  const pair = await web.contract(PAIR_ABI, pool.poolAddress);
+  const [token0Raw, reserves, price0Raw, price1Raw] = await Promise.all([
+    pair.token0().call(), pair.getReserves().call(),
+    pair.price0CumulativeLast().call(), pair.price1CumulativeLast().call()
+  ]);
+  const tokenIsToken0 = normalize(web, token0Raw) === normalize(web, tokenAddress);
+  const token0IsUsdt = normalize(web, token0Raw) === normalize(web, USDT);
+  if (!tokenIsToken0 && !token0IsUsdt) throw new Error("Pool token0 is neither the target token nor canonical USDT");
+
+  const reserve0 = asBigInt(reserves._reserve0 ?? reserves[0]);
+  const reserve1 = asBigInt(reserves._reserve1 ?? reserves[1]);
+  if (reserve0 <= 0n || reserve1 <= 0n) throw new Error("Pool reserves are zero");
+  const reserveToken = tokenIsToken0 ? reserve0 : reserve1;
+  const reserveUsdt = tokenIsToken0 ? reserve1 : reserve0;
+  const tokenContract = await web.contract(ERC20_ABI, tokenAddress);
+  const usdtContract = await web.contract(ERC20_ABI, USDT);
+  const [tokenDecimalsRaw, quoteDecimalsRaw] = await Promise.all([
+    tokenContract.decimals().call(), usdtContract.decimals().call()
+  ]);
+  const tokenDecimals = Number(tokenDecimalsRaw);
+  const quoteDecimals = Number(quoteDecimalsRaw);
+  if (![tokenDecimals, quoteDecimals].every(value => Number.isInteger(value) && value >= 0 && value <= 30)) {
+    throw new Error("Pool token decimals are invalid");
+  }
+
+  const nowSeconds = Math.floor(Number(block.block_header.raw_data.timestamp) / 1000);
+  const blockTimestampLast = Number(reserves._blockTimestampLast ?? reserves[2]);
+  if (!Number.isSafeInteger(nowSeconds) || !Number.isInteger(blockTimestampLast)) {
+    throw new Error("TRON block or pair timestamp is unavailable");
+  }
+  const elapsedSincePairUpdate = (nowSeconds - blockTimestampLast + 2 ** 32) % 2 ** 32;
+  const storedCumulative = asBigInt(tokenIsToken0 ? price0Raw : price1Raw);
+  const instantaneousQ112 = tokenIsToken0
+    ? (reserve1 << 112n) / reserve0
+    : (reserve0 << 112n) / reserve1;
+  const cumulative = (storedCumulative + instantaneousQ112 * BigInt(elapsedSincePairUpdate)) % UINT256_MOD;
+  const cumulativePrice = cumulative.toString();
+  const blockTimestamp = nowSeconds;
+  const blockNumber = Number(block.block_header.raw_data.number);
+  const tokenUnits = Number(reserveToken) / (10 ** tokenDecimals);
+  const usdtUnits = Number(reserveUsdt) / (10 ** quoteDecimals);
+  const spotPriceUsdt = usdtUnits / tokenUnits;
+  if (!Number.isFinite(spotPriceUsdt) || spotPriceUsdt <= 0) throw new Error("Pool spot price is invalid");
+
+  const previous = await OracleObservation.findOne({
+    network: "mainnet", tokenAddress: normalize(web, tokenAddress),
+    poolAddress: normalize(web, pool.poolAddress)
+  }).sort({ blockTimestamp: -1 }).lean();
+
+  let twapFromPrevious = null;
+  let twapWindowSeconds = null;
+  if (previous && blockTimestamp > previous.blockTimestamp) {
+    const elapsed = blockTimestamp - previous.blockTimestamp;
+    if (elapsed >= MIN_WINDOW_SECONDS && elapsed <= MAX_WINDOW_SECONDS) {
+      const calculated = calculateV2Twap({
+        olderCumulative: previous.cumulativePrice,
+        newerCumulative: cumulativePrice,
+        olderTimestamp: previous.blockTimestamp,
+        newerTimestamp: blockTimestamp,
+        tokenIsToken0,
+        tokenDecimals,
+        quoteDecimals,
+        minimumWindowSeconds: MIN_WINDOW_SECONDS,
+        maximumWindowSeconds: MAX_WINDOW_SECONDS
+      });
+      twapFromPrevious = calculated.price;
+      twapWindowSeconds = calculated.elapsedSeconds;
+    }
+  }
+
+  await OracleObservation.updateOne(
+    { network: "mainnet", tokenAddress: normalize(web, tokenAddress),
+      poolAddress: normalize(web, pool.poolAddress), blockNumber },
+    { $setOnInsert: {
+      network: "mainnet", tokenAddress: normalize(web, tokenAddress),
+      poolAddress: normalize(web, pool.poolAddress),
+      factoryAddress: normalize(web, pool.factoryAddress),
+      dex: pool.dex || null, blockNumber, blockTimestamp,
+      observedAt: new Date(Number(block.block_header.raw_data.timestamp)),
+      cumulativePrice, tokenIsToken0, tokenDecimals, quoteDecimals,
+      reserveTokenRaw: reserveToken.toString(), reserveUsdtRaw: reserveUsdt.toString(),
+      spotPriceUsdt: String(spotPriceUsdt), twapFromPrevious, twapWindowSeconds,
+      policyVersion: "v1"
+    } },
+    { upsert: true }
+  );
+  return { poolAddress: pool.poolAddress, blockNumber, blockTimestamp, twapWindowSeconds, twapAvailable: twapFromPrevious != null };
+}
+
+async function main() {
+  const config = getNetworkConfig("mainnet");
+  if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
+    throw new Error("Oracle observation collection is restricted to TRON Mainnet");
+  }
+  await connectDb();
+  const web = getTronWeb(config.network);
+  const block = await web.trx.getCurrentBlock();
+  if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
+    throw new Error("Configured TRON provider did not return a usable current block");
+  }
+  const tokens = await listMainnetTokens(web);
+  let checkedTokens = 0;
+  let verifiedPools = 0;
+  let observationsWritten = 0;
+  const failures = [];
+
+  for (const tokenAddress of tokens) {
+    try {
+      const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: config.network });
+      const verification = await verifyUsdtPoolCandidatesOnChain({
+        contractAddress: tokenAddress, network: config.network,
+        candidatePools: discovery.pools, tronWeb: web
+      });
+      checkedTokens++;
+      for (const pool of verification.pools.filter(item => item.verified)) {
+        verifiedPools++;
+        try {
+          const result = await observePool({ web, tokenAddress, pool, block });
+          observationsWritten++;
+          console.log(JSON.stringify({ event: "oracle_observation", tokenAddress, ...result }));
+        } catch (error) {
+          failures.push({ tokenAddress, poolAddress: pool.poolAddress, error: error.message });
+        }
+      }
+    } catch (error) {
+      failures.push({ tokenAddress, error: error.message });
+    }
+  }
+  console.log(JSON.stringify({
+    event: "oracle_observation_job_complete", network: config.network,
+    blockNumber: Number(block.block_header.raw_data.number),
+    tokenCount: tokens.length, checkedTokens, verifiedPools,
+    observationsWritten, failures
+  }));
+  if (failures.length) process.exitCode = 1;
+}
+
+main().catch(error => {
+  console.error("Oracle observation job failed:", error.message);
+  process.exitCode = 1;
+}).finally(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+});
