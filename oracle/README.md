@@ -42,7 +42,7 @@ The backend exposes unauthenticated, read-only endpoints for integrators:
 - `GET /api/token/market-pools/:contractAddress?network=mainnet`
   Returns direct TRON USDT pool candidates, pool liquidity, 24-hour volume, activity, trade freshness, and a candidate price converted from the pool's USD marks into USDT using the paired USDT quote-token USD mark.
 
-The pool-discovery response currently uses one aggregator (GeckoTerminal), so it reports `sourceCount: 1` and `oracleEligible: false`. It is deliberately not sufficient to call the oracle reporter. Before a price can be published, a second independent source and direct on-chain verification of the pool factory/pair token addresses and reserves must be implemented. A single API provider's pool relationship metadata is discovery evidence, not cryptographic proof of pool identity.
+The pool-discovery service now queries GeckoTerminal and DEX Screener independently. A candidate is accepted only when both providers report the same direct TRON-USDT pair address, prices agree within 5%, and the stricter of the two liquidity, volume, and transaction observations passes policy. A provider failure, missing pair match, stale GeckoTerminal trade, or price disagreement rejects the candidate. This is independent API corroboration, not cryptographic proof: both aggregators may ultimately rely on overlapping upstream indexers, and their pool metadata can be wrong or manipulated. The API therefore continues to report `oracleEligible: false`. Before publication, the reporter must independently verify the pair's factory, token addresses, reserves, and pool implementation directly against TRON Mainnet state, then apply manipulation-resistant weighting and deviation controls.
 
 GeckoTerminal's public API is rate-limited and cached. The backend caches pool discovery responses for 60 seconds. The initial pool eligibility policy requires at least USD 10,000 liquidity, USD 1,000 24-hour volume, five 24-hour trades, and a trade observed within 24 hours. These are conservative starting thresholds, not a guarantee against manipulation; review and tune them before Mainnet oracle publication.
 
@@ -54,3 +54,14 @@ GeckoTerminal's public API is rate-limited and cached. The backend caches pool d
 - Reporter integration, retry/reconciliation, and monitoring.
 - Nile deployment tests, independent security audit, and Mainnet deployment.
 - Explorer-specific submissions. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
+
+## Two-provider discovery behavior
+
+The public market-pools endpoint now includes:
+- `sourceCount` and per-provider `providerStatus`.
+- A pool candidate only when GeckoTerminal and DEX Screener identify the same pool address and the prices agree within 5%.
+- Conservative liquidity, volume, and transaction values based on the lower of the two provider observations.
+- Both USD and USDT-denominated candidate prices. The USDT figure is derived from GeckoTerminal's reported USDT/USD mark and is still a provider estimate.
+- `oracleEligible: false` unconditionally until direct on-chain pool verification and protected reporter controls are complete.
+
+This is still a market-data candidate service, not a price oracle publication system. Do not change the oracle contract's minimum source setting or authorize a reporter based only on these API responses.
