@@ -53,6 +53,20 @@ async function listMainnetTokens(web) {
   return [...unique.values()].slice(0, MAX_TOKENS_PER_RUN);
 }
 
+async function waitForSuccessfulReceipt(web, txId, attempts = 12, intervalMs = 5000) {
+  if (!txId) throw new Error("TRON node did not return a transaction ID");
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const info = await web.trx.getTransactionInfo(txId).catch(() => null);
+    const result = String(info?.receipt?.result || "").toUpperCase();
+    if (result === "SUCCESS") return info;
+    if (result && result !== "SUCCESS") {
+      throw new Error("Oracle publication transaction failed on-chain: " + result);
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  throw new Error("Oracle publication transaction was broadcast but no successful receipt was observed before timeout; retry will reconcile against the on-chain updatedAt value");
+}
+
 async function main() {
   if (!envEnabled("TRON_ORACLE_REPORTING_ENABLED", false)) {
     console.log(JSON.stringify({
@@ -161,10 +175,12 @@ async function main() {
         tokenAddress, price, observedAt, sourceCount, sourceDigest
       ).send({ feeLimit: Number(process.env.TRON_ORACLE_FEE_LIMIT || 100_000_000) });
       const txId = typeof transaction === "string" ? transaction : transaction?.txid || transaction?.transaction?.txID || null;
+      const receipt = await waitForSuccessfulReceipt(web, txId);
       published++;
       console.log(JSON.stringify({
         event: "oracle_price_published", tokenAddress, price,
-        priceScale: "100000000", observedAt, sourceCount, sourceDigest, txId
+        priceScale: "100000000", observedAt, sourceCount, sourceDigest, txId,
+        confirmedBlockNumber: receipt?.blockNumber ?? null
       }));
     } catch (error) {
       failures.push({ tokenAddress, error: error.message });
