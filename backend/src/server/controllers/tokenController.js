@@ -609,12 +609,12 @@ export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  const {tronWeb,config,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:config.network});
+ const discoveryCandidates=[...(discovery.pools||[]),...(discovery.dexOnlyPools||[])];
  const onChainVerification=await verifyUsdtPoolCandidatesOnChain({
-  contractAddress:verifiedAddress,network:config.network,candidatePools:discovery.pools,tronWeb,
-  factoryConfigJson:getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON",config.network,"[]")
+  contractAddress:verifiedAddress,network:config.network,candidatePools:discoveryCandidates,tronWeb
  });
  const verifiedByAddress=new Map(onChainVerification.pools.map(pool=>[String(pool.poolAddress||"").toLowerCase(),pool]));
- const pools=discovery.pools.map(pool=>({...pool,onChainVerification:verifiedByAddress.get(String(pool.poolAddress||"").toLowerCase())||null}));
+ const pools=discoveryCandidates.map(pool=>({...pool,onChainVerification:verifiedByAddress.get(String(pool.poolAddress||"").toLowerCase())||null}));
  res.set("Cache-Control","public, max-age=15, stale-while-revalidate=30");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,...discovery,
   pools,onChainVerification,oracleEligible:false});
