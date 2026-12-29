@@ -256,8 +256,8 @@ export async function resolveTokenMarketPrice({
      if (candidate) {
       return {
        priceUsd: String(candidate.marketPriceUsd),
-       priceUsdt: String(verifiedPool.onChainPriceUsdt || candidate.marketPriceUsdt),
-       source: "geckoterminal+dexscreener+tron-onchain",
+       priceUsdt: published?.priceUsdt || String(verifiedPool.onChainPriceUsdt || candidate.marketPriceUsdt),
+       source: published ? "vexa-price-oracle+geckoterminal+dexscreener+tron-onchain" : "geckoterminal+dexscreener+tron-onchain",
        updatedAt: verifiedPool.verifiedAt || candidate.lastTradeAt || new Date().toISOString(),
        verificationLevel: "cross_verified",
        usdVerificationLevel: "cross_provider",
