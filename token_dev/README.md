@@ -99,3 +99,17 @@ Contract deployment tooling reads TRON_NETWORK, TRON_RPC_URL, TRON_CHAIN_ID and 
 ## Render services
 
 The existing backend and Flutter frontend services can continue using this repository and the existing main branch. Set API_BASE_URL in the frontend build environment to the backend URL. Set TRON_DAPP_URL to the public frontend URL and TRON_WALLET_CALLBACK_URL to the backend callback URL.
+
+
+## Optional VexaPriceOracle deployment
+
+The public oracle source is maintained at `../oracle/contracts/VexaPriceOracle.sol` and imported into TronBox through `contracts/VexaPriceOracle.sol`. The source uses Solidity pragma `^0.8.0`, matching this repository's configured compiler.
+
+Migration `migrations/3_deploy_price_oracle.js` is disabled by default. To opt in during a planned deployment, set:
+
+- `TRON_DEPLOY_PRICE_ORACLE=true`
+- `TRON_ORACLE_INITIAL_OWNER_ADDRESS=<intended TRON owner address>`
+
+The existing deployment variables are still required: `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, and `TRON_DEPLOYER_PRIVATE_KEY`. On a fresh migration run, migration 2 also still requires `TRON_INITIAL_SUPPLY` for the separate test token. If migrations 1 and 2 are already recorded, use the installed TronBox CLI's documented migration-range option to execute only migration 3. Verify the selected network and migration status before running anything.
+
+Use Nile first. Do not run the migration on Mainnet until the Solidity source, compiler output, constructor owner, deployed bytecode and contract behavior have been independently reviewed. Deploying the oracle does not authorize a reporter or publish any token price.
