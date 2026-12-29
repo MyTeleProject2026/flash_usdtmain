@@ -17,7 +17,10 @@ const keys = [
   "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
   "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON","TRON_FULL_HOST","TRON_REST_API_URL",
   "SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_API_KEY","SWIFTNODES_API_KEY",
-  "SWIFTNODES_TRON_API_KEY_HEADER","SWIFTNODES_API_KEY_HEADER"
+  "SWIFTNODES_TRON_API_KEY_HEADER","SWIFTNODES_API_KEY_HEADER",
+  "TRON_EDGE_LAB_RPC_URL","TRON_EDGE_LAB_API_URL","TRON_EDGE_LAB_REST_API_URL",
+  "TRON_EDGE_LAB_API_KEY","TRON_EDGE_LAB_API_KEY_HEADER",
+  "TRON_EDGE_LAB_HISTORY_API_KEY","TRON_EDGE_LAB_HISTORY_API_KEY_HEADER"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -289,6 +292,43 @@ test("legacy provider-specific keys stay ignored while suffixed profile credenti
 }, () => {
   assert.deepEqual(getProviderHeaders("mainnet", "https://rpc.operator.example"), {});
   assert.deepEqual(getProviderHeaders("mainnet", "https://history.operator.example", "history"), {"TRON-PRO-API-KEY":"legacy-history-secret"});
+}));
+
+test("custom profile Render settings override profile JSON endpoints and credentials", () => withEnv({
+  TRON_NETWORK: "edge-lab",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "edge-lab",
+    rpcUrl: "https://profile-rpc.example",
+    apiUrl: "https://profile-api.example",
+    historyApiUrl: "https://profile-history.example",
+    apiKey: "profile-rpc-secret",
+    apiKeyHeader: "X-Profile-RPC-Key",
+    historyApiKey: "profile-history-secret",
+    historyApiKeyHeader: "X-Profile-History-Key"
+  }]),
+  TRON_EDGE_LAB_RPC_URL: "https://render-rpc.example",
+  TRON_EDGE_LAB_REST_API_URL: "https://render-rest.example",
+  TRON_EDGE_LAB_HISTORY_API_URL: "https://render-history.example",
+  TRON_EDGE_LAB_API_KEY: "render-rpc-secret",
+  TRON_EDGE_LAB_API_KEY_HEADER: "X-Render-RPC-Key",
+  TRON_EDGE_LAB_HISTORY_API_KEY: "render-history-secret",
+  TRON_EDGE_LAB_HISTORY_API_KEY_HEADER: "X-Render-History-Key"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "edge-lab");
+  assert.equal(config.chainId, null, "read-only custom profiles must not require a chain ID");
+  assert.equal(config.fullHost, "https://render-rpc.example");
+  assert.equal(config.apiUrl, "https://render-rest.example");
+  assert.equal(config.historyApiUrl, "https://render-history.example");
+  assert.deepEqual(
+    getProviderHeaders("edge-lab", config.fullHost),
+    { "X-Render-RPC-Key": "render-rpc-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders("edge-lab", config.historyApiUrl, "history"),
+    { "X-Render-History-Key": "render-history-secret" }
+  );
+  assert.equal(getAvailableNetworkProfiles()[0].enabled, true);
 }));
 
 test("history endpoint missing returns an actionable 503 before cache-key construction", async () => withEnvAsync({
