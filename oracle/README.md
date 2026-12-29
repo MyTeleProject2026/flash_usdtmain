@@ -40,7 +40,7 @@ A positive answer means the oracle has a current reporter-published quote. It do
 The backend exposes unauthenticated, read-only endpoints for integrators:
 
 - `GET /api/token/market-price/:contractAddress?network=mainnet`
-  Returns an exact-contract GeckoTerminal market quote when available. The value is USD-denominated provider data, not an oracle publication and not a guarantee of redemption.
+  Returns separate `marketPriceUsd` and `marketPriceUsdt` fields when each is available. `marketPriceUsd` is USD-denominated market-provider data; `marketPriceUsdt` is the USDT-denominated quote. When a fresh VexaPriceOracle answer exists, it is exposed only as `marketPriceUsdt` and is never copied into the USD field. Neither quote guarantees redemption or backing.
 - `GET /api/token/market-pools/:contractAddress?network=mainnet`
   Returns direct TRON USDT pool candidates, pool liquidity, 24-hour volume, activity, trade freshness, and a candidate price converted from the pool's USD marks into USDT using the paired USDT quote-token USD mark.
 
