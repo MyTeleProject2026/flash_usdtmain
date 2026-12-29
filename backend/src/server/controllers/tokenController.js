@@ -197,7 +197,7 @@ export async function resolveTokenMarketPrice({
     Number(pool.reserveUsd) >= 10000 &&
     Number(pool.volume24hUsd) >= 1000 &&
     Number(pool.transactions24h) >= 5 &&
-    /^\\d+(?:\\.\\d+)?$/.test(String(pool.marketPriceUsdt || "")) &&
+    /^\d+(?:\.\d+)?$/.test(String(pool.marketPriceUsdt || "")) &&
     Number(pool.marketPriceUsdt) > 0
    );
    if (!candidates.length) {
