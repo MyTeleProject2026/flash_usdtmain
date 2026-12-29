@@ -242,7 +242,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
-  rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
+  rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:balance!=null,
+  rawBalanceAvailable:raw!=null,decimalsAvailable:decimals!=null,
   balanceReadSource:raw==null?null:balanceReadSource,
   balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
