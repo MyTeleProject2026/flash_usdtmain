@@ -15,7 +15,9 @@ const keys = [
   "TRON_TRANSFER_ENABLED","TRON_TRX_TRANSFER_ENABLED","TRON_ALLOWANCE_ENABLED",
   "TRON_MAINNET_ENABLED","TRON_TESTNET_ENABLED","TRON_MAINNET_ONLY_WRITES",
   "TRON_TESTNET_ONLY_WRITES","TRON_NETWORKS_JSON","TRON_CONTRACT_ALLOWLIST_ENABLED",
-  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON"
+  "TRON_ALLOWED_CONTRACT_ADDRESSES","TRON_TOKENS_JSON","TRON_FULL_HOST","TRON_REST_API_URL",
+  "SWIFTNODES_TRON_RPC_URL","SWIFTNODES_TRON_API_KEY","SWIFTNODES_API_KEY",
+  "SWIFTNODES_TRON_API_KEY_HEADER","SWIFTNODES_API_KEY_HEADER"
 ];
 function withEnv(values, run) {
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -666,5 +668,22 @@ test("requires TRON_CHAIN_ID before enabling transaction preparation on a read-o
   assert.throws(
     () => assertNetworkWritesEnabled("transfer"),
     /Set TRON_CHAIN_ID.*before preparing transactions/
+  );
+}));
+
+
+test("accepts existing SwiftNodes RPC, REST URL, API key, and provider header variables", () => withEnv({
+  TRON_NETWORK: "swift-provider-profile",
+  SWIFTNODES_TRON_RPC_URL: "https://rpc.swiftnodes.io/rpc/tron",
+  TRON_REST_API_URL: "https://api.swiftnodes.io/v1",
+  SWIFTNODES_API_KEY: "swift-provider-secret",
+  SWIFTNODES_API_KEY_HEADER: "x-api-key"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.fullHost, "https://rpc.swiftnodes.io/rpc/tron");
+  assert.equal(config.apiUrl, "https://api.swiftnodes.io/v1");
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.fullHost),
+    { "x-api-key": "swift-provider-secret" }
   );
 }));
