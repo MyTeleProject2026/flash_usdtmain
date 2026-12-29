@@ -425,7 +425,7 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const customToken=null;
  const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
- const price=await resolveTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig});
+ const price=await resolveTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config});
  res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
   currency:"USD",marketPriceUsd:price.priceUsd,source:price.source,
