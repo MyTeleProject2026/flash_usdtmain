@@ -616,10 +616,11 @@ export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  if(!network)return res.status(400).json({message:"A configured TRON network is required"});
  const {tronWeb,config,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
- const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:config.network});
+ const marketNetwork=isTronMainnetConfig(config.network,config)?"mainnet":config.network;
+ const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:marketNetwork});
  const discoveryCandidates=[...(discovery.pools||[]),...(discovery.dexOnlyPools||[])];
  const onChainVerification=await verifyUsdtPoolCandidatesOnChain({
-  contractAddress:verifiedAddress,network:config.network,candidatePools:discoveryCandidates,tronWeb
+  contractAddress:verifiedAddress,network:marketNetwork,candidatePools:discoveryCandidates,tronWeb
  });
  const verifiedByAddress=new Map(onChainVerification.pools.map(pool=>[String(pool.poolAddress||"").toLowerCase(),pool]));
  const pools=discoveryCandidates.map(pool=>({...pool,onChainVerification:verifiedByAddress.get(String(pool.poolAddress||"").toLowerCase())||null}));
