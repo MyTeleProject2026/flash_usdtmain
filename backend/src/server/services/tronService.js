@@ -346,6 +346,9 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // Resolve network-specific Render credentials before generic credentials.
   // Legacy provider-specific names are deliberately not consulted.
   const network = config?.network || String(networkOverride || process.env.TRON_NETWORK || "");
+  const configuredProfile = readNetworkProfiles()?.find(item =>
+    String(item.network).toLowerCase() === String(network).toLowerCase()
+  ) || {};
   const rpcHost = (() => {
     try { return new URL(config?.fullHost || "").hostname.toLowerCase(); } catch { return ""; }
   })();
@@ -356,11 +359,13 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // as credential values.
   const isTronGridHost = new Set(["api.trongrid.io", "nile.trongrid.io", "api.shasta.trongrid.io"]).has(endpointHost);
   const genericApiKey = String(
-    profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY ||
+    profileEnvValue(network, "TRON_API_KEY") || configuredProfile.apiKey || configuredProfile.rpcApiKey ||
+    process.env.TRON_API_KEY ||
     (isTronGridHost ? (process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"]) : "") || ""
   ).trim();
   const historyApiKey = String(
-    profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || ""
+    profileEnvValue(network, "TRON_HISTORY_API_KEY") || configuredProfile.historyApiKey ||
+    process.env.TRON_HISTORY_API_KEY || ""
   ).trim();
   // Do not send an RPC provider's credential to a different history provider.
   // A separate history key is required when the history endpoint has another host.
@@ -373,8 +378,11 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // the conventional trailing colon from an HTTP header example. Normalize
   // those harmless presentation characters, but never accept a value that
   // contains whitespace, a secret, or multiple header fields.
-  const genericHeaderName = String(profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "").trim();
-  const historyHeaderName = String(profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") || process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
+  const genericHeaderName = String(profileEnvValue(network, "TRON_API_KEY_HEADER") ||
+    configuredProfile.apiKeyHeader || configuredProfile.rpcApiKeyHeader ||
+    process.env.TRON_API_KEY_HEADER || "").trim();
+  const historyHeaderName = String(profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") ||
+    configuredProfile.historyApiKeyHeader || process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
   const configuredHeaderName = isHistory
     ? (historyHeaderName || (sameProvider ? genericHeaderName : "") || "TRON-PRO-API-KEY")
     : (genericHeaderName || "TRON-PRO-API-KEY");
