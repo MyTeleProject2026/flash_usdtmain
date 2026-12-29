@@ -8,6 +8,7 @@ import {
   getNetworkConfig, getNetworkEnvValue, getProviderHeaders
 } from "../services/tronService.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
+import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
 import {
