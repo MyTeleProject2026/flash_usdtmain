@@ -4,6 +4,35 @@ import { resolveTokenMarketPrice } from "../src/server/controllers/tokenControll
 
 const contractAddress = "TAFjULxiVgT4qWk6UZwjqwZXTSaGaqnVp4";
 
+test("prefers a fresh published on-chain oracle price over off-chain market providers", async () => {
+  let discoveryCalls = 0;
+  let providerCalls = 0;
+  const result = await resolveTokenMarketPrice({
+    contractAddress,
+    network: "mainnet",
+    tokenConfig: {},
+    oracleReaderFn: async () => ({
+      priceUsd: "0.00000039",
+      source: "vexa-price-oracle",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+      verificationLevel: "on_chain_oracle",
+      independentSources: ["VexaPriceOracle"],
+      quoteCurrency: "USDT",
+      oraclePublished: true,
+      oracleEligible: false,
+      onChainVerified: true
+    }),
+    discoverFn: async () => { discoveryCalls++; throw new Error("must not run"); },
+    singleSourceFn: async () => { providerCalls++; throw new Error("must not run"); }
+  });
+  assert.equal(result.priceUsd, "0.00000039");
+  assert.equal(result.verificationLevel, "on_chain_oracle");
+  assert.equal(result.oraclePublished, true);
+  assert.equal(result.onChainVerified, true);
+  assert.equal(discoveryCalls, 0);
+  assert.equal(providerCalls, 0);
+});
+
 test("uses a corroborated direct TRON/USDT pool when the simple price endpoint fails", async () => {
   let singleProviderCalls = 0;
   const result = await resolveTokenMarketPrice({
