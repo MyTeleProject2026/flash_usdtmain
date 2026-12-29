@@ -65,7 +65,8 @@ Example response fields: `priceUsdtPerToken`, `answerRaw`, `updatedAt`, `sourceC
 ## What is not complete yet
 
 - Confirmed operation against audited, genuinely independent Mainnet DEX factories and live market pools.
-- Reporter execution and transaction/retry reconciliation against a deployed Nile oracle, followed by independent security review.
+- Nile deployment and contract-behavior testing with a dedicated test owner/reporter. The current observation collector, pool verifier, and publisher are deliberately Mainnet-only because their quote-token and factory policy is bound to canonical Mainnet USDT; full testnet reporter integration needs a separate Nile USDT/pool fixture and explicit network-aware oracle configuration.
+- A live publication/retry reconciliation drill against a deployed oracle, followed by independent contract and economic-security review.
 - Dedicated reporter key custody, operational monitoring/alerting, and documented incident response.
 - Nile deployment and upgrade/recovery drills, independent contract and economic-security audit, then separately approved Mainnet deployment.
 - Explorer-specific integrations. A public oracle does not automatically cause TRONSCAN or other explorers to display prices.
@@ -86,7 +87,7 @@ This is still a market-data candidate service, not a price oracle publication sy
 
 The backend now includes a pure Uniswap-V2-compatible cumulative-price TWAP calculator at backend/src/server/services/v2Twap.js. It handles Q112.112 cumulative prices, uint32 timestamp rollover, uint256 cumulative rollover, token/quote decimal normalization, and strict observation-window bounds. It also provides a median helper for multiple already-verified pool TWAPs.
 
-This calculator is deliberately not wired into oracleEligible or the reporter yet. It requires two durable, independently timestamped on-chain cumulative observations per verified pool, collected at least 30 minutes apart, plus a policy that rejects stale observations, shallow pools, source overlap, and excessive pool-to-pool deviation. Until persistent observation storage, live TRON pair compatibility checks, and reporter controls are implemented and tested, the public API must continue to return oracleEligible: false.
+The calculator is now used by the persistent observation collector and protected publisher. Observations are collected at least 5 minutes apart; a publishable pool TWAP requires at least a 30-minute window and no more than 24 hours. Aggregation rejects stale observations, duplicate pools, fewer than two distinct configured factory contracts, and excessive pool-to-pool deviation. The public API continues to report `oracleEligible: false` for market discovery and pool verification responses; only a successful on-chain oracle read is described as published.
 
 The Solidity oracle now also rejects token addresses without deployed code, refuses observations that are not strictly newer than the previous update, protects the uint80 round counter from overflow, and treats invalidated/zero-answer records as stale in getPrice.
 
@@ -98,7 +99,7 @@ A scheduled backend worker now persists TRON Mainnet V2 cumulative-price observa
 - Model: `backend/src/server/models/OracleObservation.js`.
 - Worker: `backend/src/server/jobs/collectOracleObservations.js`.
 - Run command from the backend directory: `npm run oracle:observe`.
-- Recommended Render Cron schedule: every 10 minutes (`*/10 * * * *`).
+- Recommended Render Cron schedule: every 5 minutes (`*/5 * * * *`).
 - The worker reads the current Mainnet block, discovers eligible direct USDT pools, requires the configured factory to return the exact candidate pair, and reads the pair's cumulative-price accumulator and reserves.
 - It stores observations keyed by network, token, pool, and block. When an observation at least 30 minutes older is available, it calculates and stores that pool's V2 cumulative-price TWAP. Observation windows longer than 24 hours are not accepted.
 - The worker is read-only with respect to TRON. It does not sign transactions, publish prices, authorize a reporter, or change oracle contract state.
