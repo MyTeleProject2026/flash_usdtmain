@@ -2,17 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import tokenRouter from "../src/server/routes/tokenRoutes.js";
 
-const routes = new Map(
-  tokenRouter.stack
-    .filter(layer => layer.route)
-    .map(layer => [layer.route.path, layer.route])
-);
+const routes = tokenRouter.stack.filter(layer => layer.route);
 
 function handlers(method, path) {
-  const route = routes.get(path);
-  assert.ok(route, `Expected route ${method.toUpperCase()} ${path} to exist`);
-  assert.ok(route.methods && Object.keys(route.methods).length > 0, "route must declare an HTTP method");
-  return route.stack.length;
+  const layer = routes.find(item => item.route.path === path && item.route.methods?.[method]);
+  assert.ok(layer, `Expected route ${method.toUpperCase()} ${path} to exist`);
+  return layer.route.stack.length;
 }
 
 test("read-only TRON chain endpoints are available to watch-only clients", () => {
