@@ -78,7 +78,7 @@ async function main() {
     record("TRON Mainnet RPC configuration", false, error.message);
   }
 
-  if (config && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
+  if (config) {
     try {
       const headers = getProviderHeaders(config.network, config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
@@ -88,8 +88,17 @@ async function main() {
         headers
       });
       record("TRON RPC chain identity", true, `Connected to ${chainIdentity.network} (${chainIdentity.chainId})`);
-      const web = new TronWeb({ fullHost: config.fullHost, headers });
-      webClient = web;
+      webClient = new TronWeb({ fullHost: config.fullHost, headers });
+    } catch (error) {
+      record("TRON RPC chain identity", false, error.message);
+    }
+  } else {
+    record("TRON RPC chain identity", false, "TRON Mainnet RPC configuration is unavailable");
+  }
+
+  if (config && webClient && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
+    try {
+      const web = webClient;
       if (privateKeyConfigured) {
         const signerWeb = new TronWeb({ fullHost: config.fullHost, headers, privateKey: reporterPrivateKey });
         const derivedReporterAddress = signerWeb.defaultAddress.base58;
