@@ -388,41 +388,55 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
  * Never return raw provider messages, URLs with query strings, or headers.
  */
 export function getProviderFailureDiagnostic(error, endpoint, operation) {
+  // TronWeb, Axios, and our own RPC/REST fallback wrappers do not all expose
+  // upstream failures through Error.cause. Walk the known wrapper fields too,
+  // while bounding depth and deduplicating references to avoid cycles.
   const chain = [];
-  let current = error;
-  for (let depth = 0; current && depth < 4; depth += 1) {
-    chain.push(current);
-    current = current.cause;
+  const queue = [{ value: error, depth: 0 }];
+  const seen = new Set();
+  while (queue.length && chain.length < 16) {
+    const { value, depth } = queue.shift();
+    if (!value || (typeof value !== "object" && typeof value !== "function") || seen.has(value) || depth > 5) continue;
+    seen.add(value);
+    chain.push(value);
+    for (const key of ["cause", "rpcCause", "fallbackCause", "restCause", "originalError", "error", "responseError"]) {
+      if (value[key]) queue.push({ value: value[key], depth: depth + 1 });
+    }
   }
   const status = chain.map(item =>
-    Number(item?.response?.status || item?.status || item?.statusCode || item?.response?.statusCode || 0)
+    Number(item?.response?.status || item?.response?.statusCode || item?.status || item?.statusCode ||
+      item?.response?.data?.statusCode || item?.response?.data?.status || 0)
   ).find(value => Number.isInteger(value) && value >= 100 && value <= 599) || null;
-  const code = chain.map(item => String(item?.code || item?.errno || "")).find(Boolean) || null;
+  const code = chain.map(item => String(item?.code || item?.errno || item?.cause?.code || "")).find(Boolean) || null;
+  const messages = chain.map(item => String(item?.message || "")).filter(Boolean).join(" ");
   let providerHost = null;
   try { providerHost = new URL(String(endpoint || "")).hostname.toLowerCase(); } catch {}
   let category = "provider_error";
-  let summary = "The configured TRON provider could not complete this read.";
+  let summary = "The configured TRON provider could not complete this read. Check the provider endpoint, authentication header, and upstream response.";
   if (status === 401 || status === 403) {
     category = "provider_authentication";
-    summary = "The provider rejected the configured credentials or access permissions.";
+    summary = "The provider rejected the configured credentials or access permissions. Verify the API key value and header name in Render.";
   } else if (status === 429) {
     category = "provider_rate_limited";
     summary = "The provider rate-limited this request. Respect Retry-After and reduce request frequency.";
-  } else if (status === 408 || /TIMEOUT|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(code || "")) {
+  } else if (status === 408 || /TIMEOUT|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(code || "") || /timed? ?out|timeout/i.test(messages)) {
     category = "provider_timeout";
     summary = "The provider did not respond before the request timed out.";
   } else if (status && status >= 500) {
     category = "provider_upstream_error";
     summary = "The provider returned an upstream server error.";
-  } else if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|EAI_AGAIN/i.test(code || "")) {
+  } else if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|EAI_AGAIN/i.test(code || "") || /fetch failed|network error|socket hang up/i.test(messages)) {
     category = "provider_network_error";
     summary = "The backend could not establish a connection to the configured provider.";
-  } else if (status === 400 || status === 404) {
-    category = "provider_request_or_endpoint";
-    summary = "The provider rejected the request or the configured endpoint path is incorrect.";
   } else if (status === 405) {
     category = "provider_method_not_allowed";
     summary = "The configured provider endpoint does not allow the HTTP method used by this TRON operation. Verify the RPC base URL and provider API compatibility.";
+  } else if (status === 400 || status === 404) {
+    category = "provider_request_or_endpoint";
+    summary = "The provider rejected the request or the configured endpoint path is incorrect.";
+  } else if (/invalid.*(api.?key|credential)|unauthorized|forbidden/i.test(messages)) {
+    category = "provider_authentication";
+    summary = "The provider rejected the configured credentials or access permissions. Verify the API key value and header name in Render.";
   }
   const retryAfter = chain.map(item => item?.response?.headers?.["retry-after"] || item?.retryAfter).find(Boolean) || null;
   return {
