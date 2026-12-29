@@ -46,7 +46,7 @@ test("rejects source price disagreement even when both providers list the pool",
  assert.equal(result.eligible,false);
  assert.equal(result.pools[0].sourceAgreement,false);
  assert.equal(result.pools[0].marketPriceUsd,null);
- assert.equal(result.singleProviderFallback,undefined,"do not fall back to one provider when both providers disagree");
+ assert.equal(result.dexOnlyPools.length,0,"do not use a DEX-only candidate when both providers disagree");
 });
 
 test("rejects low-liquidity pools and non-USDT pairs",async()=>{
@@ -68,7 +68,7 @@ test("does not claim testnet support from mainnet pool data",async()=>{
 });
 
 
-test("does not produce a market price from one provider when GeckoTerminal is rate limited", async () => {
+test("retains direct DEX USDT pools for on-chain verification when GeckoTerminal is rate limited", async () => {
  const token = "T444444444444444444444444444444444";
  const geckoFetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
  const dexFetch = async () => ({ ok: true, json: async () => [{
@@ -83,7 +83,10 @@ test("does not produce a market price from one provider when GeckoTerminal is ra
  });
  assert.equal(result.providerStatus.geckoterminal, "unavailable");
  assert.equal(result.providerStatus.dexscreener, "ok");
- assert.equal(result.eligible, false);
- assert.equal(result.singleProviderFallback, undefined);
+ assert.equal(result.eligible, false, "single-provider data is not dual-provider verified");
  assert.equal(result.marketPriceUsd, null);
+ assert.equal(result.dexOnlyPools.length, 1);
+ assert.equal(result.dexOnlyPools[0].poolAddress, "TPOOL429");
+ assert.equal(result.dexOnlyPools[0].onChainQuoteOnly, true);
+ assert.equal(result.dexOnlyPools[0].marketPriceUsdt, null);
 });
