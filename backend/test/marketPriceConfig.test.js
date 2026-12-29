@@ -106,6 +106,24 @@ test("global operator-configured one-dollar estimate applies to every token when
  }
 });
 
+test("dashboard-wide one-dollar estimate overrides live quote mode when explicitly enabled", () => {
+ const previous = process.env.TRON_TOKEN_PRICE_USD;
+ delete process.env.TRON_TOKEN_PRICE_USD;
+ try {
+  const result = marketPriceConfigFor({
+   tokenConfig: null,
+   customToken: null,
+   network: "mainnet",
+   globalMarketSource: "geckoterminal",
+   allowGlobalOperatorPrice: true
+  });
+  assert.equal(result.priceSource, "operator-configured");
+  assert.equal(result.priceUsd, "1");
+ } finally {
+  if (previous !== undefined) process.env.TRON_TOKEN_PRICE_USD = previous;
+ }
+});
+
 test("legacy coingecko source label uses the safe GeckoTerminal fallback URL", () => {
   const result = marketPriceConfigFor({
     tokenConfig: null,
