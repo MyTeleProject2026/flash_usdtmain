@@ -3,7 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, assertNetworkWritesEnabled } from "../services/tronService.js";
+import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, getTrc20TokenInfo, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
@@ -327,9 +327,11 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }
  let discoveryError=null;
  let discoveredCount=0;
+ let discoveredHoldings=[];
  try{
   const discovered=await getAccountTokenHoldings(walletAddress,config.network);
-  for(const holding of discovered.tokens||[]){
+  discoveredHoldings=discovered.tokens||[];
+  for(const holding of discoveredHoldings){
    const key=normalizeAddress(holding.contractAddress);
    if(!key)continue;
    const existing=tokenByAddress.get(key);
@@ -342,6 +344,15 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
  }
  const items=[];
  const registryEntries=[...tokenByAddress.values()];
+ let indexedTokenInfo=new Map();
+ try {
+  indexedTokenInfo=await getTrc20TokenInfo(registryEntries.map(item=>item.contractAddress),config.network);
+ } catch(error) {
+  // Metadata can still come from the contract RPC or explicit registry
+  // decimals. Keep the account index balances usable if this optional
+  // metadata endpoint is temporarily unavailable.
+  console.warn("TRC-20 indexed metadata lookup unavailable:", error.message);
+ }
  // Read a small batch of contracts concurrently. Serial reads make wallets
  // with many holdings painfully slow; an unbounded Promise.all can trigger
  // provider 429s. Three contracts keeps refreshes responsive without flooding
@@ -365,8 +376,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      }
     };
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
-    // Live address-based market quotes may be inherited. Fixed operator
-    // estimates remain explicit to the configured or user-registered token.
+    const indexedMetadata=indexedTokenInfo.get(tronWeb.address.toHex(contractAddress).toLowerCase())||null;
+    // Live address-based market quotes may be inherited. A global $1 setting
+    // is treated as an operator estimate only when explicitly selected.
     const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:true});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
@@ -376,9 +388,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     // The indexer discovers candidate contracts only. Every balance is read
     // directly from the selected chain provider before it reaches the UI.
     const [chainDecimals,symbol,name,balanceResult]=await Promise.all([
-     readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
-     readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
-     readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
+     readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals??indexedMetadata?.decimals)),
+     readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||indexedMetadata?.symbol||"TOKEN"),
+     readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||indexedMetadata?.name||"Token"),
      (async()=>{
       try {
        return {raw:await cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call())),source:"rpc"};
