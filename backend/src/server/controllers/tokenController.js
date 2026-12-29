@@ -605,7 +605,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
      decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
-     priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+     priceUpdatedAt:price.updatedAt,marketPriceVerification:price.verificationLevel||"unavailable",
+     marketPriceSources:price.independentSources||[],marketPricePoolAddress:price.poolAddress||null,
+     marketPriceOracleEligible:price.oracleEligible===true,marketPriceOnChainVerified:price.onChainVerified===true,
+     priceUnavailableReason:price.unavailableReason||null,
      rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
      balanceReadSource:balanceResult.source,
      balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd)
