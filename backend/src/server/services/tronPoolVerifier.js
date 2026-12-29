@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getNetworkEnvValue } from "./tronService.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
@@ -14,6 +15,11 @@ const PAIR_ABI = [
     { name: "_blockTimestampLast", type: "uint32" }
   ], stateMutability: "view", type: "function" }
 ];
+const verificationCache = new Map();
+const CACHE_TTL_MS = 10_000;
+const CACHE_MAX_ENTRIES = 250;
+const MAX_CANDIDATES = 20;
+const MAX_FACTORIES = 5;
 const ERC20_ABI = [{
   constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }],
   stateMutability: "view", type: "function"
@@ -81,7 +87,22 @@ export async function verifyUsdtPoolCandidatesOnChain({
   const rawFactories = factoryConfigJson == null
     ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, "[]")
     : factoryConfigJson;
-  const factories = parseFactories(rawFactories, network, tronWeb);
+  const factories = parseFactories(rawFactories, network, tronWeb).slice(0, MAX_FACTORIES);
+  const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
+  const cacheKey = createHash("sha256").update(JSON.stringify({
+    network: String(network).toLowerCase(), targetKey, factories,
+    candidates: candidates.map(item => ({
+      poolAddress: item?.poolAddress || null, dex: item?.dex || null,
+      eligible: item?.eligible === true, sourceAgreement: item?.sourceAgreement === true,
+      marketPriceUsdt: item?.marketPriceUsdt || null
+    })),
+    maxPriceDeviationPct, minimumUsdtReserve
+  })).digest("hex");
+  const cached = verificationCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+    return { ...structuredClone(cached.value), cache: { hit: true, ageMs: Date.now() - cached.cachedAt, ttlMs: CACHE_TTL_MS } };
+  }
+  if (cached) verificationCache.delete(cacheKey);
   if (!factories.length) return {
     supported: true, verified: false, oracleEligible: false, verifiedPoolCount: 0,
     reason: "No valid TRON Mainnet V2-compatible DEX factory is configured in TRON_DEX_FACTORY_ADDRESSES_JSON",
@@ -100,7 +121,10 @@ export async function verifyUsdtPoolCandidatesOnChain({
     throw new Error("On-chain token decimals are invalid");
   }
 
-  const checks = await Promise.all((Array.isArray(candidatePools) ? candidatePools : []).map(async candidate => {
+  const checks = [];
+  for (let offset = 0; offset < candidates.length; offset += 2) {
+    const batch = candidates.slice(offset, offset + 2);
+    checks.push(...await Promise.all(batch.map(async candidate => {
     const candidateAddress = String(candidate?.poolAddress || "").trim();
     const candidateKey = addressKey(tronWeb, candidateAddress);
     const candidateDex = String(candidate?.dex || "").trim().toLowerCase();
@@ -173,15 +197,21 @@ export async function verifyUsdtPoolCandidatesOnChain({
       }
     }
     return { poolAddress: candidateAddress, verified: false, reason: "No configured factory returned this exact pair for the requested token and canonical USDT" };
-  }));
+    })));
+  }
   const verified = checks.filter(item => item.verified);
-  return {
+  const result = {
     supported: true, verified: verified.length > 0, oracleEligible: false,
     verifiedPoolCount: verified.length, minimumUsdtReserve,
     maxPriceDeviationPct, verifiedAt: verified.length ? new Date().toISOString() : null,
+    limits: { maxCandidates: MAX_CANDIDATES, maxFactories: MAX_FACTORIES, concurrentPoolChecks: 2 },
+    truncatedCandidateCount: Math.max(0, (Array.isArray(candidatePools) ? candidatePools.length : 0) - candidates.length),
     reason: verified.length
       ? "Factory identity, pair token addresses, deployed bytecode, reserves and reserve-derived USDT price were checked against the configured TRON node. Protected oracle reporter controls are still required."
       : "No market-data candidate passed direct factory, pair, reserve and price verification",
-    pools: checks
+    pools: checks, cache: { hit: false, ttlMs: CACHE_TTL_MS }
   };
+  verificationCache.set(cacheKey, { cachedAt: Date.now(), value: structuredClone(result) });
+  while (verificationCache.size > CACHE_MAX_ENTRIES) verificationCache.delete(verificationCache.keys().next().value);
+  return result;
 }
