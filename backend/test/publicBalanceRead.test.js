@@ -35,13 +35,13 @@ test("indexed TRC-20 balance fallback matches contract addresses independent of 
   }), "1234500");
 });
 
-test("a successful indexed account with no matching token has a zero balance", () => {
+test("a missing indexed token row is not treated as a verified zero balance", () => {
   const web = { address: { toHex: value => String(value).toLowerCase() } };
   assert.equal(findIndexedTokenBalance({
     tokens: [{ contractAddress: "TAnotherContract", rawBalance: "42" }],
     contractAddress: "TTargetContract",
     tronWeb: web
-  }), "0");
+  }), null);
 });
 
 test("indexed balance fallback rejects malformed provider quantities", () => {
