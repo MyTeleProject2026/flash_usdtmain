@@ -177,6 +177,34 @@ export async function discoverUsdtPoolCandidates({
   }
   pools.sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0));
   const eligiblePools = pools.filter(pool => pool.eligible);
+  // When GeckoTerminal is explicitly unavailable (for example HTTP 429), keep
+  // DEX Screener direct USDT pairs as candidates for independent on-chain
+  // factory/pair/reserve verification. They carry no USD price and cannot
+  // pass the dual-provider market-data policy on their own.
+  const dexOnlyPools = geckoResult.status !== "fulfilled" ? dex
+    .filter(pool => pool.poolKey && Number(pool.reserveUsd) >= 10_000 &&
+      Number(pool.volume24hUsd) >= 1_000 && Number(pool.transactions24h) >= 5 &&
+      Boolean(pool.poolAddress))
+    .sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0))
+    .map(pool => ({
+      poolAddress: pool.poolAddress,
+      dex: pool.dex,
+      baseTokenAddress: pool.baseTokenAddress,
+      quoteTokenAddress: pool.quoteTokenAddress,
+      marketPriceUsd: null,
+      marketPriceUsdt: null,
+      reserveUsd: pool.reserveUsd,
+      volume24hUsd: pool.volume24hUsd,
+      transactions24h: pool.transactions24h,
+      independentSources: ["dexscreener"],
+      sourceAgreement: false,
+      eligible: true,
+      onChainQuoteOnly: true,
+      eligibilityPolicy: {
+        minimumReserveUsd: 10_000, minimumVolume24hUsd: 1_000,
+        minimumTransactions24h: 5, requiresOnChainReserveVerification: true
+      }
+    })) : [];
 
   const value = {
     source: "geckoterminal+dexscreener",
@@ -189,6 +217,7 @@ export async function discoverUsdtPoolCandidates({
     marketPriceUsd: eligiblePools.length ? eligiblePools[0].marketPriceUsd : null,
     marketPriceUsdt: eligiblePools.length ? eligiblePools[0].marketPriceUsdt : null,
     pools,
+    dexOnlyPools,
     providerStatus: {
       geckoterminal: geckoResult.status === "fulfilled" ? "ok" : "unavailable",
       dexscreener: dexResult.status === "fulfilled" ? "ok" : "unavailable"
