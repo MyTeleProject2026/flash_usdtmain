@@ -43,7 +43,7 @@ async function listMainnetTokens(web, profileNetwork = "mainnet") {
     .select("walletAddress customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) {
+      if ([String(profileNetwork).toLowerCase(), "mainnet"].includes(String(token.network).toLowerCase())) {
         configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
       }
     }
