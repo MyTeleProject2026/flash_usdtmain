@@ -47,7 +47,7 @@ async function listMainnetTokens(web, profileNetwork = "mainnet") {
   const users = await User.find({}).select("walletAddress customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) candidates.push(token.contractAddress);
+      if ([String(profileNetwork).toLowerCase(), "mainnet"].includes(String(token.network).toLowerCase())) candidates.push(token.contractAddress);
     }
     if (web.isAddress(String(user.walletAddress || ""))) {
       try {
