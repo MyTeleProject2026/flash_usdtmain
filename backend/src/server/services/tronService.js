@@ -111,10 +111,12 @@ function buildNetworkConfig(profile, network) {
   // Operators can still disable it explicitly in JSON or with a profile/global
   // TRON_NETWORK_ENABLED=false switch.
   const explicitEnabled = profileEnvValue(network, "TRON_NETWORK_ENABLED");
+  const isTruthySwitch = value => ["true", "1", "on", "yes"].includes(String(value).trim().toLowerCase());
   const profileDisabled = profile.enabled === false || String(profile.enabled).trim().toLowerCase() === "false";
-  const environmentDisabled = explicitEnabled != null
-    ? !["true", "1", "on", "yes"].includes(String(explicitEnabled).trim().toLowerCase())
-    : (process.env.TRON_NETWORK_ENABLED != null && !envEnabled("TRON_NETWORK_ENABLED", true));
+  const profileEnvironmentDisabled = explicitEnabled != null && !isTruthySwitch(explicitEnabled);
+  const globalEnvironmentDisabled = process.env.TRON_NETWORK_ENABLED != null &&
+    !isTruthySwitch(process.env.TRON_NETWORK_ENABLED);
+  const environmentDisabled = profileEnvironmentDisabled || globalEnvironmentDisabled;
   if (profileDisabled || environmentDisabled) {
     const error = new Error('The TRON network profile "' + network + '" is disabled by explicit configuration');
     error.status = 403;
@@ -239,11 +241,18 @@ export function getAvailableNetworkProfiles() {
   const profiles = readNetworkProfiles();
   if (profiles) {
     const selected = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
-    return profiles.map(profile => ({network:String(profile.network),displayName:String(profile.displayName||profile.network),
-      networkType:"configured",chainId:profile.chainId||null,selected:String(profile.network).toLowerCase()===selected,
-      enabled:profile.enabled!==false&&String(profile.enabled).toLowerCase()!=="false"&&
-        !(profileEnvValue(profile.network,"TRON_NETWORK_ENABLED")!=null&&!envEnabled(profileEnvName(profile.network,"TRON_NETWORK_ENABLED"),true))&&
-        !(process.env.TRON_NETWORK_ENABLED!=null&&!envEnabled("TRON_NETWORK_ENABLED",true)),configurationError:null}));
+    return profiles.map(profile => {
+      const profileSwitch = profileEnvValue(profile.network, "TRON_NETWORK_ENABLED");
+      const switchEnabled = value => ["true", "1", "on", "yes"].includes(String(value).trim().toLowerCase());
+      const profileSwitchDisabled = profileSwitch != null && !switchEnabled(profileSwitch);
+      const globalSwitchDisabled = process.env.TRON_NETWORK_ENABLED != null && !switchEnabled(process.env.TRON_NETWORK_ENABLED);
+      return {
+        network:String(profile.network),displayName:String(profile.displayName||profile.network),
+        networkType:"configured",chainId:profile.chainId||null,selected:String(profile.network).toLowerCase()===selected,
+        enabled:profile.enabled!==false&&String(profile.enabled).toLowerCase()!=="false"&&
+          !profileSwitchDisabled&&!globalSwitchDisabled,configurationError:null
+      };
+    });
   }
   let config;
   try { config = getNetworkConfig(); }
