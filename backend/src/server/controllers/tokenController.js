@@ -71,7 +71,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   : (source === "disabled" ? "none" : "geckoterminal");
  const customPriceIsExplicit = customToken?.priceIsExplicit === true;
  const globalOperatorPrice = allowGlobalOperatorPrice && source === "operator-configured"
-  ? String(networkValue("TRON_TOKEN_PRICE_USD", "") || "").trim()
+  ? String(networkValue("TRON_TOKEN_PRICE_USD", "1") || "1").trim()
   : "";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
