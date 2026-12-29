@@ -622,6 +622,10 @@ if (_tokenBalances.isNotEmpty) ...[
                   Expanded(child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Text(name+' ('+symbol+')',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     Text(address,style:const TextStyle(color:VexaColors.muted,fontSize:9),maxLines:1,overflow:TextOverflow.ellipsis),
+                    if(item['marketPriceVerification']=='cross_verified')
+                      const Text('Cross-verified · direct TRON / USDT pool + on-chain reserves',style:TextStyle(color:VexaColors.cyan,fontSize:8,fontWeight:FontWeight.w600),maxLines:2,overflow:TextOverflow.ellipsis),
+                    if(item['marketPriceOraclePublished']==true)
+                      const Text('Published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:8,fontWeight:FontWeight.w600)),
                     if(item['decimalsMatch']==false)
                       Text('Configured decimals differ · using on-chain decimals ${item['decimals'] ?? 'unknown'}',style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
                     if(error!=null) Text(error,style:const TextStyle(color:Colors.orangeAccent,fontSize:9),maxLines:2,overflow:TextOverflow.ellipsis),
