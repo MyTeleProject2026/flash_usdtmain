@@ -1075,6 +1075,5 @@ export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
   const transaction = await web.transactionBuilder.sendTrx(recipientAddress, Number(amountSun), signerAddress);
   if (!transaction?.txID || !transaction?.raw_data_hex) throw new Error("TRON node did not return an unsigned TRX transaction");
-  const config = getNetworkConfig(network);
   return { network: config.network, chainId: config.chainId, action: "trx-transfer", signerAddress, method: "TransferContract", transaction, signingRequired: true, broadcastByServer: false };
 }
