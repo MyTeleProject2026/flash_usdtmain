@@ -219,7 +219,7 @@ export async function resolveTokenMarketPrice({
     };
    }
    const fallback = discovery?.singleProviderFallback;
-   if (fallback && /^\\d+(?:\\.\\d+)?$/.test(String(fallback.marketPriceUsd || "")) &&
+   if (fallback && /^\d+(?:\.\d+)?$/.test(String(fallback.marketPriceUsd || "")) &&
        Number(fallback.marketPriceUsd) > 0 &&
        Number(fallback.reserveUsd) >= 10000 &&
        Number(fallback.volume24hUsd) >= 1000 &&
