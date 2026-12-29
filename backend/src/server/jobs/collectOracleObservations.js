@@ -56,7 +56,10 @@ async function listMainnetTokens(web) {
   return [...unique.values()].slice(0, MAX_TOKENS_PER_RUN);
 }
 
-async function observePool({ web, tokenAddress, pool, block }) {
+async function observePool({ web, tokenAddress, pool, block, marketSourceCount }) {
+  if (!Number.isInteger(marketSourceCount) || marketSourceCount < 2) {
+    throw new Error("Pool is missing two-provider market-data corroboration");
+  }
   const pair = await web.contract(PAIR_ABI, pool.poolAddress);
   const [token0Raw, reserves, price0Raw, price1Raw] = await Promise.all([
     pair.token0().call(), pair.getReserves().call(),
@@ -135,7 +138,8 @@ async function observePool({ web, tokenAddress, pool, block }) {
       network: "mainnet", tokenAddress: normalize(web, tokenAddress),
       poolAddress: normalize(web, pool.poolAddress),
       factoryAddress: normalize(web, pool.factoryAddress),
-      dex: pool.dex || null, blockNumber, blockTimestamp,
+      dex: pool.dex || null, onChainVerified: true, marketSourceCount,
+      marketPriceUsdt: pool.marketPriceUsdt || null, blockNumber, blockTimestamp,
       observedAt: new Date(Number(block.block_header.raw_data.timestamp)),
       cumulativePrice, tokenIsToken0, tokenDecimals, quoteDecimals,
       reserveTokenRaw: reserveToken.toString(), reserveUsdtRaw: reserveUsdt.toString(),
@@ -176,7 +180,10 @@ async function main() {
       for (const pool of verification.pools.filter(item => item.verified)) {
         verifiedPools++;
         try {
-          const result = await observePool({ web, tokenAddress, pool, block });
+          const marketCandidate = discovery.pools.find(item =>
+            normalize(web, item.poolAddress) === normalize(web, pool.poolAddress));
+          const marketSourceCount = marketCandidate?.independentSources?.length || 0;
+          const result = await observePool({ web, tokenAddress, pool, block, marketSourceCount });
           observationsWritten++;
           console.log(JSON.stringify({ event: "oracle_observation", tokenAddress, ...result }));
         } catch (error) {
