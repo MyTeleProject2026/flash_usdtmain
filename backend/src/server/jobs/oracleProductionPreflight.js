@@ -22,7 +22,6 @@ const record = (name, ok, detail) => checks.push({ name, status: ok ? "pass" : "
 const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value || "").trim());
 
 async function main() {
-  const network = String(process.env.TRON_NETWORK || "").trim();
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
   const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
   const privateKeyConfigured = Boolean(String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim());
@@ -42,8 +41,8 @@ async function main() {
       validTronAddress(item?.factoryAddress))
     : [];
   const uniqueFactories = new Set(mainnetFactories.map(item => item.factoryAddress.toLowerCase()));
-  record("Independent Mainnet DEX factories", uniqueFactories.size >= 2,
-    `${uniqueFactories.size} valid Mainnet factory address(es); at least 2 distinct factories are required`);
+  record("Distinct configured Mainnet factory addresses", uniqueFactories.size >= 2,
+    `${uniqueFactories.size} syntactically valid distinct address(es); bytecode and pair mappings are checked separately`);
 
   record("Oracle contract address", validTronAddress(oracleAddress),
     oracleAddress ? "Address format accepted; deployed bytecode will be checked" : "TRON_ORACLE_CONTRACT_ADDRESS is missing");
@@ -75,6 +74,13 @@ async function main() {
       const hasCode = value => Boolean(value?.bytecode && !/^0x?0*$/.test(String(value.bytecode)));
       record("Oracle deployed bytecode", hasCode(oracleCode), hasCode(oracleCode) ? "Contract code found on configured Mainnet RPC" : "No deployed bytecode found");
       record("Canonical TRON USDT contract", hasCode(usdtCode), hasCode(usdtCode) ? "Canonical USDT contract code found" : "USDT contract code could not be verified");
+      const factoryCodeResults = await Promise.all([...uniqueFactories].map(async address => {
+        const code = await web.trx.getContract(address).catch(() => null);
+        return { address, deployed: hasCode(code) };
+      }));
+      const deployedFactories = factoryCodeResults.filter(item => item.deployed).length;
+      record("Configured DEX factory bytecode", deployedFactories >= 2,
+        `${deployedFactories}/${factoryCodeResults.length} configured factory contracts have deployed bytecode`);
 
       if (hasCode(oracleCode)) {
         const oracle = await web.contract(ORACLE_ABI, oracleAddress);
