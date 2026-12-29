@@ -7,6 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
@@ -660,6 +661,11 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"
       ?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}
+      :["transfer","token-withdraw","transferFrom","mint","burn"].includes(action)?{
+        fromAddress:action==="mint"?"0x0000000000000000000000000000000000000000":action==="transferFrom"?String(req.body?.ownerAddress||""):registeredWallet,
+        toAddress:action==="burn"?"0x0000000000000000000000000000000000000000":String(req.body?.recipientAddress||""),
+        amountRaw:String(req.body?.amountRaw||"")
+      }
       :action==="vexaswap"?{
         tokenIn:result.quote.tokenIn,tokenOut:result.quote.tokenOut,
         amountInRaw:result.quote.amountInRaw,quotedAmountOutRaw:result.quote.amountOutRaw,
@@ -926,6 +932,14 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       expectedAllowanceRaw:operation.amountRaw
     });
     if(!effectVerification.verified)status="pending";
+  }else if(status==="confirmed"&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
+    const operation=prepared.operation||{};
+    effectVerification=verifyTrc20TransferEffect({
+      logs:info.log||[],web,contractAddress:prepared.contractAddress,
+      fromAddress:operation.fromAddress,toAddress:operation.toAddress,
+      amountRaw:operation.amountRaw
+    });
+    if(!effectVerification.verified)status="pending";
   }
   if(status!=="pending"){
     const transactionUpdate={$set:{
@@ -933,6 +947,10 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       blockTimeStamp:info.blockTimeStamp?new Date(info.blockTimeStamp):null,
       failureReason:status==="failed"?(receiptResult||"CONTRACT_EXECUTION_FAILED"):null
     }};
+    if(status==="confirmed"&&effectVerification?.verified&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
+      transactionUpdate.$set["operation.actualTransferAmountRaw"]=effectVerification.amountRaw;
+      transactionUpdate.$set["operation.transferEffectVerifiedAt"]=new Date();
+    }
     if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
       transactionUpdate.$set["operation.actualAmountOutRaw"]=vexaSwapEffect.amountOutRaw;
       transactionUpdate.$set["operation.actualOutputVerifiedAt"]=new Date();
