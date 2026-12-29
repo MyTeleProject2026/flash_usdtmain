@@ -80,6 +80,10 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  const defaultPriceUrl = priceSource === "geckoterminal"
   ? "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
   : "";
+ const configuredPriceUrl = String(tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
+  (needsMarketApi ? (globalPriceApiUrl ?? networkValue("TRON_TOKEN_PRICE_API_URL", defaultPriceUrl)) : "") || "").trim();
+ const usablePriceUrl = configuredPriceUrl.includes("{network}") &&
+  configuredPriceUrl.includes("{addresses}") && /^https:\/\//i.test(configuredPriceUrl);
  return {
   ...(tokenConfig || {}),
   ...(customToken || {}),
@@ -87,8 +91,9 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   priceSource,
   priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
     (needsMarketApi ? (globalPriceNetwork ?? networkValue("TRON_TOKEN_PRICE_NETWORK", mainnet ? "tron" : "")) : ""),
-  priceApiUrl: tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
-    (needsMarketApi ? (globalPriceApiUrl ?? networkValue("TRON_TOKEN_PRICE_API_URL", defaultPriceUrl)) : ""),
+  priceApiUrl: priceSource === "geckoterminal"
+    ? (usablePriceUrl ? configuredPriceUrl : defaultPriceUrl)
+    : configuredPriceUrl,
   priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? null
  };
 };
