@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.0;
 
 /// @title VexaWallet public multi-token price oracle
 /// @notice Publishes externally verified token prices denominated in USDT.
