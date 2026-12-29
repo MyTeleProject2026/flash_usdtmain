@@ -328,8 +328,18 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     try { return new URL(config?.fullHost || "").hostname.toLowerCase(); } catch { return ""; }
   })();
   const sameProvider = !isHistory || Boolean(rpcHost && endpointHost && rpcHost === endpointHost);
-  const genericApiKey = String(profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY || "").trim();
-  const historyApiKey = String(profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY || "").trim();
+  // Accept the established generic TronGrid aliases used by existing
+  // Render services, while always sending the credential under the configured
+  // HTTP header name (default TRON-PRO-API-KEY). Header names are never treated
+  // as credential values.
+  const genericApiKey = String(
+    profileEnvValue(network, "TRON_API_KEY") || process.env.TRON_API_KEY ||
+    process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || ""
+  ).trim();
+  const historyApiKey = String(
+    profileEnvValue(network, "TRON_HISTORY_API_KEY") || process.env.TRON_HISTORY_API_KEY ||
+    process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"] || ""
+  ).trim();
   // Do not send an RPC provider's credential to a different history provider.
   // A separate history key is required when the history endpoint has another host.
   const apiKey = isHistory
