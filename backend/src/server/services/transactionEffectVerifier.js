@@ -5,12 +5,17 @@ function addressWord(value) {
 }
 
 function normalizedAddress(value, web) {
-  if (!value) return "";
-  const direct = addressWord(value);
-  if (direct === "0".repeat(40)) return direct;
+  if (value == null || value === "") return "";
+  const raw = String(value).trim();
+  // Receipt logs and ABI topics are hexadecimal. Accept both TRON's 0x41
+  // prefixed address form and an EVM-style 20-byte address directly.
+  if (/^(?:0x)?41[0-9a-f]{40}$/i.test(raw)) return raw.replace(/^0x/i, "").slice(-40).toLowerCase();
+  if (/^0x[0-9a-f]{40}$/i.test(raw)) return raw.slice(-40).toLowerCase();
   if (!web?.address?.toHex) return "";
   try {
-    return addressWord(web.address.toHex(value));
+    const hex = String(web.address.toHex(raw) || "");
+    if (!/^(?:0x)?41[0-9a-f]{40}$/i.test(hex) && !/^0x[0-9a-f]{40}$/i.test(hex)) return "";
+    return addressWord(hex);
   } catch {
     return "";
   }
