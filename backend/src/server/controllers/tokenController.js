@@ -14,13 +14,13 @@ import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
 export const nativeBalanceRestUrl=config=>config.historyApiUrl||config.apiUrl;
-export const readFailureDiagnostics=(error,config,operation)=>{
+export const readFailureDiagnostics=(error,config,operation,fallbackEndpoint=config.apiUrl)=>{
  const primaryError=error?.rpcCause||error;
  const fallbackError=error?.fallbackCause||null;
  return {
   providerDiagnostic:error?.providerDiagnostic||getProviderFailureDiagnostic(primaryError,config.fullHost,operation),
   fallbackProviderDiagnostic:error?.fallbackProviderDiagnostic||error?.fallbackDiagnostic||
-   (fallbackError?getProviderFailureDiagnostic(fallbackError,config.apiUrl,operation+"_fallback"):null)
+   (fallbackError?getProviderFailureDiagnostic(fallbackError,fallbackEndpoint,operation+"_fallback"):null)
  };
 };
 const validAddress=(web,address)=>typeof address==="string"&&web.isAddress(address);
@@ -62,7 +62,12 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  // Only live, address-specific market providers may be inherited by arbitrary
  // user-added contracts. A global fixed operator estimate must never be copied
  // onto every token a user happens to hold.
- const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source) ? source : "none";
+ // Custom contracts without an explicit per-token price use GeckoTerminal's
+ // address-specific TRON market feed by default. A fixed estimate for the
+ // primary token is never copied to unrelated contracts.
+ const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source)
+  ? source
+  : (source === "disabled" ? "none" : "geckoterminal");
  const customPriceIsExplicit = customToken?.priceIsExplicit === true;
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
@@ -91,6 +96,26 @@ const findUserCustomToken = (tokens, address, network, tronWeb) => {
  const target = normalize(address);
  return tokens.find(item => String(item.network || "") === String(network) &&
   normalize(item.contractAddress) === target) || null;
+};
+
+/**
+ * Resolve a token's raw balance from the authenticated account's indexed
+ * TRC-20 holdings response. The index endpoint returns only non-zero rows, so
+ * an omitted contract is zero only after the account query succeeds.
+ */
+export const findIndexedTokenBalance = ({ tokens, contractAddress, tronWeb }) => {
+ if (!Array.isArray(tokens) || !contractAddress || !tronWeb?.address?.toHex) {
+  throw new TypeError("A token holdings list, contract address, and TRON address codec are required");
+ }
+ const target = tronWeb.address.toHex(contractAddress).toLowerCase();
+ const match = tokens.find(item => {
+  try { return tronWeb.address.toHex(item?.contractAddress).toLowerCase() === target; }
+  catch { return false; }
+ });
+ if (!match) return "0";
+ const raw = String(match.rawBalance ?? "").trim();
+ if (!/^\\d+$/.test(raw)) throw new Error("TRON account index returned an invalid raw token balance");
+ return BigInt(raw).toString();
 };
 
 export const getConfiguredTokenPrice=()=>{
@@ -152,8 +177,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
  // estimates remain attached only to token records that explicitly carry them.
  const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
  const includeTokenInfo=true;
- let raw=null,dv=null,sv=tokenConfig?.symbol||"TOKEN",nv=tokenConfig?.name||"Token";
- let balanceReadError=null,decimalsReadError=null;
+ let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
+ let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc";
  const readWithFallback = async primaryRead => {
   try { return await primaryRead(contract); }
   catch (primaryError) {
@@ -170,12 +195,27 @@ export const getBalance=asyncHandler(async(req,res)=>{
  };
  const [balanceResult,decimalsResult,symbolResult,nameResult]=await Promise.allSettled([
   cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${address.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(address).call())),
-  readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig)),
+  readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,customToken?.decimals)),
   includeTokenInfo?readWithFallback(readContract=>readContract.symbol().call()):Promise.resolve(sv),
   includeTokenInfo?readWithFallback(readContract=>readContract.name().call()):Promise.resolve(nv)
  ]);
  if(balanceResult.status==="fulfilled")raw=balanceResult.value;
- else balanceReadError=readFailureDiagnostics(balanceResult.reason,config,"trc20_balance");
+ else {
+  // TronGrid's indexed account API is an independent read path from the
+  // contract constant-call RPC. Use it when balanceOf() is unavailable.
+  // A successful response with no matching row is a verified zero balance;
+  // provider failures are never converted into zero.
+  try {
+   const indexed=await getAccountTokenHoldings(address,config.network);
+   raw=findIndexedTokenBalance({tokens:indexed.tokens,contractAddress,tronWeb});
+   balanceReadSource="account_index";
+  } catch(indexError) {
+   const combined=new Error("TRC-20 balance could not be read from the configured RPC or indexed account API");
+   combined.rpcCause=balanceResult.reason;
+   combined.fallbackCause=indexError;
+   balanceReadError=readFailureDiagnostics(combined,config,"trc20_balance",config.historyApiUrl||config.apiUrl);
+  }
+ }
  if(decimalsResult.status==="fulfilled")dv=decimalsResult.value;
  else decimalsReadError=readFailureDiagnostics(decimalsResult.reason,config,"trc20_decimals");
  if(symbolResult.status==="fulfilled"&&symbolResult.value)sv=symbolResult.value;
@@ -198,6 +238,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:raw!=null,
+  balanceReadSource:raw==null?null:balanceReadSource,
   balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",

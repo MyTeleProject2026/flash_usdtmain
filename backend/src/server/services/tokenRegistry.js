@@ -149,10 +149,14 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
 
   // Price-provider settings are resolved for the selected profile first. A
   // token entry may override them, but credentials are never returned to clients.
-  const template = String(tokenConfig?.priceApiUrl || networkValue("TRON_TOKEN_PRICE_API_URL", "") || "").trim();
-  const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") || "").trim();
+  const isTronMainnet = /mainnet/i.test(network) || /^tron$/i.test(network);
+  const defaultGeckoTemplate = "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}";
+  const template = String(tokenConfig?.priceApiUrl || networkValue("TRON_TOKEN_PRICE_API_URL", "") ||
+    (source === "geckoterminal" ? defaultGeckoTemplate : "")).trim();
+  const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") ||
+    (source === "geckoterminal" && isTronMainnet ? "tron" : "")).trim();
   if (!template || !priceNetwork) {
-    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected network has no complete market-price API URL and provider network mapping" };
+    return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected network has no supported market-price network mapping or complete provider URL" };
   }
   if (!template.includes("{network}") || !template.includes("{addresses}")) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The selected market-price API URL must include {network} and {addresses} placeholders" };
@@ -160,7 +164,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
 
   const cacheKey = [network.toLowerCase(), priceNetwork.toLowerCase(), template, contractAddress.toLowerCase()].join(":");
   const cached = priceCache.get(cacheKey);
-  if (cached && Date.now() - cached.cachedAt < 30000) return cached.value;
+  if (cached && Date.now() - cached.cachedAt < 60000) return cached.value;
 
   const endpoint = template.replaceAll("{network}", encodeURIComponent(priceNetwork))
     .replaceAll("{addresses}", encodeURIComponent(contractAddress));
@@ -172,7 +176,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured market-price API URL must use HTTPS" };
   }
 
-  const headers = { Accept: "application/json" };
+  const headers = { Accept: source === "geckoterminal" ? "application/json;version=20230203" : "application/json" };
   const apiKey = String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
   if (source === "coingecko" && !apiKey) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "A CoinGecko Demo or Pro API key is required for contract-address market pricing" };

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { marketPriceConfigFor, resolveCustomTokenValuation } from "../src/server/controllers/tokenController.js";
+import { getTokenMarketPrice } from "../src/server/services/tokenRegistry.js";
 
 test("does not assign one fixed operator valuation to every automatically discovered token", () => {
   const result = marketPriceConfigFor({
@@ -69,4 +70,54 @@ test("ignores legacy custom-token prices that were not explicitly assigned per c
   });
   assert.equal(result.priceSource, "none");
   assert.equal(result.priceUsd, null);
+});
+
+
+test("unpriced custom tokens default to exact-address GeckoTerminal market lookup", () => {
+  const result = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: null,
+    network: "mainnet",
+    globalMarketSource: "operator-configured",
+    allowGlobalOperatorPrice: false
+  });
+  assert.equal(result.priceSource, "geckoterminal");
+  assert.equal(result.priceNetwork, "tron");
+  assert.equal(result.priceApiUrl, "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}");
+  assert.equal(result.priceUsd, null);
+});
+
+test("GeckoTerminal default lookup reads only the exact TRON contract price", async () => {
+  const previousProfiles = process.env.TRON_NETWORKS_JSON;
+  const previousNetwork = process.env.TRON_NETWORK;
+  const previousFetch = globalThis.fetch;
+  const contractAddress = "TExactContractForPriceTest000000000";
+  try {
+    process.env.TRON_NETWORK = "mainnet";
+    process.env.TRON_NETWORKS_JSON = JSON.stringify([
+      { network: "mainnet", enabled: true, chainId: "tron-mainnet", rpcUrl: "https://api.trongrid.io" }
+    ]);
+    globalThis.fetch = async (url, options) => {
+      assert.equal(String(url), "https://api.geckoterminal.com/api/v2/simple/networks/tron/token_price/" + contractAddress);
+      assert.equal(options.headers.Accept, "application/json;version=20230203");
+      return {
+        ok: true,
+        json: async () => ({
+          data: { attributes: { token_prices: { [contractAddress.toLowerCase()]: "0.125" } } }
+        })
+      };
+    };
+    const result = await getTokenMarketPrice({
+      contractAddress,
+      tokenConfig: { network: "mainnet", priceSource: "geckoterminal" }
+    });
+    assert.equal(result.priceUsd, "0.125");
+    assert.equal(result.source, "geckoterminal");
+  } finally {
+    if (previousProfiles === undefined) delete process.env.TRON_NETWORKS_JSON;
+    else process.env.TRON_NETWORKS_JSON = previousProfiles;
+    if (previousNetwork === undefined) delete process.env.TRON_NETWORK;
+    else process.env.TRON_NETWORK = previousNetwork;
+    globalThis.fetch = previousFetch;
+  }
 });
