@@ -100,6 +100,82 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  };
 };
 
+/**
+ * Prefer a direct TRON/USDT pool corroborated by GeckoTerminal and DEX Screener.
+ * A single-provider exact-contract quote is a clearly marked fallback only.
+ * Neither result is an on-chain oracle publication.
+ */
+export async function resolveTokenMarketPrice({
+ contractAddress, network, tokenConfig,
+ discoverFn = discoverUsdtPoolCandidates,
+ singleSourceFn = getTokenMarketPrice
+}) {
+ const isMainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
+ let discoveryError = null;
+ if (isMainnet) {
+  try {
+   const discovery = await discoverFn({ contractAddress, network });
+   const eligiblePool = (discovery?.pools || []).find(pool =>
+    pool?.eligible === true &&
+    pool?.sourceAgreement === true &&
+    Array.isArray(pool.independentSources) &&
+    pool.independentSources.includes("geckoterminal") &&
+    pool.independentSources.includes("dexscreener") &&
+    Number(pool.reserveUsd) >= 10000 &&
+    Number(pool.volume24hUsd) >= 1000 &&
+    Number(pool.transactions24h) >= 5
+   );
+   const priceUsd = String(discovery?.marketPriceUsd || eligiblePool?.marketPriceUsd || "").trim();
+   if (eligiblePool && /^\d+(?:\.\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
+    return {
+     priceUsd, source: "geckoterminal+dexscreener",
+     updatedAt: eligiblePool.lastTradeAt || new Date().toISOString(),
+     verificationLevel: "cross_provider",
+     independentSources: ["geckoterminal", "dexscreener"],
+     quoteCurrency: "USDT",
+     poolAddress: eligiblePool.poolAddress || null,
+     oracleEligible: false,
+     onChainVerified: false
+    };
+   }
+   discoveryError = discovery?.unavailableReason || "No direct USDT pool passed independent market-data checks";
+  } catch (error) {
+   discoveryError = error?.message || "Independent market-data discovery failed";
+  }
+ }
+ try {
+  const quote = await singleSourceFn({ contractAddress, tokenConfig });
+  if (quote?.priceUsd != null && /^\d+(?:\.\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
+   return {
+    ...quote,
+    verificationLevel: "single_provider",
+    independentSources: [String(quote.source || "market-provider")],
+    quoteCurrency: "USD",
+    poolAddress: null,
+    oracleEligible: false,
+    onChainVerified: false
+   };
+  }
+  return {
+   ...quote,
+   priceUsd: null,
+   verificationLevel: "unavailable",
+   oracleEligible: false,
+   onChainVerified: false,
+   unavailableReason: [discoveryError, quote?.unavailableReason].filter(Boolean).join("; ") ||
+    "No usable market quote is available for this contract"
+  };
+ } catch (error) {
+  return {
+   priceUsd: null, source: "unavailable", updatedAt: null,
+   verificationLevel: "unavailable",
+   oracleEligible: false, onChainVerified: false,
+   unavailableReason: [discoveryError, error?.message].filter(Boolean).join("; ") ||
+    "Market-price providers are unavailable"
+  };
+ }
+}
+
 const findUserCustomToken = (tokens, address, network, tronWeb) => {
  if (!Array.isArray(tokens) || !address || !tronWeb) return null;
  const normalize = value => {
@@ -246,7 +322,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  }
  // Market prices are independent of RPC balance availability; missing market data stays unavailable.
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
+ try { price=await resolveTokenMarketPrice({contractAddress,network:config.network,tokenConfig:priceConfig}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
@@ -260,7 +336,11 @@ export const getBalance=asyncHandler(async(req,res)=>{
   balanceUnavailableReason:balanceUnavailableReasonOverride||balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",
-  priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+  priceSource:price.source,priceUpdatedAt:price.updatedAt,
+  marketPriceVerification:price.verificationLevel||"unavailable",
+  marketPriceSources:price.independentSources||[],marketPricePoolAddress:price.poolAddress||null,
+  marketPriceOracleEligible:price.oracleEligible===true,marketPriceOnChainVerified:price.onChainVerified===true,
+  priceUnavailableReason:price.unavailableReason||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
  });
 });
@@ -273,11 +353,13 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const customToken=null;
  const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
- const price=await getTokenMarketPrice({contractAddress:verifiedAddress,tokenConfig:priceConfig});
+ const price=await resolveTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig});
  res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
   currency:"USD",marketPriceUsd:price.priceUsd,source:price.source,
   updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
+  verificationLevel:price.verificationLevel||"unavailable",independentSources:price.independentSources||[],
+  poolAddress:price.poolAddress||null,oracleEligible:price.oracleEligible===true,onChainVerified:price.onChainVerified===true,
   isMarketQuote:price.priceUsd!=null});
 });
 
@@ -515,7 +597,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
     const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
     let price;
-    try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
+    try { price=await resolveTokenMarketPrice({contractAddress,network:config.network,tokenConfig:priceConfig}); }
     catch(error) {
      console.warn("Token market-price lookup unavailable:", error.message);
      price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
