@@ -4,7 +4,7 @@ import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import {
-  getNetworkConfig, getNetworkEnvValue, getTronWeb, getProviderHeaders
+  getNetworkConfig, getNetworkEnvValue, getTronWeb, getProviderHeaders, getAccountTokenHoldings
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
@@ -18,7 +18,6 @@ const Q112 = 1n << 112n;
 const UINT256_MOD = 1n << 256n;
 const MIN_WINDOW_SECONDS = 30 * 60;
 const MAX_WINDOW_SECONDS = 24 * 60 * 60;
-const MAX_TOKENS_PER_RUN = 100;
 const PAIR_ABI = [
   { constant: true, inputs: [], name: "token0", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [], name: "getReserves", outputs: [
@@ -40,12 +39,25 @@ async function listMainnetTokens(web, profileNetwork = "mainnet") {
   const configured = getConfiguredTokens(profileNetwork).map(item => ({
     contractAddress: item.contractAddress, source: "configured"
   }));
-  const users = await User.find({ "customTokens.network": profileNetwork })
-    .select("customTokens").lean();
+  const users = await User.find({})
+    .select("walletAddress customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
       if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) {
         configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
+      }
+    }
+    if (web.isAddress(String(user.walletAddress || ""))) {
+      try {
+        const holdings = await getAccountTokenHoldings(user.walletAddress, profileNetwork);
+        for (const holding of holdings.tokens || []) {
+          configured.push({ contractAddress: holding.contractAddress, source: "wallet-holding" });
+        }
+      } catch (error) {
+        console.warn(JSON.stringify({
+          event: "oracle_wallet_token_discovery_unavailable",
+          error: error.message
+        }));
       }
     }
   }
@@ -55,7 +67,7 @@ async function listMainnetTokens(web, profileNetwork = "mainnet") {
     const key = normalize(web, token.contractAddress);
     if (key !== normalize(web, USDT)) unique.set(key, String(token.contractAddress));
   }
-  return [...unique.values()].slice(0, MAX_TOKENS_PER_RUN);
+  return [...unique.values()];
 }
 
 async function observePool({ web, tokenAddress, pool, block, marketSourceCount }) {
@@ -230,7 +242,7 @@ async function main() {
   console.log(JSON.stringify({
     event: "oracle_observation_job_complete", network: config.network,
     blockNumber: Number(block.block_header.raw_data.number),
-    tokenCount: tokens.length, tokenLimit: MAX_TOKENS_PER_RUN, checkedTokens, verifiedPools,
+    tokenCount: tokens.length, checkedTokens, verifiedPools,
     observationsWritten, failures
   }));
   if (failures.length) process.exitCode = 1;
