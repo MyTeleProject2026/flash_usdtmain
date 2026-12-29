@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discoverVerifiedUsdtPools } from "../src/server/services/marketPriceDiscovery.js";
+import { discoverUsdtPoolCandidates } from "../src/server/services/marketPriceDiscovery.js";
 
 const TOKEN="T1111111111111111111111111111111111";
 const USDT="TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
@@ -10,13 +10,14 @@ test("accepts only exact-token direct USDT pools that pass liquidity and activit
   assert.match(String(url),/networks\/tron\/tokens\//);
   return {ok:true,json:async()=>({data:[{
    id:"tron_pool1",type:"pool",
-   attributes:{address:"TPOOL",name:"TOKEN / USDT",base_token_price_usd:"0.25",reserve_in_usd:"50000",volume_usd:{h24:"12000"},transactions:{h24:{buys:30,sells:20}},last_trade_timestamp:"2026-12-29T00:00:00Z"},
+   attributes:{address:"TPOOL",name:"TOKEN / USDT",base_token_price_usd:"0.25",quote_token_price_usd:"1",reserve_in_usd:"50000",volume_usd:{h24:"12000"},transactions:{h24:{buys:30,sells:20}},last_trade_timestamp:"2026-12-29T00:00:00Z"},
    relationships:{base_token:{data:{id:"tron_"+TOKEN}},quote_token:{data:{id:"tron_"+USDT}},dex:{data:{id:"sunswap"}}}
   }] ,included:[]})};
  };
  const result=await discoverVerifiedUsdtPools({contractAddress:TOKEN,network:"mainnet",fetchImpl});
  assert.equal(result.eligible,true);
- assert.equal(result.marketPriceUsd,"0.25");
+ assert.equal(result.marketPriceUsdt,"0.25");
+ assert.equal(result.oracleEligible,false);
  assert.equal(result.pools[0].quoteTokenAddress,USDT.toLowerCase());
 });
 

@@ -12,7 +12,7 @@ const relationshipAddress = (row, name) => {
   return id.includes("_") ? id.slice(id.indexOf("_") + 1).toLowerCase() : id.toLowerCase();
 };
 
-export async function discoverVerifiedUsdtPools({ contractAddress, network, fetchImpl = fetch }) {
+export async function discoverUsdtPoolCandidates({ contractAddress, network, fetchImpl = fetch }) {
   const networkId = /mainnet/i.test(String(network)) || /^tron$/i.test(String(network)) ? "tron" : "";
   if (!networkId) {
     return { source: "geckoterminal", eligible: false, pools: [],
@@ -57,10 +57,15 @@ export async function discoverVerifiedUsdtPools({ contractAddress, network, fetc
     const txCount = transactions24h && Number.isFinite(Number(transactions24h.buys)) &&
       Number.isFinite(Number(transactions24h.sells))
       ? Number(transactions24h.buys) + Number(transactions24h.sells) : null;
-    const tokenPriceUsd = numeric(base === target ? attrs.base_token_price_usd : attrs.quote_token_price_usd);
+    const targetPriceUsd = numeric(base === target ? attrs.base_token_price_usd : attrs.quote_token_price_usd);
+    const usdtPriceUsd = numeric(base === usdt ? attrs.base_token_price_usd : attrs.quote_token_price_usd);
+    const priceUsdt = targetPriceUsd != null && usdtPriceUsd != null && usdtPriceUsd > 0
+      ? targetPriceUsd / usdtPriceUsd : null;
+    const lastTradeMs = attrs.last_trade_timestamp ? Date.parse(attrs.last_trade_timestamp) : NaN;
+    const freshTrade = Number.isFinite(lastTradeMs) && Date.now() - lastTradeMs <= 24 * 60 * 60 * 1000;
     const tokenInfo = included.get((row.relationships?.base_token?.data?.id || "").toLowerCase());
     const quoteInfo = included.get((row.relationships?.quote_token?.data?.id || "").toLowerCase());
-    const valid = reserveUsd != null && volume24hUsd != null && txCount != null && tokenPriceUsd != null;
+    const valid = reserveUsd != null && volume24hUsd != null && txCount != null && priceUsdt != null && freshTrade;
     pools.push({
       poolAddress: attrs.address || String(row.id || "").split("_").slice(1).join("_"),
       poolName: attrs.name || null,
@@ -69,9 +74,9 @@ export async function discoverVerifiedUsdtPools({ contractAddress, network, fetc
       quoteTokenAddress: quote,
       baseTokenSymbol: tokenInfo?.attributes?.symbol || null,
       quoteTokenSymbol: quoteInfo?.attributes?.symbol || null,
-      marketPriceUsd: valid ? String(tokenPriceUsd) : null,
+      marketPriceUsdt: valid ? String(Number(priceUsdt.toPrecision(12))) : null,
       reserveUsd, volume24hUsd, transactions24h: txCount,
-      lastTradeAt: attrs.last_trade_timestamp || null,
+      lastTradeAt: attrs.last_trade_timestamp || null, tradeFresh: freshTrade,
       eligible: valid && reserveUsd >= 10_000 && volume24hUsd >= 1_000 && txCount >= 5,
       eligibilityPolicy: { minimumReserveUsd: 10_000, minimumVolume24hUsd: 1_000, minimumTransactions24h: 5 }
     });
@@ -79,12 +84,12 @@ export async function discoverVerifiedUsdtPools({ contractAddress, network, fetc
   pools.sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0));
   const eligiblePools = pools.filter(pool => pool.eligible);
   const value = {
-    source: "geckoterminal", sourceCount: 1, contractAddress: address,
+    source: "geckoterminal", sourceCount: 1, oracleEligible: false, contractAddress: address,
     quoteCurrency: "USDT", directUsdtPoolCount: pools.length,
     eligible: eligiblePools.length > 0,
-    marketPriceUsd: eligiblePools.length ? eligiblePools[0].marketPriceUsd : null,
+    marketPriceUsdt: eligiblePools.length ? eligiblePools[0].marketPriceUsdt : null,
     pools,
-    unavailableReason: eligiblePools.length ? null :
+    unavailableReason: eligiblePools.length ? "Pool candidate found. A second independent source and on-chain pair verification are still required before oracle publication." :
       "No direct USDT pool passed the minimum liquidity, 24-hour volume and transaction checks"
   };
   cache.set(key, { at: Date.now(), value });
