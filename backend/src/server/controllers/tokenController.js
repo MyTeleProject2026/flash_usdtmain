@@ -239,8 +239,7 @@ export async function resolveTokenMarketPrice({
      poolAddress: fallback.poolAddress || null,
      oraclePublished: published?.oraclePublished === true,
      oracleEligible: false,
-     onChainVerified: published?.onChainVerified === true,
-     unavailableReason: "USD market quote is from one provider only; cross-provider verification is unavailable"
+     onChainVerified: published?.onChainVerified === true
     };
    }
    discoveryError = discovery?.unavailableReason || "No direct USDT pool passed independent market-data checks";
