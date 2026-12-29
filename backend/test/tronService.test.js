@@ -127,10 +127,14 @@ test("malformed network profile JSON is rejected rather than silently ignored", 
   assert.throws(() => getNetworkConfig(), /TRON_NETWORKS_JSON must contain a valid JSON array/);
 }));
 
-test("fails closed when the active network is disabled or required RPC/chain values are absent", () => {
+test("fails closed when explicitly disabled or RPC is missing, but permits read-only access without chain ID", () => {
   withEnv({...base, TRON_NETWORK_ENABLED:"false"}, () => assert.throws(() => getNetworkConfig(), /TRON_NETWORK_ENABLED/));
   withEnv({...base, TRON_RPC_URL:""}, () => assert.throws(() => getNetworkConfig(), /TRON_RPC_URL/));
-  withEnv({...base, TRON_CHAIN_ID:""}, () => assert.throws(() => getNetworkConfig(), /TRON_CHAIN_ID/));
+  withEnv({...base, TRON_CHAIN_ID:""}, () => {
+    const config = getNetworkConfig();
+    assert.equal(config.chainId, null);
+    assert.equal(config.fullHost, "https://rpc.operator.example");
+  });
 });
 
 test("separate REST account provider uses history credentials and never leaks RPC credentials", () => withEnv({
