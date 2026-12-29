@@ -105,7 +105,7 @@ A scheduled backend worker now persists TRON Mainnet V2 cumulative-price observa
 - The worker reads the current Mainnet block, discovers eligible direct USDT pools, requires the configured factory to return the exact candidate pair, and reads the pair's cumulative-price accumulator and reserves.
 - It stores observations keyed by network, token, pool, and block. When an observation at least 30 minutes older is available, it calculates and stores that pool's V2 cumulative-price TWAP. Observation windows longer than 24 hours are not accepted.
 - The worker is read-only with respect to TRON. It does not sign transactions, publish prices, authorize a reporter, or change oracle contract state.
-- It scans up to 100 distinct tokens per run from the configured token registry and user-registered Mainnet custom tokens. This limit is deliberate to bound provider and database load.
+- It scans all distinct token contracts from the active Render profile's configured token registry, saved custom-token lists, and indexed TRC-20 holdings for registered wallet addresses. Contracts are deduplicated by normalized address and the canonical USDT contract itself is excluded from publication.
 
 Before enabling the Render Cron Job, configure a genuine, independently checked V2-compatible Mainnet factory in `TRON_DEX_FACTORY_ADDRESSES_JSON`, ensure the backend's existing MongoDB and TRON Mainnet provider settings work, and confirm that the configured factory ABI is compatible with the selected DEX. A missing or invalid factory configuration produces no verified pool observations.
 
