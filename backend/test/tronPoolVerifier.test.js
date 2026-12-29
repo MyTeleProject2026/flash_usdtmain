@@ -105,7 +105,8 @@ test("reuses a recent verification result without repeating RPC reads", async ()
     if (args[1] === FACTORY) factoryCalls++;
     return originalContract(...args);
   };
-  const args = { contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate], tronWeb: web, factoryConfigJson: config };
+  const cacheTestCandidate = { ...candidate, marketPriceUsdt: "1.0001" };
+  const args = { contractAddress: TOKEN, network: "mainnet", candidatePools: [cacheTestCandidate], tronWeb: web, factoryConfigJson: config };
   const first = await verifyUsdtPoolCandidatesOnChain(args);
   const callsAfterFirst = factoryCalls;
   const second = await verifyUsdtPoolCandidatesOnChain(args);
