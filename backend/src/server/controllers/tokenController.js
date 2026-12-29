@@ -114,7 +114,7 @@ export const findIndexedTokenBalance = ({ tokens, contractAddress, tronWeb }) =>
  });
  if (!match) return "0";
  const raw = String(match.rawBalance ?? "").trim();
- if (!/^\\d+$/.test(raw)) throw new Error("TRON account index returned an invalid raw token balance");
+ if (!/^\d+$/.test(raw)) throw new Error("TRON account index returned an invalid raw token balance");
  return BigInt(raw).toString();
 };
 
