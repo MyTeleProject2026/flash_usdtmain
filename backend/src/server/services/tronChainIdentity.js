@@ -1,5 +1,7 @@
 const EXPECTED_CHAIN_IDS = Object.freeze({
   mainnet: { hex: "0x2b6653dc", decimal: "728126428" },
+  tron: { hex: "0x2b6653dc", decimal: "728126428" },
+  "tron-mainnet": { hex: "0x2b6653dc", decimal: "728126428" },
   nile: { hex: "0xcd8690dc", decimal: "3448148188" },
   shasta: { hex: "0x94a9059e", decimal: "2494104990" }
 });
