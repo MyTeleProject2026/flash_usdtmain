@@ -88,7 +88,10 @@ contract VexaPriceOracle {
         require(sourceCount >= minimumSources, "VEXA: insufficient sources");
         require(sourceDigest != bytes32(0), "VEXA: missing provenance");
 
+        require(token.code.length > 0, "VEXA: token has no code");
         PriceData storage previous = prices[token];
+        require(observedAt > previous.updatedAt, "VEXA: observation not newer");
+        require(previous.roundId < type(uint80).max, "VEXA: round overflow");
         uint80 nextRound = previous.roundId + 1;
         prices[token] = PriceData({
             answer: int256(price),
@@ -116,7 +119,8 @@ contract VexaPriceOracle {
         returns (int256 answer, uint256 updatedAt, uint16 sourceCount,
             bytes32 sourceDigest, bool stale) {
         PriceData memory data = prices[token];
-        stale = data.updatedAt == 0 || block.timestamp - data.updatedAt > maxPriceAge;
+        stale = data.updatedAt == 0 || data.answer <= 0 ||
+            block.timestamp - data.updatedAt > maxPriceAge;
         return (data.answer, data.updatedAt, data.sourceCount, data.sourceDigest, stale);
     }
 
