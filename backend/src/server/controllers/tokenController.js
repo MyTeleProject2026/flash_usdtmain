@@ -479,6 +479,14 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  try{
   const loaded=await getTokenContract(contractAddress,config.network,{enforceAllowlist:false});
   verifiedAddress=loaded.contractAddress;
+  let indexedMetadata=null;
+  try {
+   const metadata=await getTrc20TokenInfo([verifiedAddress],config.network);
+   indexedMetadata=metadata.get(web.address.toHex(verifiedAddress).toLowerCase())||null;
+  } catch {
+   // The contract RPC remains the primary metadata source. The indexed
+   // metadata API is a read-only fallback when constant-call RPC is down.
+  }
   const readWithFallback=async read=>{
    try{return await read(loaded.contract);}
    catch(primaryError){
@@ -494,9 +502,9 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
   [decimalsRaw,symbol,name]=await Promise.all([
    // Use verified on-chain decimals when available, otherwise honor the
    // explicitly configured per-contract decimals from TRON_TOKENS_JSON.
-   readWithFallback(contract=>readTokenDecimals(contract,config,verifiedAddress,loaded.tokenConfig)),
-   typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>String(loaded.tokenConfig?.symbol||"")):Promise.resolve(String(loaded.tokenConfig?.symbol||"")),
-   typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>String(loaded.tokenConfig?.name||"")):Promise.resolve(String(loaded.tokenConfig?.name||""))
+   readWithFallback(contract=>readTokenDecimals(contract,config,verifiedAddress,loaded.tokenConfig,indexedMetadata?.decimals)).catch(error=>indexedMetadata?.decimals??Promise.reject(error)),
+   typeof loaded.contract.symbol==="function"?readWithFallback(contract=>contract.symbol().call()).catch(()=>String(loaded.tokenConfig?.symbol||indexedMetadata?.symbol||"")):Promise.resolve(String(loaded.tokenConfig?.symbol||indexedMetadata?.symbol||"")),
+   typeof loaded.contract.name==="function"?readWithFallback(contract=>contract.name().call()).catch(()=>String(loaded.tokenConfig?.name||indexedMetadata?.name||"")):Promise.resolve(String(loaded.tokenConfig?.name||indexedMetadata?.name||""))
   ]);
  }catch(cause){
   if(cause.status===400||cause.status===403||cause.status===404)throw cause;
