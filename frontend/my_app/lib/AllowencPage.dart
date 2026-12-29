@@ -270,6 +270,51 @@ class _AllowancePageState extends State<AllowancePage> {
               subtitle:
                   'Review token permissions and manage spender approval with an explicit wallet confirmation.',
             ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth > 540;
+                final cards = [
+                  VexaMetricCard(
+                    label: 'Allowance reads',
+                    value: _policyLoading
+                        ? 'Checking'
+                        : _allowanceReadEnabled
+                            ? 'Available'
+                            : 'Restricted',
+                    caption: 'Read current on-chain spender limits',
+                    icon: Icons.manage_search_rounded,
+                    accent: _allowanceReadEnabled
+                        ? VexaColors.green
+                        : Colors.orangeAccent,
+                  ),
+                  VexaMetricCard(
+                    label: 'Approvals',
+                    value: _policyLoading
+                        ? 'Checking'
+                        : _approveEnabled
+                            ? 'Enabled'
+                            : 'Disabled',
+                    caption: 'Requires local wallet confirmation',
+                    icon: Icons.verified_user_outlined,
+                    accent: _approveEnabled
+                        ? VexaColors.cyan
+                        : Colors.orangeAccent,
+                  ),
+                ];
+                return wide
+                    ? Row(children: [
+                        Expanded(child: cards[0]),
+                        const SizedBox(width: 10),
+                        Expanded(child: cards[1]),
+                      ])
+                    : Column(children: [
+                        cards[0],
+                        const SizedBox(height: 10),
+                        cards[1],
+                      ]);
+              },
+            ),
+            const SizedBox(height: 14),
             VexaStatusBadge(
               label: auth.walletAddress == null
                   ? 'Wallet not connected'
