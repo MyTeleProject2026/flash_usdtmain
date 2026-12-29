@@ -336,12 +336,18 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   final tokenBalance=_token==null?'—':(_token?['balanceAvailable']==false?'Unavailable':(_token?['balance']?.toString()??'—'));
   final marketPrice=_token?['marketPriceUsd'];
+  final marketPriceUsdt=_token?['marketPriceUsdt'];
   final usdValue=_token?['usdValue'];
+  final usdtValue=_token?['usdtValue'];
+  final estimatedValueTitle=marketPrice==null&&marketPriceUsdt!=null
+    ?'ESTIMATED USDT VALUE':'ESTIMATED USD VALUE';
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :marketPrice==null
-      ?(_token?['priceUnavailableReason']!=null?'Price unavailable':'Price not configured')
-      :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:true);
+    :marketPrice!=null
+      ?_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:true)
+      :marketPriceUsdt!=null
+        ?(usdtValue?.toString()??'Unavailable')
+        :(_token?['priceUnavailableReason']!=null?'Price unavailable':'Price not configured');
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final oraclePublishedPrice=_token?['marketPriceVerification']?.toString()=='on_chain_oracle';
   final crossProviderPrice=_token?['marketPriceVerification']?.toString()=='cross_provider';
@@ -548,7 +554,7 @@ class _HomeScreenState extends State<HomeScreen>{
             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.black.withOpacity(.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('ESTIMATED USD VALUE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                  Text(estimatedValueTitle, style: const TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(estimatedUsdLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                 ])),
@@ -556,19 +562,21 @@ class _HomeScreenState extends State<HomeScreen>{
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null
-                    ? (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable')
-                    : _formatPrice(marketPrice)+' USD',
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                  if(oraclePublishedPrice&&marketPrice!=null)
+                  if(marketPrice!=null)
+                    Text(_formatPrice(marketPrice)+' USD',style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w700))
+                  else if(marketPriceUsdt==null)
+                    Text(_token?['priceUnavailableReason']==null?'Not configured':'Unavailable',style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w700)),
+                  if(marketPriceUsdt!=null)
+                    Text(_formatPrice(marketPriceUsdt)+' USDT',style:TextStyle(color:marketPrice==null?Colors.white:VexaColors.cyan,fontSize:marketPrice==null?16:12,fontWeight:FontWeight.w700)),
+                  if(oraclePublishedPrice&&marketPriceUsdt!=null)
                     const Text('Published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:9)),
                   if(crossProviderPrice&&marketPrice!=null)
-                    const Text('Cross-checked TRON / USDT pool',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                    const Text('USD market quote · cross-checked TRON / USDT pool',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                   if(singleProviderPrice&&marketPrice!=null)
-                    const Text('Single provider · not oracle verified',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
+                    const Text('USD quote · single provider, not oracle verified',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                 ])),
               ])),
-            if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if (_token != null && marketPrice == null && marketPriceUsdt == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -624,9 +632,13 @@ if (_tokenBalances.isNotEmpty) ...[
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null)
-                      Text('${_formatPrice(item['marketPriceUsd'])} / token · ${item['marketPriceVerification']=='on_chain_oracle'?'on-chain oracle':item['marketPriceVerification']=='cross_provider'?'cross-checked':item['marketPriceVerification']=='single_provider'?'provider quote':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                      Text('${_formatPrice(item['marketPriceUsd'])} USD / token · market quote',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['marketPriceUsdt']!=null)
+                      Text('${_formatPrice(item['marketPriceUsdt'])} USDT / token · ${item['marketPriceOraclePublished']==true?'on-chain oracle':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
+                    if(item['usdValue']==null&&item['usdtValue']!=null)
+                      Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null && item['balanceAvailable']!=true && item['marketPriceUsd']!=null)
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                     if(item['marketPriceUsd']==null && error==null)
