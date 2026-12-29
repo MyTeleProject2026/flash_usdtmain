@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyUsdtPoolCandidatesOnChain } from "../src/server/services/tronPoolVerifier.js";
+
+const TOKEN = "T111111111111111111111111111111111";
+const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const FACTORY = "T222222222222222222222222222222222";
+const PAIR = "T333333333333333333333333333333333";
+const candidate = { poolAddress: PAIR, dex: "sunswap", sourceAgreement: true, marketPriceUsdt: "1" };
+
+function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "100000000", reserve1 = "100000000", bytecode = "60006000" } = {}) {
+  const web = {
+    isAddress: value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value)),
+    address: { toHex: value => String(value).toLowerCase() },
+    contract: async (_abi, address) => {
+      if (address === FACTORY) return { getPair: () => ({ call: async () => factoryPair }) };
+      if (address === TOKEN || address === USDT) return { decimals: () => ({ call: async () => "6" }) };
+      if (address === PAIR) return {
+        token0: () => ({ call: async () => token0 }),
+        token1: () => ({ call: async () => token1 }),
+        getReserves: () => ({ call: async () => ({ _reserve0: reserve0, _reserve1: reserve1 }) })
+      };
+      throw new Error("unexpected contract");
+    },
+    trx: {
+      getContract: async () => ({ bytecode }),
+      getCurrentBlock: async () => ({ block_header: { raw_data: { number: 123 } } })
+    }
+  };
+  return web;
+}
+const config = JSON.stringify([{ network: "mainnet", factoryAddress: FACTORY, dexId: "sunswap" }]);
+
+test("verifies a corroborated pool against its configured factory and on-chain reserves", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    tronWeb: mockWeb(), factoryConfigJson: config
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.oracleEligible, false);
+  assert.equal(result.verifiedPoolCount, 1);
+  assert.equal(result.pools[0].blockNumber, 123);
+  assert.equal(result.pools[0].onChainPriceUsdt, "1");
+});
+
+test("rejects a candidate not returned by the configured factory", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    tronWeb: mockWeb({ factoryPair: "T444444444444444444444444444444444" }),
+    factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+});
+
+test("rejects pair contracts with incorrect token addresses", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    tronWeb: mockWeb({ token1: "T555555555555555555555555555555555" }),
+    factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+});
+
+test("rejects insufficient on-chain USDT reserves", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    tronWeb: mockWeb({ reserve1: "1000000" }), factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+});
+
+test("rejects a reserve price that disagrees with the market quote", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "2" }],
+    tronWeb: mockWeb(), factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+});
+
+test("does not claim testnet support", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "nile", candidatePools: [candidate],
+    tronWeb: mockWeb(), factoryConfigJson: config
+  });
+  assert.equal(result.supported, false);
+  assert.equal(result.oracleEligible, false);
+});
