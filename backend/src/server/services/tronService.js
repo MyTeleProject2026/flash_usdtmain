@@ -1058,6 +1058,12 @@ export function getWalletDappConfig(networkOverride = null) {
   if (!dappUrl || !/^https:\/\//i.test(dappUrl)) throw new Error("TRON_DAPP_URL must be a public HTTPS URL");
   if (!callbackUrl || !/^https:\/\//i.test(callbackUrl)) throw new Error("TRON_WALLET_CALLBACK_URL must be a public HTTPS URL");
   const config = getNetworkConfig(networkOverride);
+  if (!config.chainId) {
+    const error = new Error("Set TRON_CHAIN_ID for the selected Render network before connecting a wallet for transaction signing");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   return { dappUrl, callbackUrl, chainId: config.chainId, network: config.network };
 }
 
