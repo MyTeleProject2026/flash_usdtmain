@@ -7,6 +7,8 @@ import {
   getNetworkConfig, getNetworkEnvValue, getProviderHeaders
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
+import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
+import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const USDT_IDENTITY_ABI = [
@@ -25,6 +27,7 @@ const ORACLE_ABI = [
 const checks = [];
 const record = (name, ok, detail) => checks.push({ name, status: ok ? "pass" : "blocked", detail });
 const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value || "").trim());
+const normalizeAddress = (web, value) => web.address.toHex(value).toLowerCase();
 
 async function main() {
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
@@ -59,6 +62,7 @@ async function main() {
     privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
 
   let config;
+  let webClient = null;
   try {
     config = getNetworkConfig("mainnet");
     const mainnetSelected = /mainnet/i.test(String(config.network)) || /^tron$/i.test(String(config.network));
@@ -72,6 +76,7 @@ async function main() {
     try {
       const headers = getProviderHeaders(config.network, config.fullHost);
       const web = new TronWeb({ fullHost: config.fullHost, headers });
+      webClient = web;
       if (privateKeyConfigured) {
         const signerWeb = new TronWeb({ fullHost: config.fullHost, headers, privateKey: reporterPrivateKey });
         const derivedReporterAddress = signerWeb.defaultAddress.base58;
@@ -145,6 +150,68 @@ async function main() {
     const tokens = getConfiguredTokens("mainnet");
     record("Configured Mainnet token list", tokens.length > 0,
       `${tokens.length} configured token contract(s); custom user tokens are not included in this count`);
+
+    if (webClient && tokens.length) {
+      const block = await webClient.trx.getCurrentBlock();
+      const nowSeconds = Math.floor(Number(block?.block_header?.raw_data?.timestamp) / 1000);
+      let readyTokenCount = 0;
+      let checkedTokenCount = 0;
+      const readinessFailures = [];
+      for (const token of tokens.slice(0, 25)) {
+        try {
+          const tokenAddress = String(token.contractAddress || "").trim();
+          if (!webClient.isAddress(tokenAddress)) continue;
+          const tokenKey = normalizeAddress(webClient, tokenAddress);
+          const rows = await OracleObservation.find({
+            network: "mainnet", tokenAddress: tokenKey,
+            onChainVerified: true, marketSourceCount: { $gte: 2 },
+            twapFromPrevious: { $ne: null }
+          }).sort({ blockTimestamp: -1 }).limit(100).lean();
+          const latestByPool = new Map();
+          for (const row of rows) {
+            if (!latestByPool.has(row.poolAddress)) latestByPool.set(row.poolAddress, row);
+          }
+          const aggregate = aggregateVerifiedPoolTwaps({
+            observations: [...latestByPool.values()], nowSeconds
+          });
+          checkedTokenCount++;
+          if (!aggregate.eligibleForReporter) {
+            readinessFailures.push({ tokenAddress, reason: aggregate.reason });
+            continue;
+          }
+          const rowByPool = new Map(rows.map(row => [row.poolAddress, row]));
+          const verification = await verifyUsdtPoolCandidatesOnChain({
+            contractAddress: tokenAddress, network: config.network, tronWeb: webClient,
+            candidatePools: aggregate.pools.map(pool => {
+              const row = rowByPool.get(pool.poolAddress);
+              return {
+                poolAddress: pool.poolAddress, dex: row?.dex || "",
+                eligible: true, sourceAgreement: Number(row?.marketSourceCount) >= 2,
+                marketPriceUsdt: row?.marketPriceUsdt || null
+              };
+            })
+          });
+          const freshFactoryByPool = new Map((verification.pools || [])
+            .filter(pool => pool.verified && pool.factoryAddress)
+            .map(pool => [normalizeAddress(webClient, pool.poolAddress), normalizeAddress(webClient, pool.factoryAddress)]));
+          const allPoolsStillVerified = aggregate.pools.every(pool =>
+            freshFactoryByPool.get(normalizeAddress(webClient, pool.poolAddress)) ===
+            normalizeAddress(webClient, pool.factoryAddress));
+          if (allPoolsStillVerified) readyTokenCount++;
+          else readinessFailures.push({ tokenAddress, reason: "One or more stored TWAP pools no longer match their configured factory or current reserve-derived price" });
+        } catch (error) {
+          readinessFailures.push({ tokenAddress: String(token.contractAddress || ""), reason: error.message });
+        }
+      }
+      record("Fresh independent TWAP and pool verification", readyTokenCount > 0,
+        `${readyTokenCount} token(s) currently pass fresh multi-factory TWAP and live pool verification; checked ${checkedTokenCount} token(s); ${readinessFailures.length} not ready`);
+      if (readinessFailures.length) {
+        console.log(JSON.stringify({ event: "oracle_preflight_token_readiness", failures: readinessFailures }));
+      }
+    } else {
+      record("Fresh independent TWAP and pool verification", false,
+        "RPC client or configured token list is unavailable; no candidate token could be checked");
+    }
   } catch (error) {
     record("MongoDB and token configuration", false, error.message);
   }
