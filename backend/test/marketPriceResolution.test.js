@@ -36,6 +36,10 @@ test("reads only a fresh oracle answer with the configured minimum independent s
     const config = { network: "mainnet" };
     const fresh = await readPublishedOraclePrice({ tronWeb, config, tokenAddress: contractAddress });
     assert.equal(fresh.priceUsdt, "0.00000038");
+    const customProfilePrice = await readPublishedOraclePrice({
+      tronWeb, config: { network: "edge-lab", chainId: "728126428" }, tokenAddress: contractAddress
+    });
+    assert.equal(customProfilePrice.priceUsdt, "0.00000038", "Mainnet chain identity must work with an arbitrary Render profile label");
     assert.equal(fresh.priceUsd, null);
     assert.equal(fresh.verificationLevel, "on_chain_oracle");
     assert.equal(fresh.onChainVerified, true);
