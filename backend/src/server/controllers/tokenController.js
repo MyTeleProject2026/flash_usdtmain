@@ -71,8 +71,9 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   ? source
   : (source === "disabled" ? "none" : "geckoterminal");
  // Manual operator estimates are never selected as market prices.
- const priceSource = ["coingecko", "geckoterminal"].includes(String(tokenConfig?.priceSource || "").toLowerCase())
-  ? tokenConfig.priceSource
+ const explicitTokenSource = tokenConfig?.priceIsExplicit ? tokenConfig?.priceSource : customToken?.priceIsExplicit ? customToken?.priceSource : "";
+ const priceSource = ["coingecko", "geckoterminal"].includes(String(explicitTokenSource || "").toLowerCase())
+  ? String(explicitTokenSource).toLowerCase()
   : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
