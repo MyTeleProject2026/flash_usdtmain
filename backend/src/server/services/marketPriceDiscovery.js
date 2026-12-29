@@ -10,7 +10,7 @@ const decimalString = value => {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
   const fixed = n.toFixed(30);
-  return fixed.includes("e") ? n.toString() : fixed.replace(/\\.?0+$/, "");
+  return fixed.includes("e") ? n.toString() : fixed.replace(/\.?0+$/, "");
 };
 const normalizeAddress = value => String(value || "").trim().toLowerCase();
 const relationshipAddress = (row, name) => {
