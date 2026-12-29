@@ -95,15 +95,29 @@ export function normalizeTronRpcBaseUrl(value) {
   return stripTrailingSlashes(url.toString());
 }
 function buildNetworkConfig(profile, network) {
-  const enabled = profile.enabled === true || String(profile.enabled).toLowerCase() === "true";
-  if (!enabled) { const error = new Error('The TRON network profile "' + network + '" is disabled'); error.status = 403; throw error; }
+  // A profile is usable by default once it exists in Render configuration.
+  // Operators can still disable it explicitly in JSON or with a profile/global
+  // TRON_NETWORK_ENABLED=false switch.
+  const explicitEnabled = profileEnvValue(network, "TRON_NETWORK_ENABLED");
+  const profileDisabled = profile.enabled === false || String(profile.enabled).trim().toLowerCase() === "false";
+  const environmentDisabled = explicitEnabled != null
+    ? !["true", "1", "on", "yes"].includes(String(explicitEnabled).trim().toLowerCase())
+    : (process.env.TRON_NETWORK_ENABLED != null && !envEnabled("TRON_NETWORK_ENABLED", true));
+  if (profileDisabled || environmentDisabled) {
+    const error = new Error('The TRON network profile "' + network + '" is disabled by explicit configuration');
+    error.status = 403;
+    throw error;
+  }
   const rpcValue = String(profileValue(profile, network, "TRON_RPC_URL", "rpcUrl")).trim();
   if (!rpcValue) throw new Error('Set TRON_RPC_URL (rpcUrl) for the "' + network + '" profile');
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error('The RPC URL for "' + network + '" must be valid HTTPS'); }
   if (rpcUrl.protocol !== "https:" || rpcUrl.search || rpcUrl.hash) throw new Error('The RPC URL for "' + network + '" must use HTTPS without query credentials');
-  const chainId = String(profileValue(profile, network, "TRON_CHAIN_ID", "chainId")).trim();
-  if (!chainId) throw new Error('Set TRON_CHAIN_ID (chainId) for the "' + network + '" profile');
+  // Chain identity is optional for read-only RPC access. Write preparation
+  // separately requires an explicit chain ID so signed transactions remain
+  // bound to a known network.
+  const chainIdValue = profileValue(profile, network, "TRON_CHAIN_ID", "chainId", "");
+  const chainId = String(chainIdValue ?? "").trim() || null;
   const apiUrl = String(profileValue(profile, network, "TRON_API_URL", "apiUrl")).trim();
   const historyApiUrl = String(profileValue(profile, network, "TRON_HISTORY_API_URL", "historyApiUrl", apiUrl)).trim();
   for (const [label, value] of [["REST API", apiUrl], ["history API", historyApiUrl]]) {
@@ -148,7 +162,13 @@ export function getNetworkConfig(networkOverride = null) {
   const selected = String(process.env.TRON_NETWORK || "").trim();
   if (!selected) throw new Error("Set TRON_NETWORK in Render");
   if (!/^[a-zA-Z0-9_.-]{2,64}$/.test(selected)) throw new Error("TRON_NETWORK must be a valid network label");
-  if (!envEnabled("TRON_NETWORK_ENABLED", false)) { const error = new Error("The configured TRON network is disabled by TRON_NETWORK_ENABLED"); error.status = 403; throw error; }
+  // An explicitly disabled network remains disabled. When the operator has
+  // supplied an RPC URL but omitted the legacy enable flag, accept the config.
+  if (!envEnabled("TRON_NETWORK_ENABLED", Boolean(String(process.env.TRON_RPC_URL || "").trim()))) {
+    const error = new Error("The configured TRON network is disabled by TRON_NETWORK_ENABLED");
+    error.status = 403;
+    throw error;
+  }
   const legacy = {network:selected,enabled:true,chainId:process.env.TRON_CHAIN_ID,rpcUrl:process.env.TRON_RPC_URL,
     apiUrl:process.env.TRON_API_URL,historyApiUrl:process.env.TRON_HISTORY_API_URL,contractAddress:process.env.TRON_CONTRACT_ADDRESS,
     decimals:process.env.TRON_TOKEN_DECIMALS,feeLimit:process.env.TRON_FEE_LIMIT,
@@ -199,7 +219,9 @@ export function getAvailableNetworkProfiles() {
     const selected = String(process.env.TRON_NETWORK || "").trim().toLowerCase();
     return profiles.map(profile => ({network:String(profile.network),displayName:String(profile.displayName||profile.network),
       networkType:"configured",chainId:profile.chainId||null,selected:String(profile.network).toLowerCase()===selected,
-      enabled:profile.enabled===true||String(profile.enabled).toLowerCase()==="true",configurationError:null}));
+      enabled:profile.enabled!==false&&String(profile.enabled).toLowerCase()!=="false"&&
+        !(profileEnvValue(profile.network,"TRON_NETWORK_ENABLED")!=null&&!envEnabled(profileEnvName(profile.network,"TRON_NETWORK_ENABLED"),true))&&
+        !(process.env.TRON_NETWORK_ENABLED!=null&&!envEnabled("TRON_NETWORK_ENABLED",true)),configurationError:null}));
   }
   let config;
   try { config = getNetworkConfig(); }
@@ -382,13 +404,8 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
     error.expose = true;
     throw error;
   }
-  if ((endpointHost === "api.trongrid.io" || endpointHost === "nile.trongrid.io" ||
-       endpointHost === "api.shasta.trongrid.io") && headerName.toUpperCase() !== "TRON-PRO-API-KEY") {
-    const error = new Error("TronGrid requires the header name TRON-PRO-API-KEY. Configure the matching TRON API header variable in Render.");
-    error.status = 503;
-    error.expose = true;
-    throw error;
-  }
+  // Do not hard-code a provider's preferred header name. Pass the configured
+  // RFC-valid header through; the selected upstream provider owns validation.
   return { [headerName]: apiKey };
 }
 
@@ -914,6 +931,12 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
 // permit transaction construction; the wallet owner must still sign each spend.
 export function assertNetworkWritesEnabled(action, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
+  if (!config.chainId) {
+    const error = new Error("Set TRON_CHAIN_ID for the selected Render network before preparing transactions");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   const flag = getTokenActionFeatureFlag(action) || (action === "trx-transfer" ? "TRON_TRX_TRANSFER_ENABLED" : null);
   if (!flag || !networkFeatureEnabled(flag, config.network, false)) {
     const error = new Error(`${action || "This"} write operation is disabled for the ${config.network} profile. Enable its ${flag || "operation permission"} explicitly.`);
@@ -951,6 +974,12 @@ export async function buildUnsignedTokenTransaction({ action, contractAddress, s
   // Transaction construction is available to the authenticated wallet owner.
   // The user must still sign the exact payload and the contract enforces its own rules.
   const config = getNetworkConfig(network);
+  if (!config.chainId) {
+    const error = new Error("Set TRON_CHAIN_ID for the selected Render network before preparing transactions");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   if (config.feeLimit == null) {
     const error = new Error("TRON_FEE_LIMIT must be configured in Render before preparing TRC-20 write transactions");
     error.status = 503;
@@ -997,6 +1026,13 @@ export function getWalletDappConfig(networkOverride = null) {
 
 export async function buildUnsignedTrxTransfer({ signerAddress, recipientAddress, amountSun, network }) {
   // Native transfers are authorized by the registered wallet signature.
+  const config = getNetworkConfig(network);
+  if (!config.chainId) {
+    const error = new Error("Set TRON_CHAIN_ID for the selected Render network before preparing transactions");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   const web = getTronWeb(network);
   if (!web.isAddress(signerAddress) || !web.isAddress(recipientAddress)) throw new Error("Valid sender and recipient TRON addresses are required");
   if (!/^\d+$/.test(String(amountSun || "")) || !Number.isSafeInteger(Number(amountSun)) || Number(amountSun) <= 0) throw new Error("amountSun must be a positive safe integer");
