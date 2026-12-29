@@ -57,7 +57,7 @@ export const readTokenDecimals=async(contract,config,contractAddress,tokenConfig
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit live, address-specific market sources.
-export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = true }) => {
+export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = false }) => {
  const networkValue = (name, fallback = "") => {
   try { return getNetworkEnvValue(name, network, fallback); }
   catch { return fallback; }
