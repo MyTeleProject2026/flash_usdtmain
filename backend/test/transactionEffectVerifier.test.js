@@ -57,3 +57,21 @@ test("fails closed when the prepared amount or receipt logs are missing", () => 
   assert.equal(verifyTrc20TransferEffect({ ...expected, amountRaw: "" }).verified, false);
   assert.equal(verifyTrc20TransferEffect({ ...expected, logs: [] }).verified, false);
 });
+test("normalizes Base58 prepared wallet and contract addresses against hexadecimal receipt logs", () => {
+  const base58Contract = "TContractAddress";
+  const base58From = "TFromWalletAddress";
+  const base58To = "TToWalletAddress";
+  const mappings = new Map([
+    [base58Contract, contract],
+    [base58From, from],
+    [base58To, to]
+  ]);
+  const base58Web = { address: { toHex: value => mappings.get(String(value)) || "" } };
+  assert.equal(verifyTrc20TransferEffect({
+    ...expected,
+    web: base58Web,
+    contractAddress: base58Contract,
+    fromAddress: base58From,
+    toAddress: base58To
+  }).verified, true);
+});
