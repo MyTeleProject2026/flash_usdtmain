@@ -127,6 +127,7 @@ class authprovider with ChangeNotifier {
       try {
         final session=await _request('GET','/api/auth/me');
         final user=Map<String,dynamic>.from(session['user'] as Map);
+        _error=null;
         _name=user['name']?.toString()??_name;
         _email=user['email']?.toString()??_email;
         final serverAddress=user['walletAddress']?.toString();
