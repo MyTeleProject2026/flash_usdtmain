@@ -10,6 +10,7 @@ import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { calculateV2Twap } from "../services/v2Twap.js";
+import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
 
 const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const Q112 = 1n << 112n;
@@ -190,6 +191,27 @@ async function main() {
           failures.push({ tokenAddress, poolAddress: pool.poolAddress, error: error.message });
         }
       }
+      const latestRows = await OracleObservation.find({
+        network: "mainnet", tokenAddress: normalize(web, tokenAddress),
+        onChainVerified: true, marketSourceCount: { $gte: 2 },
+        twapFromPrevious: { $ne: null }
+      }).sort({ blockTimestamp: -1 }).lean();
+      const latestByPool = new Map();
+      for (const row of latestRows) {
+        if (!latestByPool.has(row.poolAddress)) latestByPool.set(row.poolAddress, row);
+      }
+      const aggregate = aggregateVerifiedPoolTwaps({
+        observations: [...latestByPool.values()],
+        nowSeconds: Math.floor(Number(block.block_header.raw_data.timestamp) / 1000)
+      });
+      console.log(JSON.stringify({
+        event: "oracle_twap_candidate", tokenAddress,
+        eligibleForReporter: aggregate.eligibleForReporter,
+        oracleEligible: aggregate.oracleEligible,
+        sourceCount: aggregate.sourceCount, poolCount: aggregate.poolCount,
+        medianPriceScaled: aggregate.medianPriceScaled,
+        reason: aggregate.reason
+      }));
     } catch (error) {
       failures.push({ tokenAddress, error: error.message });
     }
