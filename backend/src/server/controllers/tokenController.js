@@ -199,7 +199,7 @@ export async function resolveTokenMarketPrice({
     Number(pool.transactions24h) >= 5
    );
    const priceUsd = String(discovery?.marketPriceUsd || eligiblePool?.marketPriceUsd || "").trim();
-   if (eligiblePool && /^\\d+(?:\\.\\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
+   if (eligiblePool && /^\d+(?:\\.\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
     return {
      priceUsd,
      priceUsdt: published?.priceUsdt || eligiblePool.marketPriceUsdt || null,
@@ -235,7 +235,7 @@ export async function resolveTokenMarketPrice({
  }
  try {
   const quote = await singleSourceFn({ contractAddress, tokenConfig });
-  if (quote?.priceUsd != null && /^\\d+(?:\\.\\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
+  if (quote?.priceUsd != null && /^\d+(?:\\.\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
    return {
     ...quote,
     priceUsdt: null,
