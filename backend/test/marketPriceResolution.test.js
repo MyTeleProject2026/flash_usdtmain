@@ -162,7 +162,8 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
   assert.equal(result.source, "geckoterminal+dexscreener");
   assert.equal(result.verificationLevel, "cross_provider");
   assert.deepEqual(result.independentSources, ["geckoterminal", "dexscreener"]);
-  assert.equal(result.quoteCurrency, "USDT");
+  assert.equal(result.quoteCurrency, "USD");
+  assert.equal(result.priceUsdt, "0.00000039");
   assert.equal(result.poolAddress, "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn");
   assert.equal(result.onChainVerified, false);
   assert.equal(result.oracleEligible, false);
