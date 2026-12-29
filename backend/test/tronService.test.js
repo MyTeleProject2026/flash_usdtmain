@@ -296,8 +296,10 @@ test("legacy provider-specific keys stay ignored while suffixed profile credenti
 
 test("custom profile Render settings override profile JSON endpoints and credentials", () => withEnv({
   TRON_NETWORK: "edge-lab",
+  TRON_CHAIN_ID: "render-chain-id",
   TRON_NETWORKS_JSON: JSON.stringify([{
     network: "edge-lab",
+    chainId: "profile-chain-id",
     rpcUrl: "https://profile-rpc.example",
     apiUrl: "https://profile-api.example",
     historyApiUrl: "https://profile-history.example",
@@ -316,7 +318,7 @@ test("custom profile Render settings override profile JSON endpoints and credent
 }, () => {
   const config = getNetworkConfig();
   assert.equal(config.network, "edge-lab");
-  assert.equal(config.chainId, null, "read-only custom profiles must not require a chain ID");
+  assert.equal(config.chainId, "render-chain-id", "Render chain ID must override the profile JSON default");
   assert.equal(config.fullHost, "https://render-rpc.example");
   assert.equal(config.apiUrl, "https://render-rest.example");
   assert.equal(config.historyApiUrl, "https://render-history.example");
