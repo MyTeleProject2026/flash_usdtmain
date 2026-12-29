@@ -83,6 +83,18 @@ function profileValue(profile, network, name, property, fallback = "") {
   if (profile[property] != null) return profile[property];
   return process.env[name] == null ? fallback : process.env[name];
 }
+function firstConfiguredProfileValue(profile, network, candidates, fallback = "") {
+  for (const candidate of candidates) {
+    const specific = profileEnvValue(network, candidate.name);
+    if (specific != null && String(specific).trim() !== "") return specific;
+    for (const property of candidate.properties || []) {
+      if (profile[property] != null && String(profile[property]).trim() !== "") return profile[property];
+    }
+    const generic = process.env[candidate.name];
+    if (generic != null && String(generic).trim() !== "") return generic;
+  }
+  return fallback;
+}
 export function normalizeTronRpcBaseUrl(value) {
   const url = value instanceof URL ? new URL(value.toString()) : new URL(String(value));
   const host = url.hostname.toLowerCase();
@@ -108,7 +120,11 @@ function buildNetworkConfig(profile, network) {
     error.status = 403;
     throw error;
   }
-  const rpcValue = String(profileValue(profile, network, "TRON_RPC_URL", "rpcUrl")).trim();
+  const rpcValue = String(firstConfiguredProfileValue(profile, network, [
+    { name: "TRON_RPC_URL", properties: ["rpcUrl", "fullHost"] },
+    { name: "TRON_FULL_HOST", properties: ["fullHost", "rpcUrl"] },
+    { name: "SWIFTNODES_TRON_RPC_URL", properties: ["swiftNodesRpcUrl"] }
+  ])).trim();
   if (!rpcValue) throw new Error('Set TRON_RPC_URL (rpcUrl) for the "' + network + '" profile');
   let rpcUrl;
   try { rpcUrl = new URL(rpcValue); } catch { throw new Error('The RPC URL for "' + network + '" must be valid HTTPS'); }
@@ -118,7 +134,11 @@ function buildNetworkConfig(profile, network) {
   // bound to a known network.
   const chainIdValue = profileValue(profile, network, "TRON_CHAIN_ID", "chainId", "");
   const chainId = String(chainIdValue ?? "").trim() || null;
-  const apiUrl = String(profileValue(profile, network, "TRON_API_URL", "apiUrl")).trim();
+  const apiUrl = String(firstConfiguredProfileValue(profile, network, [
+    { name: "TRON_API_URL", properties: ["apiUrl", "restApiUrl"] },
+    { name: "TRON_REST_API_URL", properties: ["restApiUrl", "apiUrl"] },
+    { name: "TRONGRID_API_URL", properties: ["tronGridApiUrl"] }
+  ])).trim();
   const historyApiUrl = String(profileValue(profile, network, "TRON_HISTORY_API_URL", "historyApiUrl", apiUrl)).trim();
   for (const [label, value] of [["REST API", apiUrl], ["history API", historyApiUrl]]) {
     if (!value) continue;
@@ -359,8 +379,12 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // as credential values.
   const isTronGridHost = new Set(["api.trongrid.io", "nile.trongrid.io", "api.shasta.trongrid.io"]).has(endpointHost);
   const genericApiKey = String(
-    profileEnvValue(network, "TRON_API_KEY") || configuredProfile.apiKey || configuredProfile.rpcApiKey ||
-    process.env.TRON_API_KEY ||
+    profileEnvValue(network, "TRON_API_KEY") ||
+    profileEnvValue(network, "SWIFTNODES_TRON_API_KEY") ||
+    profileEnvValue(network, "SWIFTNODES_API_KEY") ||
+    configuredProfile.apiKey || configuredProfile.rpcApiKey ||
+    process.env.TRON_API_KEY || process.env.SWIFTNODES_TRON_API_KEY ||
+    process.env.SWIFTNODES_API_KEY ||
     (isTronGridHost ? (process.env.TRONGRID_API_KEY || process.env["TRON-PRO-API-KEY"]) : "") || ""
   ).trim();
   const historyApiKey = String(
@@ -379,8 +403,11 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   // those harmless presentation characters, but never accept a value that
   // contains whitespace, a secret, or multiple header fields.
   const genericHeaderName = String(profileEnvValue(network, "TRON_API_KEY_HEADER") ||
+    profileEnvValue(network, "SWIFTNODES_TRON_API_KEY_HEADER") ||
+    profileEnvValue(network, "SWIFTNODES_API_KEY_HEADER") ||
     configuredProfile.apiKeyHeader || configuredProfile.rpcApiKeyHeader ||
-    process.env.TRON_API_KEY_HEADER || "").trim();
+    process.env.TRON_API_KEY_HEADER || process.env.SWIFTNODES_TRON_API_KEY_HEADER ||
+    process.env.SWIFTNODES_API_KEY_HEADER || "").trim();
   const historyHeaderName = String(profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") ||
     configuredProfile.historyApiKeyHeader || process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
   const configuredHeaderName = isHistory
