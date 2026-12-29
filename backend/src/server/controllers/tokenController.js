@@ -77,7 +77,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
     : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
- const defaultPriceUrl = priceSource === "geckoterminal"
+ const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
   ? "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
   : "";
  const configuredPriceUrl = String(tokenConfig?.priceApiUrl || customToken?.priceApiUrl ||
@@ -91,7 +91,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   priceSource,
   priceNetwork: tokenConfig?.priceNetwork || customToken?.priceNetwork ||
     (needsMarketApi ? (globalPriceNetwork ?? networkValue("TRON_TOKEN_PRICE_NETWORK", mainnet ? "tron" : "")) : ""),
-  priceApiUrl: priceSource === "geckoterminal"
+  priceApiUrl: ["coingecko", "geckoterminal"].includes(priceSource)
     ? (usablePriceUrl ? configuredPriceUrl : defaultPriceUrl)
     : configuredPriceUrl,
   priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? null
