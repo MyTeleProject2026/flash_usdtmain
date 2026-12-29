@@ -101,6 +101,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
     candidates: candidates.map(item => ({
       poolAddress: item?.poolAddress || null, dex: item?.dex || null,
       eligible: item?.eligible === true, sourceAgreement: item?.sourceAgreement === true,
+      onChainQuoteOnly: item?.onChainQuoteOnly === true,
       marketPriceUsdt: item?.marketPriceUsdt || null
     })),
     maxPriceDeviationPct, minimumUsdtReserve
