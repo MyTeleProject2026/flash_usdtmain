@@ -301,8 +301,7 @@ async function main() {
 
   console.log(JSON.stringify({
     event: "oracle_reporter_complete", network: "mainnet",
-    tokenCount: tokens.length, tokenLimit: MAX_TOKENS_PER_RUN,
-    published, skipped, failures
+    tokenCount: tokens.length, published, skipped, failures
   }));
   if (failures.length) process.exitCode = 1;
 }
