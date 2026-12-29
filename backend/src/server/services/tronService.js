@@ -403,10 +403,14 @@ export function getProviderFailureDiagnostic(error, endpoint, operation) {
       if (value[key]) queue.push({ value: value[key], depth: depth + 1 });
     }
   }
-  const status = chain.map(item =>
+  const statuses = chain.map(item =>
     Number(item?.response?.status || item?.response?.statusCode || item?.status || item?.statusCode ||
       item?.response?.data?.statusCode || item?.response?.data?.status || 0)
-  ).find(value => Number.isInteger(value) && value >= 100 && value <= 599) || null;
+  ).filter(value => Number.isInteger(value) && value >= 100 && value <= 599);
+  // Prefer actionable client/provider throttling and method/auth errors over
+  // a generic 5xx emitted by an outer fallback wrapper.
+  const status = [401, 403, 429, 408, 405, 400, 404]
+    .find(candidate => statuses.includes(candidate)) || statuses[0] || null;
   const code = chain.map(item => String(item?.code || item?.errno || item?.cause?.code || "")).find(Boolean) || null;
   const messages = chain.map(item => String(item?.message || "")).filter(Boolean).join(" ");
   let providerHost = null;
