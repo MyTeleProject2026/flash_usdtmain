@@ -638,7 +638,7 @@ if (_tokenBalances.isNotEmpty) ...[
                     if(item['marketPriceUsd']!=null)
                       Text('${_formatPrice(item['marketPriceUsd'])} USD / token · market quote',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['marketPriceUsdt']!=null)
-                      Text('${_formatPrice(item['marketPriceUsdt'])} USDT / token · ${item['marketPriceOraclePublished']==true?'on-chain oracle':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                      Text('${_formatPrice(item['marketPriceUsdt'])} USDT / token · ${item['marketPriceOraclePublished']==true?'on-chain oracle':item['marketPriceOnChainVerified']==true?'on-chain reserve quote':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null&&item['usdtValue']!=null)
