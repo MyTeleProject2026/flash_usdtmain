@@ -31,7 +31,7 @@ test("inherits the address-based live market provider for automatically discover
   assert.equal(result.priceApiUrl, "https://prices.example/{network}/{addresses}");
 });
 
-test("preserves an explicit user-registered token valuation", () => {
+test("keeps explicit user estimates out of the genuine market-price field", () => {
   const result = marketPriceConfigFor({
     tokenConfig: null,
     customToken: { priceSource: "operator-configured", priceUsd: "1.00", priceIsExplicit: true },
@@ -40,7 +40,7 @@ test("preserves an explicit user-registered token valuation", () => {
     globalPriceNetwork: "tron"
   });
   assert.equal(result.priceSource, "operator-configured");
-  assert.equal(result.priceUsd, "1.00");
+  assert.equal(result.priceUsd, null);
 });
 
 test("custom token registration has no inherited fixed quote by default", () => {
