@@ -158,6 +158,11 @@ async function main() {
   if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
     throw new Error("Oracle observation collection is restricted to TRON Mainnet");
   }
+  const rpcHeaders = getProviderHeaders(config.network, config.fullHost);
+  await assertTronNetworkIdentity({
+    network: config.network, configuredChainId: config.chainId,
+    rpcUrl: config.fullHost, headers: rpcHeaders
+  });
   await connectDb();
   await OracleObservation.createIndexes();
   const web = getTronWeb(config.network);
