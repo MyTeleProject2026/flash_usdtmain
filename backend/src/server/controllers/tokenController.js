@@ -519,6 +519,7 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
   verificationLevel:price.verificationLevel||"unavailable",independentSources:price.independentSources||[],
   poolAddress:price.poolAddress||null,oracleEligible:price.oracleEligible===true,oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  usdVerificationLevel:price.usdVerificationLevel||null,onChainVerification:price.onChainVerification||null,
   isMarketQuote:price.priceUsd!=null});
 });
 
