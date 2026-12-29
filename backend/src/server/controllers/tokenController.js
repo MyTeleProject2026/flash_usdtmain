@@ -8,6 +8,7 @@ import { validatePreparedWalletAuthorization } from "../services/walletAuthoriza
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
+import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
@@ -287,8 +288,15 @@ export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  const {tronWeb,config,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:config.network});
- res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
- res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,...discovery});
+ const onChainVerification=await verifyUsdtPoolCandidatesOnChain({
+  contractAddress:verifiedAddress,network:config.network,candidatePools:discovery.pools,tronWeb,
+  factoryConfigJson:getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON",config.network,"[]")
+ });
+ const verifiedByAddress=new Map(onChainVerification.pools.map(pool=>[String(pool.poolAddress||"").toLowerCase(),pool]));
+ const pools=discovery.pools.map(pool=>({...pool,onChainVerification:verifiedByAddress.get(String(pool.poolAddress||"").toLowerCase())||null}));
+ res.set("Cache-Control","public, max-age=15, stale-while-revalidate=30");
+ res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,...discovery,
+  pools,onChainVerification,oracleEligible:false});
 });
 
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
