@@ -233,5 +233,5 @@ test("uses a qualifying DEX-only direct USDT quote as a single-provider fallback
  assert.deepEqual(result.independentSources, ["dexscreener"]);
  assert.equal(result.oracleEligible, false);
  assert.equal(result.onChainVerified, false);
- assert.match(result.unavailableReason, /one provider only/);
+ assert.equal(result.unavailableReason, undefined);
 });
