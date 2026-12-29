@@ -54,13 +54,13 @@ const withinDeviation = (a, b, maxPct) =>
   Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 &&
   Math.abs(a - b) / ((a + b) / 2) * 100 <= maxPct;
 
-function parseFactories(raw, network, web) {
+function parseFactories(raw, network, web, profileNetwork = network) {
   let entries;
   try { entries = JSON.parse(String(raw || "[]")); }
   catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(entries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
   return entries.filter(entry => entry && typeof entry === "object" &&
-    String(entry.network || "").toLowerCase() === String(network).toLowerCase() &&
+    [String(network).toLowerCase(), String(profileNetwork).toLowerCase()].includes(String(entry.network || "").toLowerCase()) &&
     web.isAddress(String(entry.factoryAddress || "")) &&
     (!entry.dexId || typeof entry.dexId === "string"))
     .map(entry => ({
@@ -75,7 +75,7 @@ function parseFactories(raw, network, web) {
  * operator configuration; no aggregator-provided address is trusted by itself.
  */
 export async function verifyUsdtPoolCandidatesOnChain({
-  contractAddress, network, candidatePools = [], tronWeb = null,
+  contractAddress, network, profileNetwork = network, candidatePools = [], tronWeb = null,
   factoryConfigJson = null, maxPriceDeviationPct = 5, minimumUsdtReserve = "5000"
 }) {
   const isMainnet = /mainnet/i.test(String(network)) || /^tron$/i.test(String(network));
@@ -92,12 +92,12 @@ export async function verifyUsdtPoolCandidatesOnChain({
   if (!targetKey || !usdtKey || targetKey === usdtKey) throw new Error("Invalid token or USDT contract address");
 
   const rawFactories = factoryConfigJson == null
-    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, DEFAULT_FACTORY_CONFIG)
+    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, DEFAULT_FACTORY_CONFIG)
     : factoryConfigJson;
-  const factories = parseFactories(rawFactories, network, tronWeb).slice(0, MAX_FACTORIES);
+  const factories = parseFactories(rawFactories, network, tronWeb, profileNetwork).slice(0, MAX_FACTORIES);
   const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
   const cacheKey = createHash("sha256").update(JSON.stringify({
-    network: String(network).toLowerCase(), targetKey, factories,
+    network: String(network).toLowerCase(), profileNetwork: String(profileNetwork).toLowerCase(), targetKey, factories,
     providerIdentity: tronWeb.fullNode?.host || tronWeb.fullHost || "default-provider",
     candidates: candidates.map(item => ({
       poolAddress: item?.poolAddress || null, dex: item?.dex || null,
