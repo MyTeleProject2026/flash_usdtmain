@@ -116,3 +116,22 @@ A separate reporter worker is now available at `backend/src/server/jobs/publishO
 - It refuses publication unless the aggregation policy has enough fresh pools and distinct configured factory addresses to meet the deployed contract's minimum source count.
 
 This worker has not been run against a deployed oracle and has not sent a transaction. Keep reporting disabled until the oracle contract has been independently reviewed and deployed, a dedicated low-balance reporter account has been created, its address has been authorized by the contract owner, and the factory/pool independence policy has been reviewed. The private key must be configured only in the Render Cron Job's secret environment, never in the public web service. The worker does not deploy contracts, authorize reporters, or change owner/policy settings.
+
+
+## TRON deployment path for the oracle contract
+
+The shared Solidity source is imported into TronBox through `token_dev/contracts/VexaPriceOracle.sol`. Its pragma now matches the repository's existing Solidity 0.8.0 compiler configuration.
+
+The new migration `token_dev/migrations/3_deploy_price_oracle.js` is opt-in and does nothing unless `TRON_DEPLOY_PRICE_ORACLE=true`. When enabled, it requires `TRON_ORACLE_INITIAL_OWNER_ADDRESS` and deploys the contract with that address as owner. This is separate from the backend reporter key.
+
+Deployment environment variables belong only in the private deployment environment:
+- `TRON_NETWORK`: the selected TRON network name already configured in TronBox.
+- `TRON_RPC_URL`: HTTPS RPC endpoint.
+- `TRON_CHAIN_ID`: chain identifier already used by the repository's TronBox configuration.
+- `TRON_DEPLOYER_PRIVATE_KEY`: deployment wallet key, kept out of Git and the public backend service.
+- `TRON_ORACLE_INITIAL_OWNER_ADDRESS`: intended owner address, preferably an appropriately controlled multisig account.
+- `TRON_DEPLOY_PRICE_ORACLE=true`: explicit opt-in to the migration.
+
+The existing migration 2 still deploys the separate test token and requires `TRON_INITIAL_SUPPLY` on a fresh migration run. If the project has already run migrations 1 and 2, run only the pending migration 3 using the TronBox version's supported migration range option after verifying the CLI syntax and selected network. Do not run migrations on Mainnet merely to test this path. Validate first on Nile with a dedicated deployment wallet, inspect the resulting contract address and owner, then perform independent review before any Mainnet deployment.
+
+The deployment migration does not authorize a reporter. After deployment, the owner must separately call `setReporter(reporterAddress, true)` for the dedicated backend reporter account. Neither deployment nor reporter authorization is performed automatically by VexaWallet's backend.
