@@ -15,7 +15,8 @@ test("reads only a fresh oracle answer with the configured minimum independent s
   try {
     process.env.TRON_NETWORK = "mainnet";
     process.env.TRON_NETWORKS_JSON = JSON.stringify([
-      { network: "mainnet", enabled: true, chainId: "tron-mainnet", rpcUrl: "https://api.trongrid.io" }
+      { network: "mainnet", enabled: true, chainId: "tron-mainnet", rpcUrl: "https://api.trongrid.io" },
+      { network: "edge-lab", enabled: true, chainId: "728126428", rpcUrl: "https://api.trongrid.io" }
     ]);
     process.env.TRON_ORACLE_CONTRACT_ADDRESS = "TOracleContractAddressForTest000000";
     delete process.env.TRON_ORACLE_MIN_SOURCES;
