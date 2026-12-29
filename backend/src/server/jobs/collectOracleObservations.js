@@ -11,6 +11,7 @@ import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js"
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { calculateV2Twap } from "../services/v2Twap.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
+import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
 
 const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const Q112 = 1n << 112n;
