@@ -563,7 +563,7 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
  if (!validAddress(tronWeb, verifiedToken)) {
   return res.status(400).json({ message: "Valid TRC-20 token contract address required" });
  }
- if (!(/mainnet/i.test(config.network) || /^tron$/i.test(config.network))) {
+ if (!isTronMainnetConfig(config.network, config)) {
   return res.status(400).json({ message: "Public oracle reads are currently restricted to TRON Mainnet" });
  }
  const oracleAddress = String(getNetworkEnvValue(
