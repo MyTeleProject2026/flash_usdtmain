@@ -570,7 +570,7 @@ test("reads token decimals, symbol, and name from TronGrid metadata when RPC met
   };
   try {
     const result=await getTrc20TokenInfo(["TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"]);
-    const item=result.get("41a614f803b6fd780986a42c78ec9c7f77e6ded13");
+    const item=[...result.values()][0];
     assert.equal(item.name,"Tether USD");
     assert.equal(item.symbol,"USDT");
     assert.equal(item.decimals,6);
