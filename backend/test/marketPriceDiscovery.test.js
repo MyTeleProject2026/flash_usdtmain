@@ -65,3 +65,25 @@ test("does not claim testnet support from mainnet pool data",async()=>{
  assert.equal(result.eligible,false);
  assert.equal(result.oracleEligible,false);
 });
+
+
+test("retains a conservative DEX-only direct USDT quote when GeckoTerminal is rate limited", async () => {
+ const token = "T444444444444444444444444444444444";
+ const geckoFetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
+ const dexFetch = async () => ({ ok: true, json: async () => [{
+  chainId: "tron", dexId: "sunswap", pairAddress: "TPOOL429",
+  baseToken: { address: token }, quoteToken: { address: USDT },
+  priceUsd: "0.00000038", liquidity: { usd: 4000000 },
+  volume: { h24: 4900 }, txns: { h24: { buys: 15, sells: 10 } }
+ }] });
+ const result = await discoverUsdtPoolCandidates({
+  contractAddress: token, network: "mainnet",
+  geckoFetchImpl: geckoFetch, dexFetchImpl: dexFetch
+ });
+ assert.equal(result.providerStatus.geckoterminal, "unavailable");
+ assert.equal(result.providerStatus.dexscreener, "ok");
+ assert.equal(result.eligible, false, "one provider must never be labelled cross-verified");
+ assert.equal(result.singleProviderFallback.marketPriceUsd, "0.00000038");
+ assert.equal(result.singleProviderFallback.poolAddress, "TPOOL429");
+ assert.deepEqual(result.singleProviderFallback.independentSources, ["dexscreener"]);
+});
