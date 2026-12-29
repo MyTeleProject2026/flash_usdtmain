@@ -236,3 +236,37 @@ test("does not use a DEX-only fallback when GeckoTerminal is rate limited", asyn
  assert.equal(result.verificationLevel, "unavailable");
  assert.equal(result.oraclePublished, false);
 });
+
+
+test("cross-verifies a DEX-only USDT reserve quote on-chain when GeckoTerminal is throttled", async () => {
+ const result = await resolveTokenMarketPrice({
+  contractAddress, network: "mainnet", tokenConfig: {},
+  tronWeb: { address: { toHex: value => String(value) } },
+  discoverFn: async () => ({
+   eligible: false, pools: [], marketPriceUsd: null,
+   dexOnlyPools: [{
+    poolAddress: "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn",
+    dex: "sunswap", reserveUsd: 4000000, volume24hUsd: 4900,
+    transactions24h: 25, independentSources: ["dexscreener"],
+    eligible: true, sourceAgreement: false, onChainQuoteOnly: true,
+    marketPriceUsd: null, marketPriceUsdt: null
+   }]
+  }),
+  verifyFn: async ({ candidatePools }) => ({
+   verified: true, pools: [{
+    verified: true, poolAddress: candidatePools[0].poolAddress,
+    factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY",
+    onChainQuoteOnly: true, onChainPriceUsdt: "0.00000038",
+    reserveUsdt: "4000000", blockNumber: 456,
+    verifiedAt: "2026-12-30T00:00:00.000Z"
+   }]
+  })
+ });
+ assert.equal(result.priceUsd, null);
+ assert.equal(result.priceUsdt, "0.00000038");
+ assert.equal(result.verificationLevel, "cross_verified");
+ assert.equal(result.usdVerificationLevel, "unavailable");
+ assert.deepEqual(result.independentSources, ["dexscreener", "tron-onchain-pair"]);
+ assert.equal(result.oraclePublished, false);
+ assert.equal(result.onChainVerified, true);
+});
