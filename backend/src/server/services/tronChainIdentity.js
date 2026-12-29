@@ -28,7 +28,8 @@ export async function assertTronNetworkIdentity({
   const expected = EXPECTED_CHAIN_IDS[key];
   if (!expected) throw new Error("Unsupported TRON network identity: " + key);
   const configured = normalizeChainId(configuredChainId);
-  if (configured && configured !== expected.hex) {
+  if (!configured) throw new Error("TRON_CHAIN_ID must be a valid hexadecimal or decimal chain ID");
+  if (configured !== expected.hex) {
     throw new Error("Configured TRON_CHAIN_ID does not match the expected " + key + " chain ID");
   }
   let endpoint;
