@@ -188,7 +188,7 @@ export async function resolveTokenMarketPrice({
  if (isMainnet) {
   try {
    const discovery = await discoverFn({ contractAddress, network });
-   const candidates = (discovery?.pools || []).filter(pool =>
+   const corroboratedCandidates = (discovery?.pools || []).filter(pool =>
     pool?.eligible === true &&
     pool?.sourceAgreement === true &&
     Array.isArray(pool.independentSources) &&
@@ -200,6 +200,16 @@ export async function resolveTokenMarketPrice({
     /^\d+(?:\.\d+)?$/.test(String(pool.marketPriceUsdt || "")) &&
     Number(pool.marketPriceUsdt) > 0
    );
+   const dexOnlyCandidates = (discovery?.dexOnlyPools || []).filter(pool =>
+    pool?.onChainQuoteOnly === true &&
+    pool?.eligible === true &&
+    Array.isArray(pool.independentSources) &&
+    pool.independentSources.includes("dexscreener") &&
+    Number(pool.reserveUsd) >= 10000 &&
+    Number(pool.volume24hUsd) >= 1000 &&
+    Number(pool.transactions24h) >= 5
+   );
+   const candidates = [...corroboratedCandidates, ...dexOnlyCandidates];
    if (!candidates.length) {
     discoveryError = discovery?.unavailableReason || "No direct TRON/USDT pool passed two-provider liquidity, activity and freshness checks";
    } else if (!tronWeb) {
@@ -217,6 +227,32 @@ export async function resolveTokenMarketPrice({
         tronWeb.address.toHex(verifiedPool.poolAddress).toLowerCase();
       } catch { return false; }
      });
+     if (candidate?.onChainQuoteOnly === true) {
+      return {
+       priceUsd: null,
+       priceUsdt: published?.priceUsdt || String(verifiedPool.onChainPriceUsdt),
+       source: published ? "vexa-price-oracle+dexscreener+tron-onchain" : "dexscreener+tron-onchain",
+       updatedAt: published?.updatedAt || verifiedPool.verifiedAt || new Date().toISOString(),
+       verificationLevel: published ? "on_chain_oracle" : "cross_verified",
+       usdVerificationLevel: "unavailable",
+       independentSources: published
+        ? ["VexaPriceOracle", "dexscreener", "tron-onchain-pair"]
+        : ["dexscreener", "tron-onchain-pair"],
+       quoteCurrency: "USDT",
+       oracleQuoteCurrency: "USDT",
+       poolAddress: verifiedPool.poolAddress,
+       oraclePublished: published?.oraclePublished === true,
+       oracleEligible: false,
+       onChainVerified: true,
+       onChainVerification: {
+        factoryAddress: verifiedPool.factoryAddress,
+        reserveUsdt: verifiedPool.reserveUsdt,
+        onChainPriceUsdt: verifiedPool.onChainPriceUsdt,
+        blockNumber: verifiedPool.blockNumber,
+        verifiedAt: verifiedPool.verifiedAt
+       }
+      };
+     }
      if (candidate) {
       return {
        priceUsd: String(candidate.marketPriceUsd),
