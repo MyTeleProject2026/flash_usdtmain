@@ -31,12 +31,27 @@ const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(valu
 const normalizeAddress = (web, value) => web.address.toHex(value).toLowerCase();
 
 async function main() {
-  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", "mainnet", "")).trim();
-  const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", "mainnet", "")).trim();
-  const reporterPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", "mainnet", "")).trim();
+  let config;
+  let webClient = null;
+  let rpcHeaders = {};
+  try {
+    config = getNetworkConfig();
+    const chainId = String(config.chainId || "").trim().toLowerCase();
+    const mainnetSelected = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+      String(config.network).toLowerCase() === "tron" ||
+      chainId === "728126428" || chainId === "0x2b6653dc";
+    record("TRON Mainnet RPC configuration", mainnetSelected && Boolean(config.fullHost),
+      mainnetSelected ? `Configured Mainnet profile resolved: ${config.network}` : `Resolved profile ${config.network} is not identified as TRON Mainnet`);
+  } catch (error) {
+    record("TRON Mainnet RPC configuration", false, error.message);
+  }
+  const profileNetwork = config?.network || "mainnet";
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", profileNetwork, "")).trim();
+  const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", profileNetwork, "")).trim();
+  const reporterPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", profileNetwork, "")).trim();
   const privateKeyConfigured = Boolean(reporterPrivateKey);
-  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).trim().toLowerCase() === "true";
-  const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", "mainnet", "[]"));
+  const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).trim().toLowerCase() === "true";
+  const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, "[]"));
   let factories = [];
 
   try {
@@ -48,7 +63,7 @@ async function main() {
   }
 
   const mainnetFactories = Array.isArray(factories)
-    ? factories.filter(item => String(item?.network || "").toLowerCase() === "mainnet" &&
+    ? factories.filter(item => ["mainnet", String(profileNetwork).toLowerCase()].includes(String(item?.network || "").toLowerCase()) &&
       validTronAddress(item?.factoryAddress))
     : [];
   const factoryByAddress = new Map();
@@ -66,18 +81,6 @@ async function main() {
     reporterAddress ? "Public reporter address configured" : "Set TRON_ORACLE_REPORTER_ADDRESS to the intended signing address");
   record("Reporter private key", privateKeyConfigured,
     privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
-
-  let config;
-  let webClient = null;
-  let rpcHeaders = {};
-  try {
-    config = getNetworkConfig("mainnet");
-    const mainnetSelected = /mainnet/i.test(String(config.network)) || /^tron$/i.test(String(config.network));
-    record("TRON Mainnet RPC configuration", mainnetSelected && Boolean(config.fullHost),
-      mainnetSelected ? "Mainnet network profile resolved" : `Resolved network is ${config.network}`);
-  } catch (error) {
-    record("TRON Mainnet RPC configuration", false, error.message);
-  }
 
   if (config) {
     try {
@@ -204,7 +207,7 @@ async function main() {
           }
           const rowByPool = new Map(rows.map(row => [row.poolAddress, row]));
           const verification = await verifyUsdtPoolCandidatesOnChain({
-            contractAddress: tokenAddress, network: config.network, tronWeb: webClient,
+            contractAddress: tokenAddress, network: "mainnet", profileNetwork: config.network, tronWeb: webClient,
             candidatePools: aggregate.pools.map(pool => {
               const row = rowByPool.get(pool.poolAddress);
               return {
@@ -247,7 +250,7 @@ async function main() {
     signingAttempted: false,
     transactionBroadcast: false,
     checks,
-    reportingEnabled: String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", "mainnet", "false")).toLowerCase() === "true",
+    reportingEnabled: String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).toLowerCase() === "true",
     readyForReporterDryRun: failed.length === 0 && !reportingEnabled,
     readyForActivation: failed.length === 0 && !reportingEnabled,
     readyForPublication: failed.length === 0 && reportingEnabled
