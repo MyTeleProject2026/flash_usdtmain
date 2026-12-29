@@ -81,6 +81,11 @@ async function main() {
   if (config && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
     try {
       const headers = getProviderHeaders(config.network, config.fullHost);
+      const chainIdentity = await assertTronNetworkIdentity({
+        network: config.network, configuredChainId: config.chainId,
+        rpcUrl: config.fullHost, headers
+      });
+      record("TRON RPC chain identity", true, `Connected to ${chainIdentity.network} (${chainIdentity.chainId})`);
       const web = new TronWeb({ fullHost: config.fullHost, headers });
       webClient = web;
       if (privateKeyConfigured) {
