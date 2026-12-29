@@ -74,6 +74,13 @@ test("keeps the published USDT oracle quote distinct from corroborated USD marke
     tokenConfig: {},
     tronWeb: {},
     config: { network: "mainnet" },
+    tronWeb: { address: { toHex: value => String(value) } },
+    verifyFn: async ({ candidatePools }) => ({
+      pools: [{ verified: true, poolAddress: candidatePools[0].poolAddress,
+        factoryAddress: "TFactory11111111111111111111111111111",
+        onChainPriceUsdt: "0.00000039", reserveUsdt: "4000000",
+        priceDeviationPct: "0.2", blockNumber: 123, verifiedAt: "2026-12-30T00:00:00.000Z" }]
+    }),
     oracleReaderFn: async () => ({
       priceUsdt: "0.00000039",
       priceUsd: null,
@@ -104,7 +111,7 @@ test("keeps the published USDT oracle quote distinct from corroborated USD marke
   });
   assert.equal(result.priceUsd, "0.00000038");
   assert.equal(result.priceUsdt, "0.00000039");
-  assert.equal(result.verificationLevel, "on_chain_oracle");
+  assert.equal(result.verificationLevel, "cross_verified");
   assert.equal(result.usdVerificationLevel, "cross_provider");
   assert.equal(result.oraclePublished, true);
   assert.equal(result.onChainVerified, true);
@@ -137,6 +144,13 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
     contractAddress,
     network: "mainnet",
     tokenConfig: { priceSource: "geckoterminal" },
+    tronWeb: { address: { toHex: value => String(value) } },
+    verifyFn: async ({ candidatePools }) => ({
+      pools: [{ verified: true, poolAddress: candidatePools[0].poolAddress,
+        factoryAddress: "TFactory11111111111111111111111111111",
+        onChainPriceUsdt: "0.00000039", reserveUsdt: "4000000",
+        priceDeviationPct: "0.2", blockNumber: 123, verifiedAt: "2026-12-30T00:00:00.000Z" }]
+    }),
     discoverFn: async () => ({
       eligible: true,
       marketPriceUsd: "0.00000038",
@@ -165,23 +179,21 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
   assert.equal(result.quoteCurrency, "USD");
   assert.equal(result.priceUsdt, "0.00000039");
   assert.equal(result.poolAddress, "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn");
-  assert.equal(result.onChainVerified, false);
+  assert.equal(result.onChainVerified, true);
+  assert.equal(result.verificationLevel, "cross_verified");
   assert.equal(result.oracleEligible, false);
   assert.equal(singleProviderCalls, 0);
 });
 
-test("uses an exact-contract single-provider quote only as a marked fallback", async () => {
+test("does not present an unverified single-provider quote as a market price", async () => {
   const result = await resolveTokenMarketPrice({
-    contractAddress,
-    network: "mainnet",
-    tokenConfig: {},
-    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No direct USDT pool passed policy" }),
-    singleSourceFn: async () => ({ priceUsd: "0.25", source: "geckoterminal", updatedAt: "2026-12-30T00:00:00.000Z" })
+    contractAddress, network: "mainnet", tokenConfig: {},
+    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No direct USDT pool passed policy" })
   });
-  assert.equal(result.priceUsd, "0.25");
-  assert.equal(result.verificationLevel, "single_provider");
+  assert.equal(result.priceUsd, null);
+  assert.equal(result.verificationLevel, "unavailable");
+  assert.equal(result.oraclePublished, false);
   assert.equal(result.onChainVerified, false);
-  assert.equal(result.oracleEligible, false);
 });
 
 test("does not query TRON Mainnet pool discovery for a testnet profile", async () => {
@@ -212,7 +224,7 @@ test("preserves both discovery and provider failure reasons when no price is ava
 });
 
 
-test("uses a qualifying DEX-only direct USDT quote as a single-provider fallback", async () => {
+test("does not use a DEX-only fallback when GeckoTerminal is rate limited", async () => {
  const result = await resolveTokenMarketPrice({
   contractAddress, network: "mainnet", tokenConfig: {},
   discoverFn: async () => ({
@@ -222,16 +234,9 @@ test("uses a qualifying DEX-only direct USDT quote as a single-provider fallback
     reserveUsd: 4000000, volume24hUsd: 4900, transactions24h: 25,
     independentSources: ["dexscreener"]
    }
-  }),
-  singleSourceFn: async () => {
-   throw new Error("the fallback must not retry the throttled provider");
-  }
+  })
  });
- assert.equal(result.priceUsd, "0.00000038");
- assert.equal(result.source, "dexscreener");
- assert.equal(result.verificationLevel, "single_provider");
- assert.deepEqual(result.independentSources, ["dexscreener"]);
- assert.equal(result.oracleEligible, false);
- assert.equal(result.onChainVerified, false);
- assert.equal(result.unavailableReason, undefined);
+ assert.equal(result.priceUsd, null);
+ assert.equal(result.verificationLevel, "unavailable");
+ assert.equal(result.oraclePublished, false);
 });
