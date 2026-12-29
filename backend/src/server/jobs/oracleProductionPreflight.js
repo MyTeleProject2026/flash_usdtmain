@@ -32,16 +32,17 @@ const normalizeAddress = (web, value) => web.address.toHex(value).toLowerCase();
 
 async function main() {
   let config;
+  let mainnetConfigValid = false;
   let webClient = null;
   let rpcHeaders = {};
   try {
     config = getNetworkConfig();
     const chainId = String(config.chainId || "").trim().toLowerCase();
-    const mainnetSelected = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    mainnetConfigValid = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
       String(config.network).toLowerCase() === "tron" ||
       chainId === "728126428" || chainId === "0x2b6653dc";
-    record("TRON Mainnet RPC configuration", mainnetSelected && Boolean(config.fullHost),
-      mainnetSelected ? `Configured Mainnet profile resolved: ${config.network}` : `Resolved profile ${config.network} is not identified as TRON Mainnet`);
+    record("TRON Mainnet RPC configuration", mainnetConfigValid && Boolean(config.fullHost),
+      mainnetConfigValid ? `Configured Mainnet profile resolved: ${config.network}` : `Resolved profile ${config.network} is not identified as TRON Mainnet`);
   } catch (error) {
     record("TRON Mainnet RPC configuration", false, error.message);
   }
@@ -82,7 +83,7 @@ async function main() {
   record("Reporter private key", privateKeyConfigured,
     privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
 
-  if (config) {
+  if (config && mainnetConfigValid) {
     try {
       rpcHeaders = getProviderHeaders(config.network, config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
@@ -97,7 +98,7 @@ async function main() {
       record("TRON RPC chain identity", false, error.message);
     }
   } else {
-    record("TRON RPC chain identity", false, "TRON Mainnet RPC configuration is unavailable");
+    record("TRON RPC chain identity", false, "A configured TRON Mainnet profile is required for oracle preflight");
   }
 
   if (config && webClient && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
