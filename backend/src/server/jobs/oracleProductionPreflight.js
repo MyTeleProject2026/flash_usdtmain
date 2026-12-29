@@ -83,7 +83,9 @@ async function main() {
       const headers = getProviderHeaders(config.network, config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
         network: config.network, configuredChainId: config.chainId,
-        rpcUrl: config.fullHost, headers
+        rpcUrl: config.fullHost,
+        jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
+        headers
       });
       record("TRON RPC chain identity", true, `Connected to ${chainIdentity.network} (${chainIdentity.chainId})`);
       const web = new TronWeb({ fullHost: config.fullHost, headers });
