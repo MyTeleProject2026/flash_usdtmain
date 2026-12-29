@@ -76,3 +76,17 @@ test("rejects duplicate pool rows", () => {
   assert.equal(result.eligibleForReporter, false);
   assert.ok(result.rejected.some(item => /Duplicate pool/.test(item.reason)));
 });
+
+
+test("allows one market indexer when two distinct on-chain DEX factories provide TWAPs", () => {
+  const result = aggregateVerifiedPoolTwaps({
+    nowSeconds: now,
+    observations: [
+      observation("pool-a", "factory-a", "1000000000000000000", { marketSourceCount: 1 }),
+      observation("pool-b", "factory-b", "1020000000000000000", { marketSourceCount: 1 })
+    ]
+  });
+  assert.equal(result.eligibleForReporter, true);
+  assert.equal(result.sourceCount, 2);
+  assert.equal(result.poolCount, 2);
+});
