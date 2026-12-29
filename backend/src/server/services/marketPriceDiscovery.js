@@ -177,24 +177,7 @@ export async function discoverUsdtPoolCandidates({
   }
   pools.sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0));
   const eligiblePools = pools.filter(pool => pool.eligible);
-  // If GeckoTerminal is throttled or unavailable, retain a conservative,
-  // explicitly single-provider quote from DEX Screener. It is display-only:
-  // it cannot satisfy cross-provider verification or oracle publication.
-  const singleProviderFallback = geckoResult.status !== "fulfilled" ? dex
-    .filter(pool => pool.poolKey && Number(pool.priceUsd) > 0 &&
-      Number(pool.reserveUsd) >= 10_000 &&
-      Number(pool.volume24hUsd) >= 1_000 &&
-      Number(pool.transactions24h) >= 5)
-    .sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0))
-    .map(pool => ({
-      poolAddress: pool.poolAddress,
-      marketPriceUsd: decimalString(pool.priceUsdRaw),
-      reserveUsd: pool.reserveUsd,
-      volume24hUsd: pool.volume24hUsd,
-      transactions24h: pool.transactions24h,
-      independentSources: ["dexscreener"],
-      verificationLevel: "single_provider"
-    }))[0] || null : null;
+
   const value = {
     source: "geckoterminal+dexscreener",
     sourceCount: geckoResult.status === "fulfilled" && dexResult.status === "fulfilled" ? 2 : 1,
@@ -206,7 +189,6 @@ export async function discoverUsdtPoolCandidates({
     marketPriceUsd: eligiblePools.length ? eligiblePools[0].marketPriceUsd : null,
     marketPriceUsdt: eligiblePools.length ? eligiblePools[0].marketPriceUsdt : null,
     pools,
-    singleProviderFallback,
     providerStatus: {
       geckoterminal: geckoResult.status === "fulfilled" ? "ok" : "unavailable",
       dexscreener: dexResult.status === "fulfilled" ? "ok" : "unavailable"
