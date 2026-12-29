@@ -925,12 +925,18 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
     const operation=prepared.operation||{};
-    const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:false});
-    effectVerification=await verifyApprovalAllowance({
-      contract,ownerAddress:prepared.signerAddress,
-      spenderAddress:operation.spenderAddress,
-      expectedAllowanceRaw:operation.amountRaw
-    });
+    try{
+      const {contract}=await getTokenContract(prepared.contractAddress,prepared.network,{enforceAllowlist:false});
+      effectVerification=await verifyApprovalAllowance({
+        contract,ownerAddress:prepared.signerAddress,
+        spenderAddress:operation.spenderAddress,
+        expectedAllowanceRaw:operation.amountRaw
+      });
+    }catch{
+      // A provider outage is not proof that the approval effect failed. Keep
+      // the solidified receipt pending until the allowance can be read.
+      effectVerification={verified:false,reason:"The confirmed approval receipt is solidified, but the resulting allowance could not yet be read from the configured TRON provider"};
+    }
     if(!effectVerification.verified)status="pending";
   }else if(status==="confirmed"&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
     const operation=prepared.operation||{};
