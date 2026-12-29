@@ -22,11 +22,12 @@ test("accepts only exact-token direct USDT pools that pass liquidity and activit
 });
 
 test("rejects low-liquidity pools and non-USDT pairs",async()=>{
+ const TOKEN2="T222222222222222222222222222222222";
  const fetchImpl=async()=>({ok:true,json:async()=>({data:[{
   id:"tron_pool2",attributes:{address:"TPOOL2",base_token_price_usd:"9",reserve_in_usd:"50",volume_usd:{h24:"1"},transactions:{h24:{buys:1,sells:0}}},
-  relationships:{base_token:{data:{id:"tron_"+TOKEN}},quote_token:{data:{id:"tron_TOTHER"}},dex:{data:{id:"sunswap"}}}
+  relationships:{base_token:{data:{id:"tron_"+TOKEN2}},quote_token:{data:{id:"tron_TOTHER"}},dex:{data:{id:"sunswap"}}}
  }]})});
- const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN,network:"mainnet",fetchImpl});
+ const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN2,network:"mainnet",fetchImpl});
  assert.equal(result.eligible,false);
  assert.equal(result.pools.length,0);
 });
