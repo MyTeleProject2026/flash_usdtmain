@@ -150,7 +150,8 @@ export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }
       updatedAt > now + 30 || !Number.isInteger(minSources) || minSources < 1 ||
       !Number.isInteger(maxAge) || maxAge < 1 || sourceCount < minSources || now - updatedAt > maxAge) return null;
   return {
-   priceUsd: formatDashboardOraclePrice(answerRaw),
+   priceUsdt: formatDashboardOraclePrice(answerRaw),
+   priceUsd: null,
    source: "vexa-price-oracle",
    updatedAt: new Date(updatedAt * 1000).toISOString(),
    verificationLevel: "on_chain_oracle",
@@ -180,9 +181,9 @@ export async function resolveTokenMarketPrice({
 }) {
  const isMainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
  let discoveryError = null;
+ let published = null;
  if (isMainnet && tronWeb && config) {
-  const published = await oracleReaderFn({ tronWeb, config, tokenAddress: contractAddress });
-  if (published?.priceUsd) return published;
+  published = await oracleReaderFn({ tronWeb, config, tokenAddress: contractAddress });
  }
  if (isMainnet) {
   try {
@@ -198,16 +199,23 @@ export async function resolveTokenMarketPrice({
     Number(pool.transactions24h) >= 5
    );
    const priceUsd = String(discovery?.marketPriceUsd || eligiblePool?.marketPriceUsd || "").trim();
-   if (eligiblePool && /^\d+(?:\.\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
+   if (eligiblePool && /^\\d+(?:\\.\\d+)?$/.test(priceUsd) && Number(priceUsd) > 0) {
     return {
-     priceUsd, source: "geckoterminal+dexscreener",
-     updatedAt: eligiblePool.lastTradeAt || new Date().toISOString(),
-     verificationLevel: "cross_provider",
-     independentSources: ["geckoterminal", "dexscreener"],
-     quoteCurrency: "USDT",
+     priceUsd,
+     priceUsdt: published?.priceUsdt || eligiblePool.marketPriceUsdt || null,
+     source: published ? "vexa-price-oracle+geckoterminal+dexscreener" : "geckoterminal+dexscreener",
+     updatedAt: published?.updatedAt || eligiblePool.lastTradeAt || new Date().toISOString(),
+     verificationLevel: published ? "on_chain_oracle" : "cross_provider",
+     usdVerificationLevel: "cross_provider",
+     independentSources: published
+      ? [...new Set([...(published.independentSources || []), "geckoterminal", "dexscreener"])]
+      : ["geckoterminal", "dexscreener"],
+     quoteCurrency: "USD",
+     oracleQuoteCurrency: published ? "USDT" : null,
      poolAddress: eligiblePool.poolAddress || null,
+     oraclePublished: published?.oraclePublished === true,
      oracleEligible: false,
-     onChainVerified: false
+     onChainVerified: published?.onChainVerified === true
     };
    }
    discoveryError = discovery?.unavailableReason || "No direct USDT pool passed independent market-data checks";
@@ -215,11 +223,22 @@ export async function resolveTokenMarketPrice({
    discoveryError = error?.message || "Independent market-data discovery failed";
   }
  }
+ // A published oracle answer is denominated in USDT. Never put it in the USD
+ // field or silently assume USDT trades at exactly one US dollar.
+ if (published) {
+  return {
+   ...published,
+   priceUsd: null,
+   priceUsdt: published.priceUsdt,
+   unavailableReason: discoveryError || null
+  };
+ }
  try {
   const quote = await singleSourceFn({ contractAddress, tokenConfig });
-  if (quote?.priceUsd != null && /^\d+(?:\.\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
+  if (quote?.priceUsd != null && /^\\d+(?:\\.\\d+)?$/.test(String(quote.priceUsd)) && Number(quote.priceUsd) > 0) {
    return {
     ...quote,
+    priceUsdt: null,
     verificationLevel: "single_provider",
     independentSources: [String(quote.source || "market-provider")],
     quoteCurrency: "USD",
@@ -231,6 +250,7 @@ export async function resolveTokenMarketPrice({
   return {
    ...quote,
    priceUsd: null,
+   priceUsdt: null,
    verificationLevel: "unavailable",
    oracleEligible: false,
    onChainVerified: false,
@@ -239,7 +259,7 @@ export async function resolveTokenMarketPrice({
   };
  } catch (error) {
   return {
-   priceUsd: null, source: "unavailable", updatedAt: null,
+   priceUsd: null, priceUsdt: null, source: "unavailable", updatedAt: null,
    verificationLevel: "unavailable",
    oracleEligible: false, onChainVerified: false,
    unavailableReason: [discoveryError, error?.message].filter(Boolean).join("; ") ||
@@ -419,14 +439,17 @@ export const getBalance=asyncHandler(async(req,res)=>{
   balanceReadSource:raw==null?null:balanceReadSource,
   balanceUnavailableReason:balanceUnavailableReasonOverride||balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
-  marketPriceUsd:price.priceUsd,priceCurrency:"USD",
+  marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
+  priceCurrency:price.priceUsd!=null?"USD":price.priceUsdt!=null?"USDT":null,
   priceSource:price.source,priceUpdatedAt:price.updatedAt,
   marketPriceVerification:price.verificationLevel||"unavailable",
   marketPriceSources:price.independentSources||[],marketPricePoolAddress:price.poolAddress||null,
   marketPriceOracleEligible:price.oracleEligible===true,marketPriceOraclePublished:price.oraclePublished===true,marketPriceOnChainVerified:price.onChainVerified===true,
   priceUnavailableReason:price.unavailableReason||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),
-  usdValueExact:raw==null||decimals==null?null:formatUsdValueExact(raw,decimals,price.priceUsd)
+  usdValueExact:raw==null||decimals==null?null:formatUsdValueExact(raw,decimals,price.priceUsd),
+  usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT",
+  usdtValueExact:raw==null||decimals==null?null:formatUsdValueExact(raw,decimals,price.priceUsdt)
  });
 });
 
@@ -441,7 +464,8 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
  const price=await resolveTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config});
  res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
-  currency:"USD",marketPriceUsd:price.priceUsd,source:price.source,
+  currency:price.priceUsd!=null?"USD":price.priceUsdt!=null?"USDT":null,
+  marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,source:price.source,
   updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
   verificationLevel:price.verificationLevel||"unavailable",independentSources:price.independentSources||[],
   poolAddress:price.poolAddress||null,oracleEligible:price.oracleEligible===true,oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
@@ -689,7 +713,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     }
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
-     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
      priceUpdatedAt:price.updatedAt,marketPriceVerification:price.verificationLevel||"unavailable",
      marketPriceSources:price.independentSources||[],marketPricePoolAddress:price.poolAddress||null,
      marketPriceOracleEligible:price.oracleEligible===true,marketPriceOraclePublished:price.oraclePublished===true,marketPriceOnChainVerified:price.onChainVerified===true,
@@ -697,7 +721,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
      balanceReadSource:balanceResult.source,
      balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd),
-     usdValueExact:formatUsdValueExact(balanceResult.raw,decimals,price.priceUsd)
+     usdValueExact:formatUsdValueExact(balanceResult.raw,decimals,price.priceUsd),
+     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT",
+     usdtValueExact:formatUsdValueExact(balanceResult.raw,decimals,price.priceUsdt)
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
