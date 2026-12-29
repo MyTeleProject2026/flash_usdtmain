@@ -174,3 +174,76 @@ class VexaInfoRow extends StatelessWidget {
   ]);
 }
 
+
+class VexaMetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String caption;
+  final IconData icon;
+  final Color accent;
+
+  const VexaMetricCard({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.caption,
+    required this.icon,
+    this.accent = VexaColors.cyan,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: VexaColors.panel.withOpacity(.82),
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: VexaColors.border.withOpacity(.75)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: accent.withOpacity(.13),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: accent, size: 19),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label.toUpperCase(),
+                      style: const TextStyle(
+                        color: VexaColors.muted,
+                        fontSize: 9,
+                        letterSpacing: .8,
+                        fontWeight: FontWeight.w700,
+                      )),
+                  const SizedBox(height: 4),
+                  Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      )),
+                  const SizedBox(height: 2),
+                  Text(caption,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: VexaColors.muted,
+                        fontSize: 10,
+                        height: 1.25,
+                      )),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+}
