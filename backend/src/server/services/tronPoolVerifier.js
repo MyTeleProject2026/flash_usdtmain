@@ -104,8 +104,8 @@ export async function verifyUsdtPoolCandidatesOnChain({
     const candidateAddress = String(candidate?.poolAddress || "").trim();
     const candidateKey = addressKey(tronWeb, candidateAddress);
     const candidateDex = String(candidate?.dex || "").trim().toLowerCase();
-    if (!candidateKey || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
-      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate is missing a corroborated USDT quote or valid pair address" };
+    if (!candidateKey || candidate?.eligible !== true || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
+      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or is missing a corroborated USDT quote and valid pair address" };
     }
     const expectedPrice = Number(candidate.marketPriceUsdt);
     if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
