@@ -33,15 +33,16 @@ test("accepts only direct USDT pools corroborated by both independent providers"
 });
 
 test("rejects source price disagreement even when both providers list the pool",async()=>{
+ const TOKEN_DISAGREE="T333333333333333333333333333333333";
  const geckoFetch=async()=>({ok:true,json:async()=>({data:[{
   id:"tron_TPOOL2",attributes:{address:"TPOOL2",base_token_price_usd:"0.25",quote_token_price_usd:"1",reserve_in_usd:"50000",volume_usd:{h24:"12000"},transactions:{h24:{buys:30,sells:20}},last_trade_timestamp:recentTrade},
-  relationships:{base_token:{data:{id:"tron_"+TOKEN}},quote_token:{data:{id:"tron_"+USDT}}}
+  relationships:{base_token:{data:{id:"tron_"+TOKEN_DISAGREE}},quote_token:{data:{id:"tron_"+USDT}}}
  }]})});
  const dexFetch=async()=>({ok:true,json:async()=>[{
-  chainId:"tron",pairAddress:"TPOOL2",baseToken:{address:TOKEN},quoteToken:{address:USDT},
+  chainId:"tron",pairAddress:"TPOOL2",baseToken:{address:TOKEN_DISAGREE},quoteToken:{address:USDT},
   priceUsd:"0.50",liquidity:{usd:50000},volume:{h24:12000},txns:{h24:{buys:30,sells:20}}
  }]});
- const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN,network:"mainnet",geckoFetchImpl:geckoFetch,dexFetchImpl:dexFetch});
+ const result=await discoverUsdtPoolCandidates({contractAddress:TOKEN_DISAGREE,network:"mainnet",geckoFetchImpl:geckoFetch,dexFetchImpl:dexFetch});
  assert.equal(result.eligible,false);
  assert.equal(result.pools[0].sourceAgreement,false);
  assert.equal(result.pools[0].marketPriceUsd,null);
