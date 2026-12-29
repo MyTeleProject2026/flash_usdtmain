@@ -76,3 +76,21 @@ The backend now includes a pure Uniswap-V2-compatible cumulative-price TWAP calc
 This calculator is deliberately not wired into oracleEligible or the reporter yet. It requires two durable, independently timestamped on-chain cumulative observations per verified pool, collected at least 30 minutes apart, plus a policy that rejects stale observations, shallow pools, source overlap, and excessive pool-to-pool deviation. Until persistent observation storage, live TRON pair compatibility checks, and reporter controls are implemented and tested, the public API must continue to return oracleEligible: false.
 
 The Solidity oracle now also rejects token addresses without deployed code, refuses observations that are not strictly newer than the previous update, protects the uint80 round counter from overflow, and treats invalidated/zero-answer records as stale in getPrice.
+
+
+## Read-only TWAP observation collector
+
+A scheduled backend worker now persists TRON Mainnet V2 cumulative-price observations in MongoDB:
+
+- Model: `backend/src/server/models/OracleObservation.js`.
+- Worker: `backend/src/server/jobs/collectOracleObservations.js`.
+- Run command from the backend directory: `npm run oracle:observe`.
+- Recommended Render Cron schedule: every 10 minutes (`*/10 * * * *`).
+- The worker reads the current Mainnet block, discovers eligible direct USDT pools, requires the configured factory to return the exact candidate pair, and reads the pair's cumulative-price accumulator and reserves.
+- It stores observations keyed by network, token, pool, and block. When an observation at least 30 minutes older is available, it calculates and stores that pool's V2 cumulative-price TWAP. Observation windows longer than 24 hours are not accepted.
+- The worker is read-only with respect to TRON. It does not sign transactions, publish prices, authorize a reporter, or change oracle contract state.
+- It scans up to 100 distinct tokens per run from the configured token registry and user-registered Mainnet custom tokens. This limit is deliberate to bound provider and database load.
+
+Before enabling the Render Cron Job, configure a genuine, independently checked V2-compatible Mainnet factory in `TRON_DEX_FACTORY_ADDRESSES_JSON`, ensure the backend's existing MongoDB and TRON Mainnet provider settings work, and confirm that the configured factory ABI is compatible with the selected DEX. A missing or invalid factory configuration produces no verified pool observations.
+
+This worker is an observation-collection milestone, not a completed oracle reporter. A single pool's TWAP is not enough to publish a market price. The remaining work includes independent multi-pool TWAP aggregation, pool/source independence checks, staleness and deviation policy, durable provenance generation, a separately secured reporter signer, and testnet validation. The public API and Solidity oracle must continue to treat all prices as not oracle-published until those controls have been independently tested.
