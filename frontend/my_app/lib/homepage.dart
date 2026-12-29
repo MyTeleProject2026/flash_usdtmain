@@ -582,7 +582,7 @@ class _HomeScreenState extends State<HomeScreen>{
                     Text(_formatPrice(marketPriceUsdt)+' USDT',style:TextStyle(color:marketPrice==null?Colors.white:VexaColors.cyan,fontSize:marketPrice==null?16:12,fontWeight:FontWeight.w700)),
                   if(oraclePublishedPrice&&marketPriceUsdt!=null)
                     const Text('Oracle published on-chain · VexaPriceOracle',style:TextStyle(color:Color(0xFF8FE3D0),fontSize:9)),
-                  if(crossProviderPrice&&marketPrice!=null)
+                  if(crossProviderPrice&&marketPriceUsdt!=null)
                     const Text('Cross-verified · TRON / USDT Tether pool + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                   if(singleProviderPrice&&marketPrice!=null)
                     const Text('USD quote · single provider, not oracle verified',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
