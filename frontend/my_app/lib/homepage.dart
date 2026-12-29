@@ -299,7 +299,17 @@ class _HomeScreenState extends State<HomeScreen>{
  }
  BigInt? _usdUnits8(Object? value) {
   if (value == null) return null;
-  final raw = value.toString().trim().replaceFirst(r'
+  final raw = value.toString().trim().replaceFirst(String.fromCharCode(36), '');
+  final match = RegExp(r'^\d+(?:\.\d{1,8})?').firstMatch(raw);
+  if (match == null || match.end != raw.length) return null;
+  final parts = raw.split('.');
+  final fraction = (parts.length > 1 ? parts[1] : '').padRight(8, '0').substring(0, 8);
+  try {
+   return BigInt.parse(parts.first) * BigInt.from(100000000) + BigInt.parse(fraction);
+  } catch (_) {
+   return null;
+  }
+ }
  String _providerDiagnosticLabel(dynamic value) {
   if (value is! Map) return '';
   final host = value['providerHost']?.toString() ?? 'provider';
