@@ -53,7 +53,7 @@ export function validateSignedTransaction({ transaction, prepared, web, network,
   }
   if (!prepared || !["prepared", "signed"].includes(prepared.status) ||
       String(prepared.txID).toLowerCase() !== txID ||
-      prepared.network !== network || prepared.chainId !== chainId ||
+      prepared.chainId !== chainId ||
       !prepared.expiresAt || new Date(prepared.expiresAt).getTime() <= now) {
     fail(403, "Transaction is not an active preparation for this account and network");
   }
