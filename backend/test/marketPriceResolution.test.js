@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolveTokenMarketPrice } from "../src/server/controllers/tokenController.js";
+
+const contractAddress = "TAFjULxiVgT4qWk6UZwjqwZXTSaGaqnVp4";
+
+test("uses a corroborated direct TRON/USDT pool when the simple price endpoint fails", async () => {
+  let singleProviderCalls = 0;
+  const result = await resolveTokenMarketPrice({
+    contractAddress,
+    network: "mainnet",
+    tokenConfig: { priceSource: "geckoterminal" },
+    discoverFn: async () => ({
+      eligible: true,
+      marketPriceUsd: "0.00000038",
+      pools: [{
+        eligible: true,
+        sourceAgreement: true,
+        independentSources: ["geckoterminal", "dexscreener"],
+        reserveUsd: 4000000,
+        volume24hUsd: 4900,
+        transactions24h: 25,
+        marketPriceUsd: "0.00000038",
+        poolAddress: "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn",
+        lastTradeAt: "2026-12-30T00:00:00.000Z"
+      }]
+    }),
+    singleSourceFn: async () => {
+      singleProviderCalls++;
+      return { priceUsd: null, source: "geckoterminal", unavailableReason: "The market-price provider returned HTTP 404" };
+    }
+  });
+  assert.equal(result.priceUsd, "0.00000038");
+  assert.equal(result.source, "geckoterminal+dexscreener");
+  assert.equal(result.verificationLevel, "cross_provider");
+  assert.deepEqual(result.independentSources, ["geckoterminal", "dexscreener"]);
+  assert.equal(result.quoteCurrency, "USDT");
+  assert.equal(result.poolAddress, "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn");
+  assert.equal(result.onChainVerified, false);
+  assert.equal(result.oracleEligible, false);
+  assert.equal(singleProviderCalls, 0);
+});
+
+test("uses an exact-contract single-provider quote only as a marked fallback", async () => {
+  const result = await resolveTokenMarketPrice({
+    contractAddress,
+    network: "mainnet",
+    tokenConfig: {},
+    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No direct USDT pool passed policy" }),
+    singleSourceFn: async () => ({ priceUsd: "0.25", source: "geckoterminal", updatedAt: "2026-12-30T00:00:00.000Z" })
+  });
+  assert.equal(result.priceUsd, "0.25");
+  assert.equal(result.verificationLevel, "single_provider");
+  assert.equal(result.onChainVerified, false);
+  assert.equal(result.oracleEligible, false);
+});
+
+test("does not query TRON Mainnet pool discovery for a testnet profile", async () => {
+  let discoveryCalls = 0;
+  const result = await resolveTokenMarketPrice({
+    contractAddress,
+    network: "nile",
+    tokenConfig: {},
+    discoverFn: async () => { discoveryCalls++; throw new Error("must not run"); },
+    singleSourceFn: async () => ({ priceUsd: null, source: "geckoterminal", unavailableReason: "not listed" })
+  });
+  assert.equal(discoveryCalls, 0);
+  assert.equal(result.verificationLevel, "unavailable");
+  assert.equal(result.priceUsd, null);
+});
+
+test("preserves both discovery and provider failure reasons when no price is available", async () => {
+  const result = await resolveTokenMarketPrice({
+    contractAddress,
+    network: "mainnet",
+    tokenConfig: {},
+    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No corroborated USDT pool" }),
+    singleSourceFn: async () => ({ priceUsd: null, source: "geckoterminal", unavailableReason: "HTTP 404" })
+  });
+  assert.equal(result.priceUsd, null);
+  assert.match(result.unavailableReason, /No corroborated USDT pool/);
+  assert.match(result.unavailableReason, /HTTP 404/);
+});
