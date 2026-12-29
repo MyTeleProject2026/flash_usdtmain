@@ -117,7 +117,9 @@ export const findIndexedTokenBalance = ({ tokens, contractAddress, tronWeb }) =>
   try { return tronWeb.address.toHex(item?.contractAddress).toLowerCase() === target; }
   catch { return false; }
  });
- if (!match) return "0";
+ // Indexed holdings omit zero-balance tokens. Absence is not proof that
+ // an arbitrary contract exists or has a verified zero balance.
+ if (!match) return null;
  const raw = String(match.rawBalance ?? "").trim();
  if (!/^\d+$/.test(raw)) throw new Error("TRON account index returned an invalid raw token balance");
  return BigInt(raw).toString();
@@ -183,7 +185,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
- let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc";
+ let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc",balanceUnavailableReasonOverride=null;
  const readWithFallback = async primaryRead => {
   try { return await primaryRead(contract); }
   catch (primaryError) {
@@ -212,8 +214,14 @@ export const getBalance=asyncHandler(async(req,res)=>{
   // provider failures are never converted into zero.
   try {
    const indexed=await getAccountTokenHoldings(address,config.network);
-   raw=findIndexedTokenBalance({tokens:indexed.tokens,contractAddress,tronWeb});
-   balanceReadSource="account_index";
+   const indexedBalance=findIndexedTokenBalance({tokens:indexed.tokens,contractAddress,tronWeb});
+   if(indexedBalance==null){
+    balanceReadError=readFailureDiagnostics(balanceResult.reason,config,"trc20_balance");
+    balanceUnavailableReasonOverride="The indexed account API did not report this contract; a zero balance cannot be confirmed while the RPC read is unavailable.";
+   }else{
+    raw=indexedBalance;
+    balanceReadSource="account_index";
+   }
   } catch(indexError) {
    const combined=new Error("TRC-20 balance could not be read from the configured RPC or indexed account API");
    combined.rpcCause=balanceResult.reason;
@@ -245,7 +253,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:balance!=null,
   rawBalanceAvailable:raw!=null,decimalsAvailable:decimals!=null,
   balanceReadSource:raw==null?null:balanceReadSource,
-  balanceUnavailableReason:balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
+  balanceUnavailableReason:balanceUnavailableReasonOverride||balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
   marketPriceUsd:price.priceUsd,priceCurrency:"USD",
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
