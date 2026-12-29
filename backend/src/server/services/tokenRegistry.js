@@ -157,7 +157,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   // retain their explicit configuration/error behavior.
   const configuredTemplateIsUsable = configuredTemplate.includes("{network}") &&
     configuredTemplate.includes("{addresses}") && /^https:\/\//i.test(configuredTemplate);
-  const template = source === "geckoterminal"
+  const template = ["coingecko", "geckoterminal"].includes(source)
     ? (configuredTemplateIsUsable ? configuredTemplate : defaultGeckoTemplate)
     : configuredTemplate;
   const priceNetwork = String(tokenConfig?.priceNetwork || networkValue("TRON_TOKEN_PRICE_NETWORK", "") ||
@@ -183,14 +183,15 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "The configured market-price API URL must use HTTPS" };
   }
 
-  const headers = { Accept: source === "geckoterminal" ? "application/json;version=20230203" : "application/json" };
-  // GeckoTerminal's public endpoint does not require the CoinGecko API key.
-  // Do not let an unrelated global CoinGecko credential block or contaminate
-  // the default public GeckoTerminal quote path.
-  const apiKey = source === "geckoterminal"
-    ? String(tokenConfig?.priceApiKey || "").trim()
+  const usesGeckoTerminal = url.hostname.toLowerCase() === "api.geckoterminal.com";
+  const headers = { Accept: usesGeckoTerminal ? "application/json;version=20230203" : "application/json" };
+  // GeckoTerminal's public endpoint does not require a CoinGecko API key.
+  // The legacy "coingecko" source label is retained for compatibility, but
+  // when its URL resolves to GeckoTerminal it uses the public no-key API.
+  const apiKey = usesGeckoTerminal
+    ? ""
     : String(tokenConfig?.priceApiKey || networkValue("TRON_TOKEN_PRICE_API_KEY", "") || "").trim();
-  if (source === "coingecko" && !apiKey) {
+  if (!usesGeckoTerminal && source === "coingecko" && !apiKey) {
     return { priceUsd: null, source, updatedAt: null, unavailableReason: "A CoinGecko Demo or Pro API key is required for contract-address market pricing" };
   }
   if (apiKey) {
