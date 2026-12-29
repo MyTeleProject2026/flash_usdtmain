@@ -444,40 +444,97 @@ class _WalletOperationHubState extends State<WalletOperationHub> {
         ),
       if(_capabilities!=null&&_capabilities!['configurationReady']!=false&&_capabilities!['writes']!=true)
         const VexaNotice(message:'Transaction preparation is unavailable until the selected network fee configuration is ready.',icon:Icons.lock_outline_rounded),
-      const SizedBox(height: 14),
-      ..._operations.map((item) {
-        final canSubmit = _enabled(item.$1);
-        final status = _capabilitiesLoading
-            ? 'Checking network permissions…'
-            : _capabilitiesError != null
-                ? 'Permission status unavailable; retry the check above'
-                : _capabilities?['configurationReady'] != true
-                    ? 'Screen available; network configuration needs attention'
-                    : canSubmit
-                        ? item.$3
-                        : item.$1 != 'trx-transfer' &&
-                                _capabilities?['tokenWrite'] != true &&
-                                _capabilities?['tokenWriteReason'] != null
-                            ? _capabilities!['tokenWriteReason'].toString()
-                            : 'Screen available; check the network configuration and wallet readiness';
-        return Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          // Navigation is always available. The operation screen explains
-          // backend permission/configuration errors when the user submits.
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => item.$1 == 'vexaswap' ? const VexaSwapScreen() : WalletOperationScreen(action: item.$1))),
-          child: VexaPanel(padding: const EdgeInsets.all(15), child: Row(children: [
-            Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
-              child: Icon(item.$4, color: VexaColors.cyan)),
-            const SizedBox(width: 13),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 3),
-              Text(status, style: const TextStyle(color: VexaColors.muted, fontSize: 11)),
-            ])),
-            const Icon(Icons.chevron_right_rounded, color: VexaColors.muted),
-          ])),
-        ));
-      }),
+      const VexaSectionTitle(
+        'Wallet actions',
+        subtitle: 'Choose an operation. Network permissions are checked before signing.',
+      ),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth > 720 ? 2 : 1;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: _operations.map((item) {
+              final canSubmit = _enabled(item.$1);
+              final status = _capabilitiesLoading
+                  ? 'Checking network permissions…'
+                  : _capabilitiesError != null
+                      ? 'Permission status unavailable; retry the check above'
+                      : _capabilities?['configurationReady'] != true
+                          ? 'Screen available; network configuration needs attention'
+                          : canSubmit
+                              ? item.$3
+                              : item.$1 != 'trx-transfer' &&
+                                      _capabilities?['tokenWrite'] != true &&
+                                      _capabilities?['tokenWriteReason'] != null
+                                  ? _capabilities!['tokenWriteReason'].toString()
+                                  : 'Screen available; check network configuration and wallet readiness';
+              return SizedBox(
+                width: (constraints.maxWidth - (columns - 1) * 10) / columns,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  // Navigation remains available so users can inspect each action.
+                  // The operation screen validates permissions before any signature.
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => item.$1 == 'vexaswap'
+                          ? const VexaSwapScreen()
+                          : WalletOperationScreen(action: item.$1),
+                    ),
+                  ),
+                  child: VexaPanel(
+                    padding: const EdgeInsets.all(15),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: VexaColors.blue.withOpacity(.18),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(item.$4, color: VexaColors.cyan),
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.$2,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                status,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: VexaColors.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: VexaColors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          );
+        },
+      ),
       const SizedBox(height: 18),
       VexaPanel(child: Row(children: [
         Container(width: 44, height: 44, decoration: BoxDecoration(color: VexaColors.blue.withOpacity(.18), borderRadius: BorderRadius.circular(13)),
