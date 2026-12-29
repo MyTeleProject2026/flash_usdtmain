@@ -964,7 +964,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
     }
     await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
-    if(status==="confirmed")await User.updateOne({_id:req.user._id},{$addToSet:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
+    if(status==="confirmed")await User.updateOne({_id:req.user._id,"transactions.txID":{$ne:txID}},{$push:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({
     txID,network:prepared.network,status,confirmed:status==="confirmed",
