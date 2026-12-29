@@ -9,6 +9,11 @@ import {
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const USDT_IDENTITY_ABI = [
+  { constant: true, inputs: [], name: "name", outputs: [{ name: "", type: "string" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "symbol", outputs: [{ name: "", type: "string" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }], stateMutability: "view", type: "function" }
+];
 const ORACLE_ABI = [
   { constant: true, inputs: [], name: "owner", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [{ name: "reporter", type: "address" }], name: "reporters", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" },
@@ -81,7 +86,21 @@ async function main() {
       ]);
       const hasCode = value => Boolean(value?.bytecode && !/^0x?0*$/.test(String(value.bytecode)));
       record("Oracle deployed bytecode", hasCode(oracleCode), hasCode(oracleCode) ? "Contract code found on configured Mainnet RPC" : "No deployed bytecode found");
-      record("Canonical TRON USDT contract", hasCode(usdtCode), hasCode(usdtCode) ? "Canonical USDT contract code found" : "USDT contract code could not be verified");
+      record("Canonical TRON USDT contract bytecode", hasCode(usdtCode), hasCode(usdtCode) ? "Contract code found at the canonical TRON USDT address" : "USDT contract code could not be verified");
+      if (hasCode(usdtCode)) {
+        try {
+          const usdt = await web.contract(USDT_IDENTITY_ABI, USDT_MAINNET);
+          const [name, symbol, decimals] = await Promise.all([
+            usdt.name().call(), usdt.symbol().call(), usdt.decimals().call()
+          ]);
+          const identityMatches = String(name).trim() === "Tether USD" &&
+            String(symbol).trim().toUpperCase() === "USDT" && Number(decimals) === 6;
+          record("Canonical TRON USDT identity", identityMatches,
+            identityMatches ? "Tether USD / USDT / 6 decimals verified" : "Name, symbol, or decimals do not match canonical TRON USDT");
+        } catch (error) {
+          record("Canonical TRON USDT identity", false, error.message);
+        }
+      }
       const factoryCodeResults = await Promise.all([...uniqueFactories].map(async address => {
         const code = await web.trx.getContract(address).catch(() => null);
         return { address, deployed: hasCode(code) };
