@@ -90,3 +90,23 @@ test("retains direct DEX USDT pools for on-chain verification when GeckoTerminal
  assert.equal(result.dexOnlyPools[0].onChainQuoteOnly, true);
  assert.equal(result.dexOnlyPools[0].marketPriceUsdt, null);
 });
+
+
+test("retains direct DEX USDT pools when GeckoTerminal responds without listing a direct pair", async () => {
+ const token = "T555555555555555555555555555555555";
+ const geckoFetch = async () => ({ ok: true, json: async () => ({ data: [], included: [] }) });
+ const dexFetch = async () => ({ ok: true, json: async () => [{
+  chainId: "tron", dexId: "sunswap", pairAddress: "TPOOL_EMPTY_GECKO",
+  baseToken: { address: token }, quoteToken: { address: USDT },
+  priceUsd: "0.00000038", liquidity: { usd: 250000 },
+  volume: { h24: 1500 }, txns: { h24: { buys: 8, sells: 7 } }
+ }] });
+ const result = await discoverUsdtPoolCandidates({
+  contractAddress: token, network: "mainnet",
+  geckoFetchImpl: geckoFetch, dexFetchImpl: dexFetch
+ });
+ assert.equal(result.providerStatus.geckoterminal, "ok");
+ assert.equal(result.dexOnlyPools.length, 1);
+ assert.equal(result.dexOnlyPools[0].poolAddress, "TPOOL_EMPTY_GECKO");
+ assert.equal(result.dexOnlyPools[0].onChainQuoteOnly, true);
+});
