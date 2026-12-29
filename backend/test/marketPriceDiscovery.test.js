@@ -68,7 +68,7 @@ test("does not claim testnet support from mainnet pool data",async()=>{
 });
 
 
-test("retains a conservative DEX-only direct USDT quote when GeckoTerminal is rate limited", async () => {
+test("does not produce a market price from one provider when GeckoTerminal is rate limited", async () => {
  const token = "T444444444444444444444444444444444";
  const geckoFetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
  const dexFetch = async () => ({ ok: true, json: async () => [{
@@ -83,8 +83,7 @@ test("retains a conservative DEX-only direct USDT quote when GeckoTerminal is ra
  });
  assert.equal(result.providerStatus.geckoterminal, "unavailable");
  assert.equal(result.providerStatus.dexscreener, "ok");
- assert.equal(result.eligible, false, "one provider must never be labelled cross-verified");
- assert.equal(result.singleProviderFallback.marketPriceUsd, "0.00000038");
- assert.equal(result.singleProviderFallback.poolAddress, "TPOOL429");
- assert.deepEqual(result.singleProviderFallback.independentSources, ["dexscreener"]);
+ assert.equal(result.eligible, false);
+ assert.equal(result.singleProviderFallback, undefined);
+ assert.equal(result.marketPriceUsd, null);
 });
