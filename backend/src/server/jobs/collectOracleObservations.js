@@ -36,15 +36,15 @@ const ERC20_ABI = [{
 const asBigInt = value => BigInt(String(value));
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
 
-async function listMainnetTokens(web) {
-  const configured = getConfiguredTokens("mainnet").map(item => ({
+async function listMainnetTokens(web, profileNetwork = "mainnet") {
+  const configured = getConfiguredTokens(profileNetwork).map(item => ({
     contractAddress: item.contractAddress, source: "configured"
   }));
-  const users = await User.find({ "customTokens.network": "mainnet" })
+  const users = await User.find({ "customTokens.network": profileNetwork })
     .select("customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === "mainnet") {
+      if (String(token.network).toLowerCase() === String(profileNetwork).toLowerCase()) {
         configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
       }
     }
@@ -154,13 +154,15 @@ async function observePool({ web, tokenAddress, pool, block, marketSourceCount }
 }
 
 async function main() {
-  const config = getNetworkConfig("mainnet");
-  if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
-    throw new Error("Oracle observation collection is restricted to TRON Mainnet");
-  }
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" ||
+    chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) throw new Error("Oracle observation collection is restricted to a configured TRON Mainnet provider");
   const rpcHeaders = getProviderHeaders(config.network, config.fullHost);
   await assertTronNetworkIdentity({
-    network: config.network, configuredChainId: config.chainId,
+    network: "mainnet", configuredChainId: config.chainId,
     rpcUrl: config.fullHost,
     jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
     headers: rpcHeaders
@@ -172,7 +174,7 @@ async function main() {
   if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
     throw new Error("Configured TRON provider did not return a usable current block");
   }
-  const tokens = await listMainnetTokens(web);
+  const tokens = await listMainnetTokens(web, config.network);
   let checkedTokens = 0;
   let verifiedPools = 0;
   let observationsWritten = 0;
@@ -180,10 +182,10 @@ async function main() {
 
   for (const tokenAddress of tokens) {
     try {
-      const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: config.network });
+      const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: "mainnet" });
       const discoveryCandidates = [...(discovery.pools || []), ...(discovery.dexOnlyPools || [])];
       const verification = await verifyUsdtPoolCandidatesOnChain({
-        contractAddress: tokenAddress, network: config.network,
+        contractAddress: tokenAddress, network: "mainnet", profileNetwork: config.network,
         candidatePools: discoveryCandidates, tronWeb: web
       });
       checkedTokens++;
