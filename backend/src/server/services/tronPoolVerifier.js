@@ -91,6 +91,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
   const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
   const cacheKey = createHash("sha256").update(JSON.stringify({
     network: String(network).toLowerCase(), targetKey, factories,
+    providerIdentity: tronWeb.fullNode?.host || tronWeb.fullHost || "default-provider",
     candidates: candidates.map(item => ({
       poolAddress: item?.poolAddress || null, dex: item?.dex || null,
       eligible: item?.eligible === true, sourceAgreement: item?.sourceAgreement === true,
