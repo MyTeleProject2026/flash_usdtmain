@@ -17,6 +17,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   String? _error;
   List<Map<String, dynamic>> _transactions = const [];
   final Set<String> _refreshingTxIds = <String>{};
+  String _historyFilter = 'All';
 
   @override
   void initState() {
@@ -286,70 +287,236 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         local.minute.toString().padLeft(2, '0');
   }
 
+  List<Map<String, dynamic>> get _filteredTransactions {
+    if (_historyFilter == 'All') return _transactions;
+    return _transactions.where((item) {
+      final status = (item['status']?.toString() ?? '').toLowerCase();
+      if (_historyFilter == 'Confirmed') return status == 'confirmed';
+      if (_historyFilter == 'Failed') {
+        return const ['failed', 'rejected', 'expired'].contains(status);
+      }
+      return const ['submitted', 'signing', 'prepared', 'pending']
+          .contains(status);
+    }).toList(growable: false);
+  }
+
+  int _countWhere(bool Function(String status) test) => _transactions
+      .where((item) => test((item['status']?.toString() ?? '').toLowerCase()))
+      .length;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: VexaColors.navy,
-        appBar: AppBar(
-          title: const Text('Transaction history'),
-          backgroundColor: VexaColors.deep,
-          elevation: 0,
-          leading: const Padding(
-            padding: EdgeInsets.all(10),
-            child: VexaLogo(size: 30),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh history',
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final confirmed = _countWhere((s) => s == 'confirmed');
+    final pending = _countWhere((s) =>
+        const ['submitted', 'signing', 'prepared', 'pending'].contains(s));
+    final failed = _countWhere((s) =>
+        const ['failed', 'rejected', 'expired'].contains(s));
+    final visible = _filteredTransactions;
+
+    return Scaffold(
+      backgroundColor: VexaColors.navy,
+      appBar: AppBar(
+        title: const Text('Transaction history'),
+        backgroundColor: VexaColors.deep,
+        elevation: 0,
+        leading: const Padding(
+          padding: EdgeInsets.all(10),
+          child: VexaLogo(size: 30),
         ),
-        body: VexaBackground(
-          child: RefreshIndicator(
-            color: VexaColors.cyan,
-            onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
-              children: [
-                const VexaPageIntro(
-                  icon: Icons.receipt_long_rounded,
-                  title: 'Your transactions',
-                  subtitle: 'Your VexaWallet requests and confirmed TRON account activity.',
-                ),
-                const SizedBox(height: 12),
-                if (_error != null)
-                  VexaNotice(
-                    message: _error!,
-                    icon: Icons.warning_amber_rounded,
-                    color: Colors.orangeAccent,
+        actions: [
+          IconButton(
+            tooltip: 'Refresh history',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: VexaBackground(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 980),
+            child: RefreshIndicator(
+              color: VexaColors.cyan,
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 36),
+                children: [
+                  const VexaPageIntro(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'Your transactions',
+                    subtitle:
+                        'Review wallet activity, verify submitted transactions and inspect confirmed TRON records.',
                   ),
-                if (_loading && _transactions.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: CircularProgressIndicator()),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cards = [
+                        VexaMetricCard(
+                          label: 'Total records',
+                          value: _transactions.length.toString(),
+                          caption: 'Saved and on-chain activity',
+                          icon: Icons.receipt_long_outlined,
+                        ),
+                        VexaMetricCard(
+                          label: 'Confirmed',
+                          value: confirmed.toString(),
+                          caption: 'Confirmed on the network',
+                          icon: Icons.verified_rounded,
+                          accent: VexaColors.green,
+                        ),
+                        VexaMetricCard(
+                          label: 'Pending',
+                          value: pending.toString(),
+                          caption: 'Awaiting final confirmation',
+                          icon: Icons.hourglass_top_rounded,
+                          accent: Colors.orangeAccent,
+                        ),
+                        VexaMetricCard(
+                          label: 'Failed',
+                          value: failed.toString(),
+                          caption: 'Failed, rejected or expired',
+                          icon: Icons.error_outline_rounded,
+                          accent: Colors.redAccent,
+                        ),
+                      ];
+                      final columns = constraints.maxWidth > 720 ? 4 : 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: cards
+                            .map((card) => SizedBox(
+                                  width: (constraints.maxWidth -
+                                          (columns - 1) * 10) /
+                                      columns,
+                                  child: card,
+                                ))
+                            .toList(),
+                      );
+                    },
                   ),
-                if (!_loading && _transactions.isEmpty && _error == null)
-                  const VexaNotice(
-                    message: 'No transaction records or confirmed on-chain activity were found for this wallet.',
-                    icon: Icons.inbox_outlined,
+                  const SizedBox(height: 16),
+                  if (_error != null)
+                    VexaNotice(
+                      message: _error!,
+                      icon: Icons.warning_amber_rounded,
+                      color: Colors.orangeAccent,
+                    ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: VexaSectionTitle(
+                          'Activity feed',
+                          subtitle: 'Filter by the latest known transaction status',
+                        ),
+                      ),
+                      if (_loading)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                    ],
                   ),
-                ..._transactions.map(_transactionCard),
-                if (_transactions.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      _transactions.length.toString() +
-                          ' recent transaction record(s). Refresh to check the latest saved status.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: VexaColors.muted, fontSize: 11),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: ['All', 'Confirmed', 'Pending', 'Failed']
+                          .map((filter) => Padding(
+                                padding: const EdgeInsets.only(right: 7),
+                                child: ChoiceChip(
+                                  label: Text(filter),
+                                  selected: _historyFilter == filter,
+                                  onSelected: (_) => setState(
+                                      () => _historyFilter = filter),
+                                  selectedColor:
+                                      VexaColors.blue.withOpacity(.3),
+                                  backgroundColor: VexaColors.panel,
+                                  side: BorderSide(
+                                    color: _historyFilter == filter
+                                        ? VexaColors.cyan.withOpacity(.55)
+                                        : VexaColors.border,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color: _historyFilter == filter
+                                        ? Colors.white
+                                        : VexaColors.muted,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ))
+                          .toList(),
                     ),
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  if (_loading && _transactions.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  if (!_loading && visible.isEmpty)
+                    VexaPanel(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Icon(
+                            _transactions.isEmpty
+                                ? Icons.inbox_outlined
+                                : Icons.filter_list_off_rounded,
+                            color: VexaColors.cyan,
+                            size: 34,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _transactions.isEmpty
+                                ? 'No transaction activity found'
+                                : 'No ${_historyFilter.toLowerCase()} transactions',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            _transactions.isEmpty
+                                ? 'Refresh after using the wallet, or check that transaction history is enabled for the selected network.'
+                                : 'Choose another status filter to view the remaining records.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: VexaColors.muted,
+                              fontSize: 11,
+                              height: 1.4,
+                            ),
+                          ),
+                          if (_transactions.isEmpty)
+                            TextButton.icon(
+                              onPressed: _loading ? null : _refresh,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Refresh history'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ...visible.map(_transactionCard),
+                  if (visible.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        '${visible.length} transaction record(s) shown. Confirmations are based on network verification, not just submission.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: VexaColors.muted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _transactionCard(Map<String, dynamic> item) {
     final status = item['status']?.toString() ?? 'unknown';
