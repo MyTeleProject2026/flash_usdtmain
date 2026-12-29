@@ -59,8 +59,8 @@ async function listMainnetTokens(web) {
 }
 
 async function observePool({ web, tokenAddress, pool, block, marketSourceCount }) {
-  if (!Number.isInteger(marketSourceCount) || marketSourceCount < 2) {
-    throw new Error("Pool is missing two-provider market-data corroboration");
+  if (!Number.isInteger(marketSourceCount) || marketSourceCount < 1) {
+    throw new Error("Pool is missing an independent market-data observation");
   }
   const pair = await web.contract(PAIR_ABI, pool.poolAddress);
   const [token0Raw, reserves, price0Raw, price1Raw] = await Promise.all([
