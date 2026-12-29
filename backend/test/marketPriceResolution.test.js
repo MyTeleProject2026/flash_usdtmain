@@ -1,8 +1,68 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveTokenMarketPrice } from "../src/server/controllers/tokenController.js";
+import { resolveTokenMarketPrice, readPublishedOraclePrice } from "../src/server/controllers/tokenController.js";
 
 const contractAddress = "TAFjULxiVgT4qWk6UZwjqwZXTSaGaqnVp4";
+
+test("reads only a fresh oracle answer with the configured minimum independent source count", async () => {
+  const previous = {
+    network: process.env.TRON_NETWORK,
+    profiles: process.env.TRON_NETWORKS_JSON,
+    oracle: process.env.TRON_ORACLE_CONTRACT_ADDRESS,
+    minSources: process.env.TRON_ORACLE_MIN_SOURCES,
+    maxAge: process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS
+  };
+  try {
+    process.env.TRON_NETWORK = "mainnet";
+    process.env.TRON_NETWORKS_JSON = JSON.stringify([
+      { network: "mainnet", enabled: true, chainId: "tron-mainnet", rpcUrl: "https://api.trongrid.io" }
+    ]);
+    process.env.TRON_ORACLE_CONTRACT_ADDRESS = "TOracleContractAddressForTest000000";
+    delete process.env.TRON_ORACLE_MIN_SOURCES;
+    delete process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS;
+    let oracleResult = {
+      answer: "38",
+      updatedAt: String(Math.floor(Date.now() / 1000)),
+      sourceCount: "2",
+      stale: false
+    };
+    const tronWeb = {
+      isAddress: () => true,
+      trx: { getContract: async () => ({ bytecode: "0x1234" }) },
+      contract: async () => ({
+        getPrice: () => ({ call: async () => oracleResult })
+      })
+    };
+    const config = { network: "mainnet" };
+    const fresh = await readPublishedOraclePrice({ tronWeb, config, tokenAddress: contractAddress });
+    assert.equal(fresh.priceUsd, "0.00000038");
+    assert.equal(fresh.verificationLevel, "on_chain_oracle");
+    assert.equal(fresh.onChainVerified, true);
+    assert.equal(fresh.oraclePublished, true);
+
+    oracleResult = { ...oracleResult, stale: true };
+    assert.equal(await readPublishedOraclePrice({ tronWeb, config, tokenAddress: contractAddress }), null);
+
+    oracleResult = {
+      answer: "38",
+      updatedAt: String(Math.floor(Date.now() / 1000)),
+      sourceCount: "1",
+      stale: false
+    };
+    assert.equal(await readPublishedOraclePrice({ tronWeb, config, tokenAddress: contractAddress }), null);
+  } finally {
+    if (previous.network === undefined) delete process.env.TRON_NETWORK;
+    else process.env.TRON_NETWORK = previous.network;
+    if (previous.profiles === undefined) delete process.env.TRON_NETWORKS_JSON;
+    else process.env.TRON_NETWORKS_JSON = previous.profiles;
+    if (previous.oracle === undefined) delete process.env.TRON_ORACLE_CONTRACT_ADDRESS;
+    else process.env.TRON_ORACLE_CONTRACT_ADDRESS = previous.oracle;
+    if (previous.minSources === undefined) delete process.env.TRON_ORACLE_MIN_SOURCES;
+    else process.env.TRON_ORACLE_MIN_SOURCES = previous.minSources;
+    if (previous.maxAge === undefined) delete process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS;
+    else process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS = previous.maxAge;
+  }
+});
 
 test("prefers a fresh published on-chain oracle price over off-chain market providers", async () => {
   let discoveryCalls = 0;
