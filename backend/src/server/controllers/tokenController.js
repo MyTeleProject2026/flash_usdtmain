@@ -224,8 +224,8 @@ export async function resolveTokenMarketPrice({
     discoveryError = "Configured TRON provider is unavailable for direct on-chain pool verification";
    } else {
     const verification = await verifyFn({
-     contractAddress, network: marketNetwork, candidatePools: candidates,
-     tronWeb, maxPriceDeviationPct: 5
+     contractAddress, network: marketNetwork, profileNetwork: config?.network || network,
+     candidatePools: candidates, tronWeb, maxPriceDeviationPct: 5
     });
     const verifiedPool = (verification?.pools || []).find(item => item.verified === true);
     if (verifiedPool) {
@@ -620,7 +620,7 @@ export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  const discovery=await discoverUsdtPoolCandidates({contractAddress:verifiedAddress,network:marketNetwork});
  const discoveryCandidates=[...(discovery.pools||[]),...(discovery.dexOnlyPools||[])];
  const onChainVerification=await verifyUsdtPoolCandidatesOnChain({
-  contractAddress:verifiedAddress,network:marketNetwork,candidatePools:discoveryCandidates,tronWeb
+  contractAddress:verifiedAddress,network:marketNetwork,profileNetwork:config.network,candidatePools:discoveryCandidates,tronWeb
  });
  const verifiedByAddress=new Map(onChainVerification.pools.map(pool=>[String(pool.poolAddress||"").toLowerCase(),pool]));
  const pools=discoveryCandidates.map(pool=>({...pool,onChainVerification:verifiedByAddress.get(String(pool.poolAddress||"").toLowerCase())||null}));
