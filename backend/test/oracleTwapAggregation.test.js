@@ -70,7 +70,7 @@ test("rejects duplicate pool rows", () => {
     observations: [
       observation("pool-a", "factory-a", "100"),
       observation("pool-a", "factory-b", "101"),
-      observation("pool-b", "factory-c", "100")
+      observation("pool-b", "factory-a", "100")
     ]
   });
   assert.equal(result.eligibleForReporter, false);
