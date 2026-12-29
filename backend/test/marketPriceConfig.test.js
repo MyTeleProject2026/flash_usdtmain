@@ -39,7 +39,7 @@ test("keeps explicit user estimates out of the genuine market-price field", () =
     globalMarketSource: "geckoterminal",
     globalPriceNetwork: "tron"
   });
-  assert.equal(result.priceSource, "operator-configured");
+  assert.equal(result.priceSource, "geckoterminal");
   assert.equal(result.priceUsd, null);
 });
 
@@ -51,6 +51,9 @@ test("custom token registration accepts an explicit informational USD estimate",
   assert.deepEqual(resolveCustomTokenValuation({ priceUsd: "1.00" }), {
     priceSource: "operator-configured", priceUsd: "1.00", priceIsExplicit: true
   });
+  const market = marketPriceConfigFor({tokenConfig:null,customToken:{priceSource:"operator-configured",priceUsd:"1.00",priceIsExplicit:true},network:"mainnet",globalMarketSource:"geckoterminal"});
+  assert.equal(market.priceSource,"geckoterminal");
+  assert.equal(market.priceUsd,null);
 });
 
 test("custom token registration rejects malformed per-token USD estimates", () => {

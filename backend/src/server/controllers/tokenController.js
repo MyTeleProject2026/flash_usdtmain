@@ -7,6 +7,7 @@ import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMas
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
 import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { discoverVerifiedUsdtPools } from "../services/marketPriceDiscovery.js";
 import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
@@ -69,17 +70,10 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
  const inheritedMarketSource = ["coingecko", "geckoterminal"].includes(source)
   ? source
   : (source === "disabled" ? "none" : "geckoterminal");
- const customPriceIsExplicit = customToken?.priceIsExplicit === true;
- // The wallet owner explicitly requested a uniform $1/token estimate
- // across holdings. Apply it to dashboard reads only; a user-entered
- // per-contract estimate still takes precedence. This is never a market quote.
- // A deployment-wide fixed value is never a market price. Only live,
- // exact-contract market sources may populate marketPriceUsd.
- const priceSource = customPriceIsExplicit && customToken?.priceSource && customToken.priceSource !== "none"
-  ? customToken.priceSource
-  : (tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
-      ? tokenConfig.priceSource
-      : inheritedMarketSource);
+ // Manual operator estimates are never selected as market prices.
+ const priceSource = ["coingecko", "geckoterminal"].includes(String(tokenConfig?.priceSource || "").toLowerCase())
+  ? tokenConfig.priceSource
+  : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
  const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
@@ -99,7 +93,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   priceApiUrl: ["coingecko", "geckoterminal"].includes(priceSource)
     ? (usablePriceUrl ? configuredPriceUrl : defaultPriceUrl)
     : configuredPriceUrl,
-  // Explicit manual estimates are informational only and are not market quotes.
+  // Manual estimates are never exposed as genuine market quotes.
   priceUsd: null
  };
 };
@@ -190,10 +184,8 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const{tronWeb,config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
- // Apply the address-based live market provider to every valid TRC-20
- // contract, including automatically discovered holdings. Fixed operator
- // estimates remain attached only to token records that explicitly carry them.
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:true});
+ // Resolve an exact-contract live market quote. Manual estimates are excluded.
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
  let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc",balanceUnavailableReasonOverride=null;
@@ -250,8 +242,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   const error=new Error("Configured decimals do not match the contract's on-chain decimals. Correct this token's decimals in TRON_TOKENS_JSON.");
   error.status=409;throw error;
  }
- // A configured operator valuation is independent of RPC balance availability.
- // Return it even when the provider is down, while never inventing a zero balance.
+ // Market prices are independent of RPC balance availability; missing market data stays unavailable.
  let price;
  try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
  catch(error) {
@@ -271,6 +262,34 @@ export const getBalance=asyncHandler(async(req,res)=>{
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
  });
 });
+
+export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
+ const contractAddress=String(req.params.contractAddress||"").trim();
+ const network=String(req.query.network||process.env.TRON_NETWORK||"").trim();
+ if(!network){return res.status(400).json({message:"A configured TRON network is required"});}
+ const {tronWeb,config,contractAddress:verifiedAddress,tokenConfig}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
+ if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
+ const customToken=null;
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
+ const price=await getTokenMarketPrice({contractAddress:verifiedAddress,tokenConfig:priceConfig});
+ res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
+ res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
+  currency:"USD",marketPriceUsd:price.priceUsd,source:price.source,
+  updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
+  isMarketQuote:price.priceUsd!=null});
+});
+
+export const getPublicMarketPools=asyncHandler(async(req,res)=>{
+ const contractAddress=String(req.params.contractAddress||"").trim();
+ const network=String(req.query.network||process.env.TRON_NETWORK||"").trim();
+ if(!network)return res.status(400).json({message:"A configured TRON network is required"});
+ const {tronWeb,config,contractAddress:verifiedAddress}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
+ if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
+ const discovery=await discoverVerifiedUsdtPools({contractAddress:verifiedAddress,network:config.network});
+ res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
+ res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,...discovery});
+});
+
 export const getTokenMetadata=asyncHandler(async(req,res)=>{
  const{config,contract,contractAddress,tokenConfig,readFallbackContract}=await getTokenContract(req.query.contractAddress,req.query.network,{enforceAllowlist:false});
  const readWithFallback=async read=>{
@@ -378,9 +397,8 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     };
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
     const indexedMetadata=indexedTokenInfo.get(tronWeb.address.toHex(contractAddress).toLowerCase())||null;
-    // Live address-based market quotes may be inherited. A global $1 setting
-    // is treated as an operator estimate only when explicitly selected.
-    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:true});
+    // Live address-based market quotes are inherited; manual estimates are excluded.
+    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
      error.status=400;

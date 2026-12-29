@@ -133,11 +133,8 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
   }
 
   if (source === "operator-configured") {
-    const configured = tokenConfig.priceUsd ?? null;
-    const price = configured == null ? null : normalizeDecimal(configured);
-    if (configured == null || String(configured).trim() === "") return { priceUsd: null, source, updatedAt: null };
-    if (price == null) throw new Error("Configured token price must be a non-negative decimal");
-    return { priceUsd: price, source, updatedAt: new Date().toISOString() };
+    return { priceUsd: null, source: null, updatedAt: null,
+      unavailableReason: "Manual valuations are not verified market prices" };
   }
 
   // "coingecko" is retained as a backwards-compatible alias for existing
