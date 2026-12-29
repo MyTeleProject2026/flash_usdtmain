@@ -41,7 +41,15 @@ The deployment environment for TronBox separately requires `TRON_NETWORK`, `TRON
 
 ## Scheduling and operations
 
-Run observation collection frequently enough to maintain fresh cumulative-price snapshots, for example every 5 minutes, but do not publish until a full valid TWAP window exists. Run publication no more frequently than needed for the contract freshness policy, for example every 5 minutes after the first valid window. Use separate Render Cron Jobs or a single-instance scheduler, not multiple competing reporter instances. Do not run the publisher as a public HTTP endpoint.
+Create two separate Render Cron Jobs from the same repository and deployment branch. Set each service's **Root Directory** to `backend` and **Build Command** to `npm ci`.
+
+- Observation collector: **Start Command** `npm run oracle:observe`; schedule every 5 minutes. It uses the backend RPC, MongoDB, market-data providers, and factory configuration. It does not sign or broadcast.
+- Oracle publisher: **Start Command** `npm run oracle:publish`; schedule every 5 minutes, but leave `TRON_ORACLE_REPORTING_ENABLED=false` until publication has been explicitly approved. While false, the command exits without signing or broadcasting. When enabled, this job can broadcast real Mainnet transactions and spend the configured reporter's TRX.
+- Preflight: run `npm run oracle:preflight` manually from a one-off Render Shell session or controlled operator environment. It is read-only and must pass before activation.
+
+Give both Cron Jobs the same required backend configuration and MongoDB access. Give the publisher the reporter private key only as a protected secret. Configure `TRON_ORACLE_REPORTER_ADDRESS` to the public address derived from that key. The publisher verifies the key/address match, checks the reporter is authorized, rejects a paused oracle, requires a reporter account separate from the oracle owner, checks canonical USDT and configured factory bytecode, and re-verifies each candidate pool against its configured factory and current reserves before publication. Use one publisher Cron Job only. Do not run the publisher as a public HTTP endpoint.
+
+Run observation collection frequently enough to maintain fresh cumulative-price snapshots, for example every 5 minutes, but do not publish until a full valid TWAP window exists. Run publication no more frequently than needed for the contract freshness policy, for example every 5 minutes after the first valid window. Use separate Render Cron Jobs or a single-instance scheduler, not multiple competing reporter instances.
 
 Alert on failed observations, insufficient independent pools, failed receipts, low liquidity, source divergence, stale prices, unexpected reporter/owner changes, and contract pause state. Keep an emergency owner/multisig process to pause the oracle and revoke the reporter. Never automatically publish a fallback fixed price.
 
