@@ -8,7 +8,7 @@ const FACTORY = "T222222222222222222222222222222222";
 const PAIR = "T333333333333333333333333333333333";
 const candidate = { poolAddress: PAIR, dex: "sunswap", sourceAgreement: true, marketPriceUsdt: "1" };
 
-function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "100000000", reserve1 = "100000000", bytecode = "60006000" } = {}) {
+function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "5000000000", reserve1 = "5000000000", bytecode = "60006000" } = {}) {
   const web = {
     isAddress: value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value)),
     address: { toHex: value => String(value).toLowerCase() },
