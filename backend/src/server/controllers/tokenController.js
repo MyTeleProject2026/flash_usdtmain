@@ -70,16 +70,19 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   ? source
   : (source === "disabled" ? "none" : "geckoterminal");
  const customPriceIsExplicit = customToken?.priceIsExplicit === true;
- const globalOperatorPrice = allowGlobalOperatorPrice && source === "operator-configured"
+ // The wallet owner explicitly requested a uniform $1/token estimate
+ // across holdings. Apply it to dashboard reads only; a user-entered
+ // per-contract estimate still takes precedence. This is never a market quote.
+ const globalOperatorPrice = allowGlobalOperatorPrice
   ? String(networkValue("TRON_TOKEN_PRICE_USD", "1") || "1").trim()
   : "";
- const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
-  ? tokenConfig.priceSource
-  : customPriceIsExplicit && customToken?.priceSource && customToken.priceSource !== "none"
-    ? customToken.priceSource
-    : globalOperatorPrice !== ""
-      ? "operator-configured"
-      : inheritedMarketSource;
+ const priceSource = customPriceIsExplicit && customToken?.priceSource && customToken.priceSource !== "none"
+  ? customToken.priceSource
+  : globalOperatorPrice !== ""
+    ? "operator-configured"
+    : (tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
+      ? tokenConfig.priceSource
+      : inheritedMarketSource);
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
  const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
@@ -99,7 +102,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   priceApiUrl: ["coingecko", "geckoterminal"].includes(priceSource)
     ? (usablePriceUrl ? configuredPriceUrl : defaultPriceUrl)
     : configuredPriceUrl,
-  priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? (globalOperatorPrice !== "" ? globalOperatorPrice : null)
+  priceUsd: (customPriceIsExplicit ? customToken?.priceUsd : null) ?? (globalOperatorPrice !== "" ? globalOperatorPrice : null) ?? tokenConfig?.priceUsd ?? null
  };
 };
 
