@@ -59,7 +59,7 @@ export const readTokenDecimals=async(contract,config,contractAddress,tokenConfig
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit live, address-specific market sources.
-export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = false }) => {
+export const marketPriceConfigFor = ({ tokenConfig, customToken, network, config = null, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = false }) => {
  const networkValue = (name, fallback = "") => {
   try { return getNetworkEnvValue(name, network, fallback); }
   catch { return fallback; }
@@ -77,7 +77,10 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   ? String(explicitTokenSource).toLowerCase()
   : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
- const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
+ const profileLabel = String(config?.networkKind || config?.networkClass || network || "").trim().toLowerCase();
+ const chainId = String(config?.chainId || "").trim().toLowerCase();
+ const mainnet = /mainnet/.test(profileLabel) || profileLabel === "tron" || profileLabel === "tron-mainnet" ||
+  chainId === "728126428" || chainId === "0x2b6653dc";
  const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
   ? "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
   : "";
@@ -424,7 +427,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
  // Resolve an exact-contract live market quote. Manual estimates are excluded.
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,config});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
  let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc",balanceUnavailableReasonOverride=null;
@@ -518,7 +521,7 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
  const {tronWeb,config,contractAddress:verifiedAddress,tokenConfig}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const customToken=null;
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,config});
  const price=await resolveTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config});
  res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
@@ -528,7 +531,7 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   verificationLevel:price.verificationLevel||"unavailable",independentSources:price.independentSources||[],
   poolAddress:price.poolAddress||null,oracleEligible:price.oracleEligible===true,oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
   usdVerificationLevel:price.usdVerificationLevel||null,onChainVerification:price.onChainVerification||null,
-  isMarketQuote:price.priceUsd!=null});
+  isMarketQuote:price.priceUsd!=null||price.priceUsdt!=null});
 });
 
 const PUBLIC_ORACLE_ABI = [{
@@ -737,7 +740,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
     const indexedMetadata=indexedTokenInfo.get(tronWeb.address.toHex(contractAddress).toLowerCase())||null;
     // Live address-based market quotes are inherited; manual estimates are excluded.
-    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network});
+    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,config});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
      error.status=400;
