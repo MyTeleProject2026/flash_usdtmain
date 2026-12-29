@@ -70,11 +70,16 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   ? source
   : (source === "disabled" ? "none" : "geckoterminal");
  const customPriceIsExplicit = customToken?.priceIsExplicit === true;
+ const globalOperatorPrice = allowGlobalOperatorPrice && source === "operator-configured"
+  ? String(networkValue("TRON_TOKEN_PRICE_USD", "") || "").trim()
+  : "";
  const priceSource = tokenConfig?.priceSource && tokenConfig.priceSource !== "none"
   ? tokenConfig.priceSource
   : customPriceIsExplicit && customToken?.priceSource && customToken.priceSource !== "none"
     ? customToken.priceSource
-    : inheritedMarketSource;
+    : globalOperatorPrice !== ""
+      ? "operator-configured"
+      : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
  const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
  const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
@@ -94,7 +99,7 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   priceApiUrl: ["coingecko", "geckoterminal"].includes(priceSource)
     ? (usablePriceUrl ? configuredPriceUrl : defaultPriceUrl)
     : configuredPriceUrl,
-  priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? null
+  priceUsd: tokenConfig?.priceUsd ?? (customPriceIsExplicit ? customToken?.priceUsd : null) ?? (globalOperatorPrice !== "" ? globalOperatorPrice : null)
  };
 };
 
@@ -187,7 +192,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  // Apply the address-based live market provider to every valid TRC-20
  // contract, including automatically discovered holdings. Fixed operator
  // estimates remain attached only to token records that explicitly carry them.
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:false});
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,allowGlobalOperatorPrice:true});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
  let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc",balanceUnavailableReasonOverride=null;
@@ -362,7 +367,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
     // Live address-based market quotes may be inherited. Fixed operator
     // estimates remain explicit to the configured or user-registered token.
-    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:Boolean(userCustomToken||tokenConfig)});
+    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,allowGlobalOperatorPrice:true});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
      error.status=400;
@@ -370,11 +375,22 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     }
     // The indexer discovers candidate contracts only. Every balance is read
     // directly from the selected chain provider before it reaches the UI.
-    const [chainDecimals,symbol,name,rawBalance]=await Promise.all([
+    const [chainDecimals,symbol,name,balanceResult]=await Promise.all([
      readWithFallback(readContract=>readTokenDecimals(readContract,config,contractAddress,tokenConfig,item.decimals)),
      readWithFallback(readContract=>readContract.symbol().call()).catch(()=>tokenConfig?.symbol||item.symbol||"TOKEN"),
      readWithFallback(readContract=>readContract.name().call()).catch(()=>tokenConfig?.name||item.name||"Token"),
-     cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call()))
+     (async()=>{
+      try {
+       return {raw:await cachedProviderRead(`trc20:${config.network}:${contractAddress.toLowerCase()}:${walletAddress.toLowerCase()}`,()=>readWithFallback(readContract=>readContract.balanceOf(walletAddress).call())),source:"rpc"};
+      } catch(rpcError) {
+       // The registry already fetched the account index. Use that exact
+       // contract row as an independent raw-balance fallback instead of
+       // discarding a known on-chain holding when constant-call RPC is down.
+       const indexedRaw=String(item.rawBalance??"").trim();
+       if(!/^\d+$/.test(indexedRaw)) throw rpcError;
+       return {raw:indexedRaw,source:"account_index"};
+      }
+     })()
     ]);
     const decimals=Number(chainDecimals);
     if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
@@ -389,8 +405,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
      decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-     rawBalance:rawBalance.toString(),balance:formatUnits(rawBalance,decimals),
-     balanceAvailable:true,available:true,usdValue:formatUsdValue(rawBalance,decimals,price.priceUsd)
+     rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
+     balanceReadSource:balanceResult.source,
+     balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd)
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
