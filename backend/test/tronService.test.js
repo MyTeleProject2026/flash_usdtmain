@@ -614,3 +614,57 @@ test("falls back to account summary when the provider does not implement the TRC
     globalThis.fetch=oldFetch;
   }
 }));
+
+
+test("accepts arbitrary Render network profiles and their own RPC, REST, history, and API-key settings", () => withEnv({
+  TRON_NETWORK: "custom-edge-profile",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "custom-edge-profile",
+    rpcUrl: "https://rpc.custom-provider.example/rpc/tron",
+    apiUrl: "https://api.custom-provider.example/v1",
+    historyApiUrl: "https://history.custom-provider.example/v1",
+    apiKey: "rpc-profile-secret",
+    apiKeyHeader: "X-Custom-RPC-Key",
+    historyApiKey: "history-profile-secret",
+    historyApiKeyHeader: "X-Custom-History-Key"
+  }])
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "custom-edge-profile");
+  assert.equal(config.fullHost, "https://rpc.custom-provider.example/rpc/tron");
+  assert.equal(config.apiUrl, "https://api.custom-provider.example/v1");
+  assert.equal(config.historyApiUrl, "https://history.custom-provider.example/v1");
+  assert.equal(config.chainId, null);
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.fullHost, "rpc"),
+    { "X-Custom-RPC-Key": "rpc-profile-secret" }
+  );
+  assert.deepEqual(
+    getProviderHeaders(config.network, config.historyApiUrl, "history"),
+    { "X-Custom-History-Key": "history-profile-secret" }
+  );
+}));
+
+test("accepts read-only legacy RPC configuration without TRON_CHAIN_ID or an explicit enable flag", () => withEnv({
+  TRON_NETWORK: "operator-custom-chain",
+  TRON_RPC_URL: "https://rpc.operator-custom.example/path",
+  TRON_API_URL: "https://api.operator-custom.example/v1"
+}, () => {
+  const config = getNetworkConfig();
+  assert.equal(config.network, "operator-custom-chain");
+  assert.equal(config.fullHost, "https://rpc.operator-custom.example/path");
+  assert.equal(config.apiUrl, "https://api.operator-custom.example/v1");
+  assert.equal(config.chainId, null);
+}));
+
+test("requires TRON_CHAIN_ID before enabling transaction preparation on a read-only profile", () => withEnv({
+  TRON_NETWORK: "operator-custom-chain",
+  TRON_RPC_URL: "https://rpc.operator-custom.example",
+  TRON_NETWORK_ENABLED: "true",
+  TRON_TRANSFER_ENABLED: "true"
+}, () => {
+  assert.throws(
+    () => assertNetworkWritesEnabled("transfer"),
+    /Set TRON_CHAIN_ID.*before preparing transactions/
+  );
+}));
