@@ -24,6 +24,8 @@ The current reporter computes a deterministic SHA-256 digest over the network, t
 
 The contract is source code only. It has not been compiled, audited, deployed, verified, or funded. Mainnet deployment and reporter authorization require an explicitly approved TRON signing account and transaction fees. Do not place a wallet seed phrase or private key in the application repository or ordinary application environment.
 
+Before observation collection or publication, the backend verifies the configured RPC's live `eth_chainId` response. TRON Mainnet is `0x2b6653dc` (decimal `728126428`); Nile is `0xcd8690dc`; Shasta is `0x94a9059e`. If a provider exposes JSON-RPC on a non-default URL, configure `TRON_JSON_RPC_URL`. A profile name or configured chain ID alone is not accepted as proof of network identity.
+
 ## Integration
 
 Integrators should use the deployed contract address and ABI:
