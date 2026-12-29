@@ -12,6 +12,7 @@ on:
     paths:
       - "backend/**"
       - "token_dev/**"
+      - "oracle/**"
       - ".github/workflows/backend.yml"
 
 jobs:
@@ -31,4 +32,6 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm ci --prefix ../token_dev
+      - name: Compile oracle Solidity with pinned compiler
+        run: npx --yes solc@0.8.0 --bin --abi --optimize --base-path .. ../token_dev/contracts/VexaPriceOracle.sol
       - run: npm run check:contracts --prefix ../token_dev
