@@ -87,6 +87,19 @@ test("unpriced custom tokens default to exact-address GeckoTerminal market looku
   assert.equal(result.priceUsd, null);
 });
 
+test("legacy coingecko source label uses the safe GeckoTerminal fallback URL", () => {
+  const result = marketPriceConfigFor({
+    tokenConfig: null,
+    customToken: null,
+    network: "mainnet",
+    globalMarketSource: "coingecko",
+    globalPriceNetwork: "tron",
+    globalPriceApiUrl: "https://old.example/prices"
+  });
+  assert.equal(result.priceApiUrl,
+    "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}");
+});
+
 test("invalid legacy GeckoTerminal URL falls back to the built-in exact-address endpoint", () => {
   const result = marketPriceConfigFor({
     tokenConfig: null,
