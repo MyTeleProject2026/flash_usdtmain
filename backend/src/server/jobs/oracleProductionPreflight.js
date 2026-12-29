@@ -1,0 +1,137 @@
+import "dotenv/config";
+import mongoose from "mongoose";
+import TronWeb from "tronweb";
+import connectDb from "../config/dbconnection.js";
+import OracleObservation from "../models/OracleObservation.js";
+import {
+  getNetworkConfig, getProviderHeaders
+} from "../services/tronService.js";
+import { getConfiguredTokens } from "../services/tokenRegistry.js";
+
+const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const ORACLE_ABI = [
+  { constant: true, inputs: [], name: "owner", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [{ name: "reporter", type: "address" }], name: "reporters", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "minimumSources", outputs: [{ name: "", type: "uint16" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "maxPriceAge", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "paused", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" }
+];
+
+const checks = [];
+const record = (name, ok, detail) => checks.push({ name, status: ok ? "pass" : "blocked", detail });
+const validTronAddress = value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value || "").trim());
+
+async function main() {
+  const network = String(process.env.TRON_NETWORK || "").trim();
+  const oracleAddress = String(process.env.TRON_ORACLE_CONTRACT_ADDRESS || "").trim();
+  const reporterAddress = String(process.env.TRON_ORACLE_REPORTER_ADDRESS || "").trim();
+  const privateKeyConfigured = Boolean(String(process.env.TRON_ORACLE_REPORTER_PRIVATE_KEY || "").trim());
+  const factoriesRaw = String(process.env.TRON_DEX_FACTORY_ADDRESSES_JSON || "[]");
+  let factories = [];
+
+  try {
+    factories = JSON.parse(factoriesRaw);
+    if (!Array.isArray(factories)) throw new Error("Expected a JSON array");
+    record("Factory configuration JSON", true, `${factories.length} entries configured`);
+  } catch (error) {
+    record("Factory configuration JSON", false, error.message);
+  }
+
+  const mainnetFactories = Array.isArray(factories)
+    ? factories.filter(item => String(item?.network || "").toLowerCase() === "mainnet" &&
+      validTronAddress(item?.factoryAddress))
+    : [];
+  const uniqueFactories = new Set(mainnetFactories.map(item => item.factoryAddress.toLowerCase()));
+  record("Independent Mainnet DEX factories", uniqueFactories.size >= 2,
+    `${uniqueFactories.size} valid Mainnet factory address(es); at least 2 distinct factories are required`);
+
+  record("Oracle contract address", validTronAddress(oracleAddress),
+    oracleAddress ? "Address format accepted; deployed bytecode will be checked" : "TRON_ORACLE_CONTRACT_ADDRESS is missing");
+  record("Reporter address", validTronAddress(reporterAddress),
+    reporterAddress ? "Public reporter address configured" : "Set TRON_ORACLE_REPORTER_ADDRESS to the intended signing address");
+  record("Reporter private key", privateKeyConfigured,
+    privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
+  record("Mainnet reporter gate", String(process.env.TRON_ORACLE_REPORTING_ENABLED || "").toLowerCase() === "true",
+    "Reporting remains disabled until TRON_ORACLE_REPORTING_ENABLED=true");
+
+  let config;
+  try {
+    config = getNetworkConfig("mainnet");
+    const mainnetSelected = /mainnet/i.test(String(config.network)) || /^tron$/i.test(String(config.network));
+    record("TRON Mainnet RPC configuration", mainnetSelected && Boolean(config.fullHost),
+      mainnetSelected ? "Mainnet network profile resolved" : `Resolved network is ${config.network}`);
+  } catch (error) {
+    record("TRON Mainnet RPC configuration", false, error.message);
+  }
+
+  if (config && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
+    try {
+      const web = new TronWeb({
+        fullHost: config.fullHost,
+        headers: getProviderHeaders(config.network, config.fullHost)
+      });
+      const [oracleCode, usdtCode] = await Promise.all([
+        web.trx.getContract(oracleAddress),
+        web.trx.getContract(USDT_MAINNET)
+      ]);
+      const hasCode = value => Boolean(value?.bytecode && !/^0x?0*$/.test(String(value.bytecode)));
+      record("Oracle deployed bytecode", hasCode(oracleCode), hasCode(oracleCode) ? "Contract code found on configured Mainnet RPC" : "No deployed bytecode found");
+      record("Canonical TRON USDT contract", hasCode(usdtCode), hasCode(usdtCode) ? "Canonical USDT contract code found" : "USDT contract code could not be verified");
+
+      if (hasCode(oracleCode)) {
+        const oracle = await web.contract(ORACLE_ABI, oracleAddress);
+        const [owner, authorized, minimumSources, maxPriceAge, paused] = await Promise.all([
+          oracle.owner().call(),
+          oracle.reporters(reporterAddress).call(),
+          oracle.minimumSources().call(),
+          oracle.maxPriceAge().call(),
+          oracle.paused().call()
+        ]);
+        const sourceCount = Number(minimumSources);
+        const maxAge = Number(maxPriceAge);
+        record("Reporter authorization", authorized === true || String(authorized).toLowerCase() === "true",
+          authorized === true || String(authorized).toLowerCase() === "true" ? "Configured reporter is authorized" : "Configured reporter is not authorized by the oracle owner");
+        record("Oracle policy", Number.isInteger(sourceCount) && sourceCount >= 2 && sourceCount <= 20 &&
+          Number.isSafeInteger(maxAge) && maxAge >= 60 && maxAge <= 86400,
+          `minimumSources=${sourceCount}; maxPriceAge=${maxAge}s`);
+        record("Oracle pause state", !(paused === true || String(paused).toLowerCase() === "true"),
+          paused === true || String(paused).toLowerCase() === "true" ? "Oracle is paused" : "Oracle is not paused");
+        record("Oracle owner", validTronAddress(owner), "Owner address returned by deployed contract");
+      }
+    } catch (error) {
+      record("Read-only Mainnet contract checks", false, error.message);
+    }
+  }
+
+  try {
+    await connectDb();
+    const observationCount = await OracleObservation.countDocuments({ network: "mainnet" });
+    record("MongoDB connectivity", true, `${observationCount} Mainnet oracle observation(s) stored`);
+    const tokens = getConfiguredTokens("mainnet");
+    record("Configured Mainnet token list", tokens.length > 0,
+      `${tokens.length} configured token contract(s); custom user tokens are not included in this count`);
+  } catch (error) {
+    record("MongoDB and token configuration", false, error.message);
+  }
+
+  const failed = checks.filter(item => item.status !== "pass");
+  console.log(JSON.stringify({
+    event: "vexawallet_oracle_preflight",
+    mode: "read-only",
+    network: "mainnet",
+    signingAttempted: false,
+    transactionBroadcast: false,
+    checks,
+    readyForReporterDryRun: failed.length === 0 &&
+      String(process.env.TRON_ORACLE_REPORTING_ENABLED || "").toLowerCase() !== "true",
+    readyForPublication: failed.length === 0
+  }, null, 2));
+  if (failed.length) process.exitCode = 1;
+}
+
+main().catch(error => {
+  console.error("Oracle preflight failed:", error.message);
+  process.exitCode = 1;
+}).finally(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+});
