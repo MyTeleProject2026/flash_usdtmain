@@ -177,11 +177,12 @@ export async function discoverUsdtPoolCandidates({
   }
   pools.sort((a, b) => (b.reserveUsd || 0) - (a.reserveUsd || 0));
   const eligiblePools = pools.filter(pool => pool.eligible);
-  // When GeckoTerminal is explicitly unavailable (for example HTTP 429), keep
-  // DEX Screener direct USDT pairs as candidates for independent on-chain
-  // factory/pair/reserve verification. They carry no USD price and cannot
-  // pass the dual-provider market-data policy on their own.
-  const dexOnlyPools = (geckoResult.status !== "fulfilled" || gecko.length === 0) ? dex
+  // Keep every active, sufficiently liquid direct TRON/USDT DEX candidate
+  // for independent factory, pair identity and reserve verification. This
+  // path also covers GeckoTerminal 429s, missing listings, stale listings and
+  // disagreement between indexers. It carries no indexer-supplied price:
+  // the quote is derived from live on-chain reserves after factory validation.
+  const dexOnlyPools = dex
     .filter(pool => pool.poolKey && Number(pool.reserveUsd) >= 10_000 &&
       Number(pool.volume24hUsd) >= 1_000 && Number(pool.transactions24h) >= 5 &&
       Boolean(pool.poolAddress))
@@ -204,7 +205,7 @@ export async function discoverUsdtPoolCandidates({
         minimumReserveUsd: 10_000, minimumVolume24hUsd: 1_000,
         minimumTransactions24h: 5, requiresOnChainReserveVerification: true
       }
-    })) : [];
+    }));
 
   const value = {
     source: "geckoterminal+dexscreener",
