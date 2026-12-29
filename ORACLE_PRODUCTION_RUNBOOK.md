@@ -22,6 +22,8 @@ Set these in the backend service's protected environment. Use the profile-specif
 - `TRON_ORACLE_FEE_LIMIT=100000000`: publisher transaction fee limit in SUN. Set according to measured Mainnet execution cost and operational limits.
 - `TRON_DEX_FACTORY_ADDRESSES_JSON`: JSON array of independently verified Mainnet V2-compatible factory entries, for example `[{"network":"mainnet","dexId":"verified-dex-a","factoryAddress":"T..."}]`. Configure at least two genuinely independent factory contracts. Do not copy an address from a token/pool aggregator without independently verifying the factory bytecode, ownership, pair mapping, and deployment provenance.
 
+The backend also verifies the actual RPC chain using TRON's `eth_chainId` JSON-RPC method before collecting observations or signing a publication. For Mainnet, `TRON_CHAIN_ID` must be `0x2b6653dc` (decimal `728126428`). Set `TRON_JSON_RPC_URL` only when your provider exposes JSON-RPC at a different URL than the default `/jsonrpc` path on the configured RPC host. A profile label or manually entered chain ID is not treated as proof of the connected network.
+
 The deployment environment for TronBox separately requires `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_ORACLE_INITIAL_OWNER_ADDRESS`. Keep the deployment key separate from the reporter key. Set `TRON_DEPLOY_PRICE_ORACLE=true` only for an explicitly approved deployment run.
 
 ## Safe execution order
