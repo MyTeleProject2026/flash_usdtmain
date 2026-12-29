@@ -22,7 +22,7 @@ function normalizeChainId(value) {
  * of chain identity, so callers must fail closed if this check is unavailable.
  */
 export async function assertTronNetworkIdentity({
-  network, configuredChainId, rpcUrl, headers = {}, fetchImpl = fetch
+  network, configuredChainId, rpcUrl, jsonRpcUrl = null, headers = {}, fetchImpl = fetch
 }) {
   const key = String(network || "").trim().toLowerCase();
   const expected = EXPECTED_CHAIN_IDS[key];
@@ -33,8 +33,11 @@ export async function assertTronNetworkIdentity({
     throw new Error("Configured TRON_CHAIN_ID does not match the expected " + key + " chain ID");
   }
   let endpoint;
-  try { endpoint = new URL("/jsonrpc", String(rpcUrl)); }
-  catch { throw new Error("A valid TRON RPC URL is required for chain identity verification"); }
+  try { endpoint = jsonRpcUrl ? new URL(String(jsonRpcUrl)) : new URL("/jsonrpc", String(rpcUrl)); }
+  catch { throw new Error("A valid TRON JSON-RPC URL is required for chain identity verification"); }
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error("TRON JSON-RPC URL must use HTTPS without embedded credentials, query strings, or fragments");
+  }
   const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
