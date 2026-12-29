@@ -281,6 +281,85 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   isMarketQuote:price.priceUsd!=null});
 });
 
+const PUBLIC_ORACLE_ABI = [{
+ constant: true,
+ inputs: [{ name: "token", type: "address" }],
+ name: "getPrice",
+ outputs: [
+  { name: "answer", type: "int256" },
+  { name: "updatedAt", type: "uint256" },
+  { name: "sourceCount", type: "uint16" },
+  { name: "sourceDigest", type: "bytes32" },
+  { name: "stale", type: "bool" }
+ ],
+ stateMutability: "view",
+ type: "function"
+}];
+
+const formatOracleUnits = raw => {
+ const value = BigInt(String(raw));
+ const whole = value / 100000000n;
+ const fraction = (value % 100000000n).toString().padStart(8, "0").replace(/0+$/, "");
+ return fraction ? `${whole}.${fraction}` : whole.toString();
+};
+
+/** Public read-only view of the independently deployed on-chain oracle. */
+export const getPublicOraclePrice = asyncHandler(async (req, res) => {
+ const tokenAddress = String(req.params.contractAddress || "").trim();
+ const network = String(req.query.network || process.env.TRON_NETWORK || "").trim();
+ if (!network) return res.status(400).json({ message: "A configured TRON network is required" });
+ const { tronWeb, config, contractAddress: verifiedToken } =
+  await getTokenContract(tokenAddress, network, { enforceAllowlist: false });
+ if (!validAddress(tronWeb, verifiedToken)) {
+  return res.status(400).json({ message: "Valid TRC-20 token contract address required" });
+ }
+ if (!(/mainnet/i.test(config.network) || /^tron$/i.test(config.network))) {
+  return res.status(400).json({ message: "Public oracle reads are currently restricted to TRON Mainnet" });
+ }
+ const oracleAddress = String(getNetworkEnvValue(
+  "TRON_ORACLE_CONTRACT_ADDRESS", config.network,
+  process.env.TRON_ORACLE_CONTRACT_ADDRESS || ""
+ )).trim();
+ if (!tronWeb.isAddress(oracleAddress)) {
+  return res.status(503).json({
+   network: config.network, contractAddress: verifiedToken,
+   oracleConfigured: false, oraclePriceAvailable: false,
+   message: "The public TRON price oracle contract is not configured"
+  });
+ }
+ const code = await tronWeb.trx.getContract(oracleAddress);
+ if (!code?.bytecode || /^0x?0*$/.test(String(code.bytecode))) {
+  return res.status(503).json({
+   network: config.network, contractAddress: verifiedToken,
+   oracleAddress, oracleConfigured: false, oraclePriceAvailable: false,
+   message: "The configured oracle address has no deployed contract bytecode"
+  });
+ }
+ const oracle = await tronWeb.contract(PUBLIC_ORACLE_ABI, oracleAddress);
+ const result = await oracle.getPrice(verifiedToken).call();
+ const answerRaw = String(result?.answer ?? result?.[0] ?? "0");
+ const updatedAtRaw = String(result?.updatedAt ?? result?.[1] ?? "0");
+ const sourceCount = Number(result?.sourceCount ?? result?.[2] ?? 0);
+ const sourceDigest = String(result?.sourceDigest ?? result?.[3] ?? "0x");
+ const staleRaw = result?.stale ?? result?.[4] ?? true;
+ const stale = staleRaw === true || String(staleRaw).toLowerCase() === "true";
+ const answer = BigInt(answerRaw);
+ const updatedAt = Number(updatedAtRaw);
+ const available = !stale && answer > 0n && Number.isSafeInteger(updatedAt) && updatedAt > 0;
+ res.set("Cache-Control", "public, max-age=10, stale-while-revalidate=20");
+ return res.json({
+  network: config.network, chainId: config.chainId,
+  tokenAddress: verifiedToken, oracleAddress,
+  quoteCurrency: "USDT", priceScale: 8,
+  priceUsdtPerToken: available ? formatOracleUnits(answerRaw) : null,
+  answerRaw: answer.toString(), updatedAt: Number.isSafeInteger(updatedAt) ? updatedAt : null,
+  sourceCount, sourceDigest, stale: !available,
+  oracleConfigured: true, oraclePriceAvailable: available,
+  source: "VexaPriceOracle on-chain read",
+  disclaimer: "Reporter-published market observation only. It does not prove backing, redemption, or guaranteed liquidity."
+ });
+});
+
 export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  const contractAddress=String(req.params.contractAddress||"").trim();
  const network=String(req.query.network||process.env.TRON_NETWORK||"").trim();
