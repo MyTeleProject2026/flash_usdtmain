@@ -44,16 +44,16 @@ Use this configuration for contract-specific CoinGecko pricing:
 | Variable | Value |
 |---|---|
 | `TRON_TOKEN_PRICE_ENABLED` | `true` |
-| `TRON_TOKEN_PRICE_SOURCE` | `coingecko` |
+| `TRON_TOKEN_PRICE_SOURCE` | `geckoterminal` |
 | `TRON_TOKEN_PRICE_NETWORK` | `tron` |
-| `TRON_TOKEN_PRICE_API_URL` | `https://api.coingecko.com/api/v3/onchain/simple/networks/{network}/token_price/{addresses}` |
-| `TRON_TOKEN_PRICE_API_KEY` | `<optional CoinGecko API key, or blank>` |
-| `TRON_TOKEN_PRICE_API_KEY_HEADER` | `x-cg-demo-api-key` |
+| `TRON_TOKEN_PRICE_API_URL` | `https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}` |
+| `TRON_TOKEN_PRICE_API_KEY` | blank (public endpoint) |
+| `TRON_TOKEN_PRICE_API_KEY_HEADER` | blank |
 | `TRON_TOKEN_PRICE_USD` | blank |
 
-The API URL must contain both literal placeholders `{network}` and `{addresses}`. The application substitutes the configured provider network and the exact token contract address. It does not assign a USDT price to a different contract.
+The API URL must contain both literal placeholders `{network}` and `{addresses}`. The application substitutes the configured provider network and the exact token contract address. It does not assign a USDT price to a different contract. GeckoTerminal's public endpoint does not require an API key. Only tokens with supported market data/pools receive a quote; other contracts remain unpriced.
 
-For a manually managed price instead, set `TRON_TOKEN_PRICE_SOURCE=operator-configured`, set `TRON_TOKEN_PRICE_USD` to the operator's price, and do not expect an external market quote.
+For a manually managed price instead, set `TRON_TOKEN_PRICE_SOURCE=operator-configured`, set `TRON_TOKEN_PRICE_USD` to the operator's price, and do not expect an external market quote. That value is an informational estimate, not a market quote, redemption value, or spendable USD balance.
 
 ## Stage 4 — enable reads
 
