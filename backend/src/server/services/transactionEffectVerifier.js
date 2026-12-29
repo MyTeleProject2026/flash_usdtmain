@@ -5,7 +5,10 @@ function addressWord(value) {
 }
 
 function normalizedAddress(value, web) {
-  if (!value || !web?.address?.toHex) return "";
+  if (!value) return "";
+  const direct = addressWord(value);
+  if (direct === "0".repeat(40)) return direct;
+  if (!web?.address?.toHex) return "";
   try {
     return addressWord(web.address.toHex(value));
   } catch {
