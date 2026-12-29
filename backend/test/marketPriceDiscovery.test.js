@@ -46,6 +46,7 @@ test("rejects source price disagreement even when both providers list the pool",
  assert.equal(result.eligible,false);
  assert.equal(result.pools[0].sourceAgreement,false);
  assert.equal(result.pools[0].marketPriceUsd,null);
+ assert.equal(result.singleProviderFallback,null,"do not fall back to one provider when both providers disagree");
 });
 
 test("rejects low-liquidity pools and non-USDT pairs",async()=>{
