@@ -164,27 +164,37 @@ class _HomeScreenState extends State<HomeScreen>{
     final address=item['contractAddress']?.toString().trim()??'';
     return address.isNotEmpty&&seenTokenAddresses.add(address.toLowerCase());
    }).toList();
-   final tokenBalanceResults=policyReady
-     ? await Future.wait(uniqueTokenItems.map((item) async {
-        final contractAddress=item['contractAddress']?.toString()??'';
-        // The /tokens registry now returns discovered on-chain balances in
-        // bulk. Reuse those values instead of issuing one RPC request per
-        // contract. Fall back to the legacy single-token endpoint only when
-        // the indexer did not include a balance for a saved token.
-        if(item['rawBalance']!=null&&item['balance']!=null){
-         return <String,dynamic>{...item,'available':true,'balanceError':null};
-        }
-        if(capabilityResult?['balanceRead']!=true){
-         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':'Balance is not available from the account indexer or configured read endpoint'};
-        }
-        try {
-         final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
-         return <String,dynamic>{...item,...balance,'available':balance['balanceAvailable']==true,'balanceError':balance['balanceAvailable']==true?null:(balance['balanceUnavailableReason']?.toString()??'On-chain balance could not be read')};
-        } catch(error) {
-         return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
-        }
-       }))
-     : <Map<String,dynamic>>[];
+   final tokenBalanceResults=<Map<String,dynamic>>[];
+   if(policyReady){
+    // Do not fan out a wallet's entire token registry as simultaneous API
+    // requests. A wallet with dozens of contracts can otherwise burst past
+    // TronGrid per-second limits immediately after the registry read.
+    // Keep the same small concurrency bound as the backend registry reader.
+    const tokenReadConcurrency=3;
+    for(var start=0;start<uniqueTokenItems.length;start+=tokenReadConcurrency){
+     final end=(start+tokenReadConcurrency<uniqueTokenItems.length)
+       ?start+tokenReadConcurrency
+       :uniqueTokenItems.length;
+     final batch=await Future.wait(uniqueTokenItems.sublist(start,end).map((item) async {
+      final contractAddress=item['contractAddress']?.toString()??'';
+      // Reuse verified indexed values instead of issuing a second balance
+      // request for contracts already resolved by the registry endpoint.
+      if(item['rawBalance']!=null&&item['balance']!=null){
+       return <String,dynamic>{...item,'available':true,'balanceError':null};
+      }
+      if(capabilityResult?['balanceRead']!=true){
+       return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':'Balance is not available from the account indexer or configured read endpoint'};
+      }
+      try {
+       final balance=await auth.getTokenBalance(address,contractAddress:contractAddress);
+       return <String,dynamic>{...item,...balance,'available':balance['balanceAvailable']==true,'balanceError':balance['balanceAvailable']==true?null:(balance['balanceUnavailableReason']?.toString()??'On-chain balance could not be read')};
+      } catch(error) {
+       return <String,dynamic>{...item,'contractAddress':contractAddress,'available':false,'balanceError':error.toString().replaceFirst('Exception: ','')};
+      }
+     }));
+     tokenBalanceResults.addAll(batch);
+    }
+   }
    final selectedContract=(auth.selectedTokenContract??_contract.text.trim()).toLowerCase();
    Map<String,dynamic>? selectedRegistryToken;
    for(final item in tokenBalanceResults){
