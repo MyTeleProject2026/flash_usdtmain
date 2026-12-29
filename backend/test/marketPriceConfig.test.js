@@ -87,6 +87,18 @@ test("unpriced custom tokens default to exact-address GeckoTerminal market looku
   assert.equal(result.priceUsd, null);
 });
 
+test("global operator-configured one-dollar estimate applies to every token when enabled", () => {
+ const result = marketPriceConfigFor({
+  tokenConfig: null,
+  customToken: null,
+  network: "mainnet",
+  globalMarketSource: "operator-configured",
+  allowGlobalOperatorPrice: true
+ });
+ assert.equal(result.priceSource, "operator-configured");
+ assert.equal(result.priceUsd, "1");
+});
+
 test("legacy coingecko source label uses the safe GeckoTerminal fallback URL", () => {
   const result = marketPriceConfigFor({
     tokenConfig: null,
