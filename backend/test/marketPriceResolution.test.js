@@ -174,8 +174,8 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
   });
   assert.equal(result.priceUsd, "0.00000038");
   assert.equal(result.source, "geckoterminal+dexscreener+tron-onchain");
-  assert.equal(result.verificationLevel, "cross_provider");
-  assert.deepEqual(result.independentSources, ["geckoterminal", "dexscreener"]);
+  assert.equal(result.verificationLevel, "cross_verified");
+  assert.deepEqual(result.independentSources, ["geckoterminal", "dexscreener", "tron-onchain-pair"]);
   assert.equal(result.quoteCurrency, "USD");
   assert.equal(result.priceUsdt, "0.00000039");
   assert.equal(result.poolAddress, "TLKyq7eJ4YKbs3TGEvoBJWkAXWYQKWo2Nn");
@@ -210,17 +210,13 @@ test("does not query TRON Mainnet pool discovery for a testnet profile", async (
   assert.equal(result.priceUsd, null);
 });
 
-test("preserves both discovery and provider failure reasons when no price is available", async () => {
+test("preserves the direct-pool discovery failure reason when no verified quote is available", async () => {
   const result = await resolveTokenMarketPrice({
-    contractAddress,
-    network: "mainnet",
-    tokenConfig: {},
-    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No corroborated USDT pool" }),
-    singleSourceFn: async () => ({ priceUsd: null, source: "geckoterminal", unavailableReason: "HTTP 404" })
+    contractAddress, network: "mainnet", tokenConfig: {},
+    discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No corroborated USDT pool" })
   });
   assert.equal(result.priceUsd, null);
   assert.match(result.unavailableReason, /No corroborated USDT pool/);
-  assert.match(result.unavailableReason, /HTTP 404/);
 });
 
 
