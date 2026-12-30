@@ -140,3 +140,38 @@ test("preserves HTTP 429 and Retry-After when native RPC and REST reads both fai
   assert.equal(rpcCalls, 2);
   assert.equal(restCalls, 2);
 });
+
+
+test("preserves HTTP 429 and Retry-After when RPC-only native reads have no REST fallback", async () => {
+  const { createProviderReadCache } = await import("../src/server/services/providerReadCache.js");
+  let time = 2_000;
+  let rpcCalls = 0;
+  const cache = createProviderReadCache({
+    failureCooldownMs: 1_000,
+    maxFailureCooldownMs: 10_000,
+    now: () => time
+  });
+  const load = () => readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => {
+      rpcCalls += 1;
+      const error = new Error("SwiftNodes rate limited the RPC read");
+      error.status = 429;
+      error.retryAfter = "5";
+      throw error;
+    },
+    restApiUrl: ""
+  });
+
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => {
+    assert.equal(error.status, 429);
+    assert.equal(error.retryAfter, "5");
+    return true;
+  });
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 1, "the cooldown must suppress repeated RPC-only reads");
+
+  time += 5_001;
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 2, "the RPC read resumes after Retry-After expires");
+});
