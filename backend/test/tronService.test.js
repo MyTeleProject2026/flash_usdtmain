@@ -614,3 +614,19 @@ test("falls back to account summary when the provider does not implement the TRC
     globalThis.fetch=oldFetch;
   }
 }));
+
+test("rejects SwiftNodes RPC endpoint as an indexed account-history provider", async () => withEnvAsync({
+  ...base,
+  TRON_HISTORY_API_URL: "https://rpc.swiftnodes.io/rpc/tron"
+}, async () => {
+  const oldFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error("must not call RPC host as history REST"); };
+  try {
+    await assert.rejects(
+      getAccountHistory("TPL66VK2gCXNCD7EJg9pgJRfqcRazjhUZY", 10),
+      error => error.status === 503 && /SwiftNodes provides TRON RPC, not the TronGrid-compatible/.test(error.message)
+    );
+    assert.equal(called, false);
+  } finally { globalThis.fetch = oldFetch; }
+}));
