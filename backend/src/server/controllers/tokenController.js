@@ -478,7 +478,7 @@ export async function resolveTokenMarketPrice({
        priceUsd: null, priceUsdt: published?.priceUsdt || String(verifiedPool.onChainPriceUsdt),
        source: published ? "vexa-price-oracle+dexscreener+tron-onchain" : "dexscreener+tron-onchain",
        updatedAt: published?.updatedAt || verifiedPool.verifiedAt || new Date().toISOString(),
-       verificationLevel: published ? "on_chain_oracle" : "cross_verified",
+       verificationLevel: published ? "on_chain_oracle" : "on_chain_reserve_verified",
        usdVerificationLevel: "unavailable",
        independentSources: published ? ["VexaPriceOracle", "dexscreener", "tron-onchain-pair"] : ["dexscreener", "tron-onchain-pair"],
        quoteCurrency: "USDT", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress,
