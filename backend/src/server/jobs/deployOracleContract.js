@@ -33,6 +33,13 @@ async function main() {
   if (!Array.isArray(abi) || !bytecode || !/^(?:[0-9a-f]{2})+$/i.test(bytecode)) {
     throw new Error("Artifact must contain a valid ABI and non-empty compiled EVM bytecode");
   }
+  const constructor = abi.find(item => item?.type === "constructor");
+  const requiredFunctions = ["owner", "reporters", "minimumSources", "maxPriceAge", "paused", "setReporter", "updatePrice", "getPrice"];
+  const availableFunctions = new Set(abi.filter(item => item?.type === "function").map(item => item.name));
+  if (!constructor || constructor.inputs?.length !== 1 || constructor.inputs[0]?.type !== "address" ||
+      requiredFunctions.some(name => !availableFunctions.has(name))) {
+    throw new Error("Artifact ABI does not match the expected VexaPriceOracle constructor and required functions");
+  }
   const headers = getProviderHeaders(network, config.fullHost);
   const identity = await assertTronNetworkIdentity({
     network, configuredChainId: config.chainId, rpcUrl: config.fullHost,
@@ -103,11 +110,19 @@ async function main() {
   if (web.address.toHex(actualOwner).toLowerCase() !== web.address.toHex(ownerAddress).toLowerCase()) {
     throw new Error("Deployed oracle owner does not match the requested owner address");
   }
+  const [minimumSources, maxPriceAge, paused] = await Promise.all([
+    oracle.minimumSources().call(), oracle.maxPriceAge().call(), oracle.paused().call()
+  ]);
+  if (Number(minimumSources) < 2 || Number(maxPriceAge) < 60 ||
+      !(paused === false || String(paused).toLowerCase() === "false")) {
+    throw new Error("Deployed oracle default source, freshness, or pause policy did not match the expected safe defaults");
+  }
   console.log(JSON.stringify({
     event: "oracle_deployment_verified", network, chainId: identity.chainId,
     contractAddress, ownerAddress, txID: tx.txID,
     blockNumber: receipt.blockNumber, feeSun: receipt.fee,
-    bytecodeVerified: true, ownerVerified: true
+    minimumSources: Number(minimumSources), maxPriceAgeSeconds: Number(maxPriceAge),
+    paused: Boolean(paused), bytecodeVerified: true, ownerVerified: true
   }, null, 2));
 }
 
