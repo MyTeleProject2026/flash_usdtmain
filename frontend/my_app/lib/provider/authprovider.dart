@@ -492,6 +492,129 @@ class authprovider with ChangeNotifier {
     };
   }
 
+
+  /// Request an unsigned oracle update for the connected account's registered wallet.
+  /// The private key is never sent to the backend.
+  Future<Map<String, dynamic>> prepareOraclePrice(String tokenAddress) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    final normalized = tokenAddress.trim();
+    if (normalized.isEmpty) throw const FormatException('A token contract address is required.');
+    return _request('POST', '/api/token/oracle/publish/prepare',
+        body: {'tokenAddress': normalized});
+  }
+
+  Future<Map<String, dynamic>> prepareOracleReporterAuthorization() async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    return _request('POST', '/api/token/oracle/reporter/authorize/prepare',
+        body: const {});
+  }
+
+  Future<Map<String, dynamic>> signAndBroadcastOraclePrice(
+    Map<String, dynamic> prepared,
+  ) => signAndBroadcastOracleTransaction(
+        prepared,
+        methodName: 'Publish verified VexaWallet oracle price',
+      );
+
+  /// Sign locally with the imported wallet, broadcast the exact prepared
+  /// payload, and wait for the backend's solidified on-chain effect check.
+  Future<Map<String, dynamic>> signAndBroadcastOracleTransaction(
+    Map<String, dynamic> prepared, {
+    required String methodName,
+  }) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final address = _walletAddress;
+    if (address == null) throw Exception('Connect your existing TRON wallet first.');
+    final privateKey = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (privateKey == null || privateKey.trim().isEmpty) {
+      throw Exception('Restore your existing wallet on this device before signing an oracle transaction.');
+    }
+    final transactionValue = prepared['transaction'];
+    if (transactionValue is! Map) {
+      throw const FormatException('The backend did not return an unsigned oracle transaction.');
+    }
+    final transaction = Map<String, dynamic>.from(transactionValue);
+    final network = prepared['network']?.toString();
+    final chainId = prepared['chainId']?.toString();
+    if (network == null || network.isEmpty || chainId == null || chainId.isEmpty) {
+      throw Exception('The prepared oracle transaction has no complete network identity.');
+    }
+    if (_selectedNetwork != null && _selectedNetwork != network) {
+      throw Exception('The prepared oracle transaction does not match the active wallet network.');
+    }
+
+    final signed = TronLocalTransactionSigner.signTransaction(
+      transaction: transaction,
+      privateKeyHex: privateKey,
+      expectedAddress: address,
+      expectedNetwork: network,
+      transactionNetwork: network,
+      expectedChainId: chainId,
+      transactionChainId: chainId,
+    );
+    final txId = signed['txID']?.toString().toLowerCase();
+    if (txId == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(txId)) {
+      throw Exception('The local wallet signer returned an invalid transaction ID.');
+    }
+
+    await _request('POST', '/api/token/wallet/sign', body: {
+      'transaction': transaction,
+      'signedTransaction': signed,
+      'loginAddress': address,
+      'method': methodName,
+      'localSigning': true,
+    });
+    await _request('POST', '/api/token/transactions/$txId/broadcast',
+        body: {'transaction': signed});
+
+    var lastStatus = 'pending';
+    String? verificationError;
+    Map<String, dynamic> lastVerification = const {};
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      try {
+        final verified = await _request('GET', '/api/token/transactions/$txId');
+        lastVerification = verified;
+        lastStatus = verified['status']?.toString() ?? 'pending';
+        verificationError = null;
+        if (lastStatus == 'confirmed' && verified['confirmed'] == true) {
+          markWalletActivityConfirmed();
+          return {
+            ...prepared,
+            ...verified,
+            'transactionHash': txId,
+            'confirmed': true,
+            'published': prepared['action'] == 'oracle-publish',
+          };
+        }
+        if (lastStatus == 'failed') {
+          throw Exception('The TRON network reported that the oracle transaction failed.');
+        }
+      } catch (error) {
+        if (error.toString().contains('oracle transaction failed')) rethrow;
+        verificationError = error.toString().replaceFirst('Exception: ', '');
+        if (RegExp(r'HTTP (400|401|403|404)\b').hasMatch(verificationError)) {
+          break;
+        }
+      }
+    }
+
+    return {
+      ...prepared,
+      ...lastVerification,
+      'transactionHash': txId,
+      'status': lastStatus,
+      'confirmed': false,
+      'published': false,
+      'verificationError': verificationError,
+      'message': verificationError == null
+          ? 'The oracle transaction was submitted but its solidified on-chain effect is not confirmed yet.'
+          : 'The oracle transaction was submitted, but its status could not be verified: $verificationError',
+    };
+  }
+
   Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
     if (_token == null) throw Exception('Please sign in first.');
     final safeLimit = limit.clamp(1, 100);
