@@ -17,6 +17,7 @@ import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
 // configured TRON Mainnet profile. The publication service independently
 // verifies the RPC chain identity before preparing any transaction.
 const isTronMainnetConfig = (network, config = {}) => {
+ config = config || {};
  const labels = [network, config.network, config.networkKind, config.networkClass]
   .map(value => String(value || "").trim().toLowerCase());
  const chainId = String(config.chainId || "").trim().toLowerCase();
