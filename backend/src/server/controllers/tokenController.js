@@ -729,6 +729,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:feeLimitConfigured&&tokenActionEnabled.mint,
   burn:feeLimitConfigured&&tokenActionEnabled.burn,
   permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
+  oracleWalletPublishing:isTronMainnetConfig(config.network,config) &&
+    String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED",config.network,"false")).trim().toLowerCase()==="true" &&
+    Boolean(String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS",config.network,"")).trim()),
   multiNetworkProfiles:true
  });
 });
@@ -1080,7 +1083,49 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
   let status=classifyConfirmedReceipt(receiptResult);
   let effectVerification=null;
   let vexaSwapEffect=null;
-  if(status==="confirmed"&&prepared.action.startsWith("vexaswap")){
+  if(status==="confirmed"&&prepared.action==="oracle-authorize-reporter"){
+    try{
+      const oracle=await web.contract([{
+        constant:true,inputs:[{name:"reporter",type:"address"}],name:"reporters",
+        outputs:[{name:"",type:"bool"}],stateMutability:"view",type:"function"
+      }],prepared.contractAddress);
+      const authorized=await oracle.reporters(prepared.signerAddress).call();
+      const verified=authorized===true||String(authorized).toLowerCase()==="true";
+      effectVerification={verified,reason:verified?null:"Confirmed transaction has not yet produced the expected reporter authorization state"};
+      if(!verified)status="pending";
+    }catch(error){
+      effectVerification={verified:false,reason:error.message||"Reporter authorization could not be read back from the oracle"};
+      status="pending";
+    }
+  }else if(status==="confirmed"&&prepared.action==="oracle-publish"){
+    try{
+      const oracle=await web.contract([{
+        constant:true,inputs:[{name:"token",type:"address"}],name:"getPrice",
+        outputs:[
+          {name:"answer",type:"int256"},{name:"updatedAt",type:"uint256"},
+          {name:"sourceCount",type:"uint16"},{name:"sourceDigest",type:"bytes32"},
+          {name:"stale",type:"bool"}
+        ],stateMutability:"view",type:"function"
+      }],prepared.contractAddress);
+      const published=await oracle.getPrice(prepared.operation.tokenAddress).call();
+      const answer=String(published?.answer??published?.[0]??"0");
+      const updatedAt=String(published?.updatedAt??published?.[1]??"0");
+      const sourceCount=String(published?.sourceCount??published?.[2]??"0");
+      const sourceDigest=String(published?.sourceDigest??published?.[3]??"").toLowerCase();
+      const stale=published?.stale??published?.[4]??true;
+      const verified=answer===String(prepared.operation.price)&&
+        updatedAt===String(prepared.operation.observedAt)&&
+        sourceCount===String(prepared.operation.sourceCount)&&
+        sourceDigest===String(prepared.operation.sourceDigest).toLowerCase()&&
+        !(stale===true||String(stale).toLowerCase()==="true");
+      effectVerification={verified,answer,updatedAt,sourceCount,sourceDigest,
+        reason:verified?null:"Confirmed transaction receipt does not yet match the expected fresh on-chain oracle answer"};
+      if(!verified)status="pending";
+    }catch(error){
+      effectVerification={verified:false,reason:error.message||"Published oracle answer could not be read back"};
+      status="pending";
+    }
+  }else if(status==="confirmed"&&prepared.action.startsWith("vexaswap")){
     try{
       if(prepared.action==="vexaswap"){
         vexaSwapEffect=verifyVexaSwapOutput({
