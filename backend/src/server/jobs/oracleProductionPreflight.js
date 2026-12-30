@@ -50,6 +50,9 @@ async function main() {
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", profileNetwork, "")).trim();
   const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", profileNetwork, "")).trim();
   const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).trim().toLowerCase() === "true";
+  const walletPublishingEnabled = String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED", profileNetwork, "false")).trim().toLowerCase() === "true";
+  record("Interactive existing-wallet publication gate", true,
+    walletPublishingEnabled ? "Enabled by Render; publication still requires live source, oracle, reporter, wallet-signature and receipt checks" : "Disabled by Render; no interactive publication can be prepared");
   const legacyPublisherPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", profileNetwork, "")).trim();
   record("Legacy background publisher signer", !reportingEnabled || Boolean(legacyPublisherPrivateKey),
     reportingEnabled ? (legacyPublisherPrivateKey ? "Legacy cron signer secret is present; value intentionally not displayed" : "Background publication is enabled but its legacy signer secret is missing") : "Background publisher disabled; interactive local wallet signing does not require this secret");
@@ -247,10 +250,11 @@ async function main() {
     signingAttempted: false,
     transactionBroadcast: false,
     checks,
-    reportingEnabled: String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).toLowerCase() === "true",
+    legacyBackgroundPublisherEnabled: reportingEnabled,
+    interactiveWalletPublishingEnabled: walletPublishingEnabled,
     readyForReporterDryRun: failed.length === 0 && !reportingEnabled,
-    readyForActivation: failed.length === 0 && !reportingEnabled,
-    readyForPublication: failed.length === 0 && reportingEnabled
+    readyForActivation: failed.length === 0,
+    readyForPublication: failed.length === 0 && walletPublishingEnabled
   }, null, 2));
   if (failed.length) process.exitCode = 1;
 }
