@@ -443,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
     :_formatUsd(usdValue??fallbackUsdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null||fallbackUsdValue!=null);
-  final configuredPrice=fallbackPriceUsdt!=null;
+  final configuredPrice=fallbackValuation?['configured']==true;
   final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
   final reserveVerifiedPrice=priceVerificationLevel=='on_chain_reserve_verified';
   final oraclePrice=priceVerificationLevel=='on_chain_oracle';
@@ -694,7 +694,7 @@ class _HomeScreenState extends State<HomeScreen>{
                     const Text('Published on-chain oracle quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
               ])),
-            if(fallbackValuation!=null) Padding(padding:const EdgeInsets.only(top:6),child:Text('Fallback estimate only · ${fallbackValuation['source']??'USDT reference'} · not a verified market price or redemption value',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10))),
+            if(fallbackValuation!=null) Padding(padding:const EdgeInsets.only(top:6),child:Text(fallbackValuation['configured']==true?'Configured fallback estimate only · not a verified market price or redemption value':'USDT quote converted using the live USDT/USD reference · USD conversion estimate only',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10))),
             if (_token != null && !hasAnyValuation) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
