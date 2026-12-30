@@ -17,7 +17,7 @@ class _HomeScreenState extends State<HomeScreen>{
  final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities,_discovery;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
- bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false;
+ bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false,_oraclePublishing=false;
  String? _autoRefreshSessionToken;
  int _lastWalletActivityRevision=0;
  String? _error;
@@ -731,6 +731,28 @@ if (_tokenBalances.isNotEmpty) ...[
           padding: const EdgeInsets.only(top: 12),
           child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
         ),
+        const SizedBox(height: 18),
+        if (_contract.text.trim().isNotEmpty && _capabilities?['oracleWalletPublishing'] == true)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('On-chain price oracle', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              const Text('Prepare a fresh, independently verified Mainnet TWAP update and sign it with this wallet. Your private key stays on this device. The wallet pays the TRX network fee.', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _publishOraclePrice,
+                icon: _oraclePublishing ? const SizedBox(width: 16,height: 16,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish_rounded),
+                label: Text(_oraclePublishing ? 'Preparing and submitting…' : 'Publish verified price for selected token'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _authorizeOracleReporter,
+                icon: const Icon(Icons.verified_user_outlined),
+                label: const Text('Authorize this existing wallet as reporter'),
+              ),
+            ])),
+          ),
         const SizedBox(height: 18),
         const VexaSectionTitle('Quick actions', subtitle: 'Open each wallet function directly'),
         Row(children: [
