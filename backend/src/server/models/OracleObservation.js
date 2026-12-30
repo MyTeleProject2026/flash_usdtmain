@@ -1,4 +1,4 @@
-import { Schema, model, models } from "mongoose";
+import mongoose, { Schema, model } from "mongoose";
 
 const oracleObservationSchema = new Schema({
   network: { type: String, required: true, lowercase: true, trim: true },
@@ -32,4 +32,4 @@ oracleObservationSchema.index(
   { network: 1, tokenAddress: 1, poolAddress: 1, blockTimestamp: -1 }
 );
 
-export default models.OracleObservation || model("OracleObservation", oracleObservationSchema);
+export default mongoose.models.OracleObservation || model("OracleObservation", oracleObservationSchema);
