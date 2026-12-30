@@ -8,6 +8,7 @@ import {
   classifyConfirmedReceipt, getNetworkConfig, getTokenContract, getTronWeb,
   verifyApprovalAllowance
 } from "../services/tronService.js";
+import { verifyVexaSwapOutput, getVexaSwapPoolInfo } from "../services/vexaSwapService.js";
 import {
   verifyNativeTrxTransferEffect, verifyTrc20TransferEffect
 } from "../services/transactionEffectVerifier.js";
@@ -90,9 +91,83 @@ async function reconcileOne(prepared, stats) {
       toAddress: prepared.operation?.toAddress,
       amountRaw: prepared.operation?.amountRaw
     });
+  } else if (prepared.action === "oracle-authorize-reporter") {
+    try {
+      const oracle = await web.contract([{
+        constant: true, inputs: [{ name: "reporter", type: "address" }],
+        name: "reporters", outputs: [{ name: "", type: "bool" }],
+        stateMutability: "view", type: "function"
+      }], prepared.contractAddress);
+      const authorized = await oracle.reporters(prepared.signerAddress).call();
+      effect = { verified: authorized === true || String(authorized).toLowerCase() === "true" };
+    } catch (error) {
+      effect = { verified: false, reason: error.message || "Reporter authorization read failed" };
+    }
+  } else if (prepared.action === "oracle-publish") {
+    try {
+      const oracle = await web.contract([{
+        constant: true, inputs: [{ name: "token", type: "address" }],
+        name: "getPrice",
+        outputs: [
+          { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+          { name: "sourceCount", type: "uint16" }, { name: "sourceDigest", type: "bytes32" },
+          { name: "stale", type: "bool" }
+        ], stateMutability: "view", type: "function"
+      }], prepared.contractAddress);
+      const published = await oracle.getPrice(prepared.operation.tokenAddress).call();
+      const answer = String(published?.answer ?? published?.[0] ?? "0");
+      const updatedAt = String(published?.updatedAt ?? published?.[1] ?? "0");
+      const sourceCount = String(published?.sourceCount ?? published?.[2] ?? "0");
+      const sourceDigest = String(published?.sourceDigest ?? published?.[3] ?? "").toLowerCase();
+      const stale = published?.stale ?? published?.[4] ?? true;
+      effect = {
+        verified: answer === String(prepared.operation.price) &&
+          updatedAt === String(prepared.operation.observedAt) &&
+          sourceCount === String(prepared.operation.sourceCount) &&
+          sourceDigest === String(prepared.operation.sourceDigest).toLowerCase() &&
+          !(stale === true || String(stale).toLowerCase() === "true"),
+        answer, updatedAt, sourceCount, sourceDigest
+      };
+    } catch (error) {
+      effect = { verified: false, reason: error.message || "Oracle publication state read failed" };
+    }
+  } else if (prepared.action.startsWith("vexaswap")) {
+    try {
+      if (prepared.action === "vexaswap") {
+        effect = verifyVexaSwapOutput({
+          logs: info.log || [], web, operation: prepared.operation,
+          signerAddress: prepared.signerAddress
+        });
+      } else {
+        const previous = prepared.operation || {};
+        const pool = await getVexaSwapPoolInfo({
+          tokenA: previous.tokenA, tokenB: previous.tokenB,
+          signerAddress: prepared.signerAddress, network: prepared.network
+        });
+        if (prepared.action === "vexaswap-create-pool") {
+          effect = { verified: pool.exists === true, poolAddress: pool.poolAddress || null };
+        } else if (prepared.action === "vexaswap-add-liquidity") {
+          const increased = pool.exists === true &&
+            BigInt(pool.reserve0Raw) > BigInt(previous.reserve0Raw || "0") &&
+            BigInt(pool.reserve1Raw) > BigInt(previous.reserve1Raw || "0") &&
+            BigInt(pool.totalSupplyRaw) > BigInt(previous.totalSupplyRaw || "0");
+          effect = { verified: increased, poolAddress: pool.poolAddress || null,
+            reserve0Raw: pool.reserve0Raw || null, reserve1Raw: pool.reserve1Raw || null,
+            liquiditySupplyRaw: pool.totalSupplyRaw || null };
+        } else if (prepared.action === "vexaswap-remove-liquidity") {
+          const decreased = pool.exists === true &&
+            BigInt(pool.reserve0Raw) < BigInt(previous.reserve0Raw || "0") &&
+            BigInt(pool.reserve1Raw) < BigInt(previous.reserve1Raw || "0") &&
+            BigInt(pool.totalSupplyRaw) < BigInt(previous.totalSupplyRaw || "0");
+          effect = { verified: decreased, poolAddress: pool.poolAddress || null,
+            reserve0Raw: pool.reserve0Raw || null, reserve1Raw: pool.reserve1Raw || null,
+            liquiditySupplyRaw: pool.totalSupplyRaw || null };
+        }
+      }
+    } catch (error) {
+      effect = { verified: false, reason: error.message || "VexaSwap effect read failed" };
+    }
   } else {
-    // Oracle and VexaSwap have their own state/output verification rules in the
-    // interactive endpoint. Do not mark them confirmed on receipt alone.
     stats.specializedVerificationRequired++;
     return;
   }
@@ -117,6 +192,18 @@ async function finalize(prepared, info, status, failureReason, stats, effect = n
   if (status === "confirmed" && effect?.amountSun) {
     set["operation.actualAmountSun"] = effect.amountSun;
     set["operation.transferEffectVerifiedAt"] = new Date();
+  }
+  if (status === "confirmed" && effect?.amountOutRaw) {
+    set["operation.actualAmountOutRaw"] = effect.amountOutRaw;
+    set["operation.actualOutputVerifiedAt"] = new Date();
+  }
+  if (status === "confirmed" && effect?.poolAddress) {
+    set["operation.poolAddress"] = effect.poolAddress;
+  }
+  if (status === "confirmed" && effect?.reserve0Raw) {
+    set["operation.verifiedReserve0Raw"] = effect.reserve0Raw;
+    set["operation.verifiedReserve1Raw"] = effect.reserve1Raw;
+    set["operation.verifiedLiquiditySupplyRaw"] = effect.liquiditySupplyRaw;
   }
   if (status === "confirmed" && effect?.actualAllowanceRaw) {
     set["operation.actualAllowanceRaw"] = effect.actualAllowanceRaw;
