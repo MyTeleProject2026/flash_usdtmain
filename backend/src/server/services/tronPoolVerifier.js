@@ -159,8 +159,8 @@ export async function verifyUsdtPoolCandidatesOnChain({
     if (!candidateKey || candidate?.eligible !== true || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
       return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or is missing a corroborated USDT quote and valid pair address" };
     }
-    const expectedPrice = Number(candidate.marketPriceUsdt);
-    if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
+    const expectedPrice = parseDecimalScaled(candidate.marketPriceUsdt);
+    if (expectedPrice == null || expectedPrice <= 0n) {
       return { poolAddress: candidateAddress, verified: false, reason: "Candidate market price is invalid" };
     }
 
@@ -220,9 +220,9 @@ export async function verifyUsdtPoolCandidatesOnChain({
           token0: String(token0Raw), token1: String(token1Raw),
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
           reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
-          onChainPriceUsdt: String(onChainPriceUsdt),
-          marketPriceUsdt: String(expectedPrice),
-          priceDeviationPct: String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
+          onChainPriceUsdt: formatScaled(onChainPriceUsdt),
+          marketPriceUsdt: String(candidate.marketPriceUsdt),
+          priceDeviationPct: String(Number(((onChainPriceUsdt >= expectedPrice ? onChainPriceUsdt - expectedPrice : expectedPrice - onChainPriceUsdt) * 20_000n * 10_000n) / (onChainPriceUsdt + expectedPrice)) / 10_000),
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
