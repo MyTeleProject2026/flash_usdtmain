@@ -244,7 +244,7 @@ export async function getTokenMarketPrice({ contractAddress, tokenConfig = null 
 const TRON_USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 export async function getUsdtUsdReference(network) {
   const result = await getTokenMarketPrice({ contractAddress: TRON_USDT_CONTRACT,
-    tokenConfig: { network, priceSource: "geckoterminal", priceNetwork: "tron", priceEnabled: true } });
+    tokenConfig: { network, priceSource: "geckoterminal", priceNetwork: "tron", priceEnabled: true, priceApiUrl: "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}" } });
   const price = normalizeDecimal(result?.priceUsd);
   if (!price || Number(price) <= 0) return { available: false, priceUsd: null, source: "geckoterminal", updatedAt: result?.updatedAt || null,
     unavailableReason: result?.unavailableReason || "A live USDT/USD reference is unavailable" };
