@@ -1208,10 +1208,29 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
   if(prepared.chainId!==config.chainId)return res.status(409).json({message:"Prepared transaction belongs to a different configured network"});
   const transaction=req.body?.transaction;
   const web=getTronWeb(prepared.network);
-  // Claim once before broadcasting. A retry after a network timeout must first
-  // inspect the transaction hash instead of submitting duplicate work.
+
+  // A retry of an ambiguous broadcast first reconciles the exact txID against
+  // both node views. If already known, never submit a new transaction.
+  if(prepared.status==="broadcast_unknown"){
+    const [confirmed,observed]=await Promise.all([
+      web.trx.getConfirmedTransaction(txID).catch(()=>null),
+      web.trx.getTransaction(txID).catch(()=>null)
+    ]);
+    if(confirmed?.txID||observed?.txID){
+      await PreparedTransaction.updateOne(
+        {_id:prepared._id,userId:req.user._id,status:"broadcast_unknown"},
+        {$set:{status:"submitted",failureReason:null}}
+      );
+      return res.status(202).json({txID,network:prepared.network,status:"submitted",broadcast:true,reconciled:true});
+    }
+  }
+
+  // Claim once before broadcasting. A retry after an ambiguous response may
+  // only re-submit the same signed payload and therefore the same transaction
+  // ID; TRON cannot execute a different payload under that ID.
+  const allowedStatuses=prepared.status==="broadcast_unknown"?["broadcast_unknown"]:["signed"];
   const claim=await PreparedTransaction.updateOne(
-    {_id:prepared._id,userId:req.user._id,status:"signed",expiresAt:{$gt:new Date()}},
+    {_id:prepared._id,userId:req.user._id,status:{$in:allowedStatuses},expiresAt:{$gt:new Date()}},
     {$set:{status:"broadcasting"}}
   );
   if(claim.modifiedCount!==1)return res.status(409).json({message:"Transaction is expired, already submitted, or already being broadcast"});
@@ -1228,14 +1247,15 @@ export const broadcastPreparedTransaction=asyncHandler(async(req,res)=>{
       expectedTransaction:{txID:persisted.txID,raw_data_hex:persisted.unsignedRawDataHex,raw_data:persisted.unsignedRawData},
       web,network:config.network,chainId:config.chainId
     });
-    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted"}});
+    await PreparedTransaction.updateOne({_id:prepared._id,status:"broadcasting"},{$set:{status:"submitted",failureReason:null}});
     return res.status(202).json(result);
   }catch(error){
-    // Never reset an attempted broadcast to "prepared": the node may have
-    // accepted the transaction even when the HTTP response was lost.
+    // If this was already ambiguous, keep it ambiguous unless the provider
+    // definitively rejected it. Never downgrade it to a fresh signed state.
     const nextStatus=error.broadcastOutcomeUnknown
       ?"broadcast_unknown"
-      :error.providerCode?"rejected":"signed";
+      :error.providerCode?"rejected"
+      :prepared.status==="broadcast_unknown"?"broadcast_unknown":"signed";
     await PreparedTransaction.updateOne(
       {_id:prepared._id,status:"broadcasting"},
       {$set:{status:nextStatus,failureReason:error.message||"Broadcast failed"}}
