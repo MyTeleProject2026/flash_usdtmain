@@ -12,6 +12,8 @@ import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js
 import { verifyTrc20TransferEffect, verifyNativeTrxTransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
+
+const CANONICAL_TRON_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 import { readNativeTrxBalance, resolveNativeBalanceRestUrl } from "../services/nativeTrxBalanceReader.js";
 // The dashboard may expose interactive oracle actions only for an explicitly
 // configured TRON Mainnet profile. The publication service independently
@@ -501,7 +503,7 @@ export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }
    priceUsdt: formatOracleUnits(answerRaw), priceUsd: null,
    source: "vexa-price-oracle", updatedAt: new Date(updatedAt * 1000).toISOString(),
    verificationLevel: "on_chain_oracle", independentSources: ["VexaPriceOracle"],
-   quoteCurrency: "USDT", poolAddress: null, oraclePublished: true,
+   quoteCurrency: "USDT", poolAddress: null, oracleAddress, oraclePublished: true,
    oracleEligible: false, onChainVerified: true
   };
  } catch {
@@ -796,6 +798,10 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
      priceVerificationLevel:price.verificationLevel||"unavailable",
      priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
+     priceOracleAddress:price.oracleAddress||null,
+     symbolMatchesCanonicalUsdt:String(symbol||"").trim().toUpperCase()==="USDT",
+     isCanonicalUsdtContract:normalizeAddress(contractAddress)===normalizeAddress(CANONICAL_TRON_USDT),
+     canonicalQuoteTokenAddress:CANONICAL_TRON_USDT,
      oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
      rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
      balanceReadSource:balanceResult.source,
