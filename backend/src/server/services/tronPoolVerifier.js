@@ -40,7 +40,7 @@ const readReserve = (reserves, name, index) =>
 const PRICE_SCALE = 10n ** 18n;
 const parseDecimalScaled = (value, scale = PRICE_SCALE) => {
   const text = String(value ?? "").trim();
-  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(text);
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
   if (!match) return null;
   const decimals = scale.toString().length - 1;
   const fraction = (match[2] || "").slice(0, decimals).padEnd(decimals, "0");
