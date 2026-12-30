@@ -165,3 +165,29 @@ Deployment environment variables belong only in the private deployment environme
 The existing migration 2 still deploys the separate test token and requires `TRON_INITIAL_SUPPLY` on a fresh migration run. If the project has already run migrations 1 and 2, run only the pending migration 3 using the TronBox version's supported migration range option after verifying the CLI syntax and selected network. Do not run migrations on Mainnet merely to test this path. Validate first on Nile with a dedicated deployment wallet, inspect the resulting contract address and owner, then perform independent review before any Mainnet deployment.
 
 The deployment migration does not authorize a reporter. After deployment, the owner must separately call `setReporter(reporterAddress, true)` for the dedicated backend reporter account. Neither deployment nor reporter authorization is performed automatically by VexaWallet's backend.
+
+## Local Oracle contract deployment utility
+
+The backend includes a guarded local deployment command:
+
+```bash
+cd backend
+npm run oracle:deploy:local
+```
+
+Before running it, compile the reviewed `oracle/contracts/VexaPriceOracle.sol` with the project's selected Solidity 0.8.x compiler and export an artifact JSON containing the contract `abi` and compiled `bytecode`. Set the artifact path to that reviewed file.
+
+The command reads these values only from the **local deployment shell**:
+
+- `TRON_ORACLE_ARTIFACT_PATH`: path to the reviewed compiler artifact.
+- `TRON_ORACLE_DEPLOYER_PRIVATE_KEY`: the existing wallet's private key, supplied from a secure local source. It must never be placed in Render, Git, a shared project file, or chat.
+- `TRON_ORACLE_OWNER_ADDRESS`: optional owner address; defaults to the address derived from the local deployer key.
+- `TRON_ORACLE_DEPLOY_FEE_LIMIT`: optional maximum deployment fee in SUN; defaults to 1,000,000,000 SUN.
+- `TRON_ORACLE_DEPLOY_MIN_BALANCE_SUN`: optional TRX reserve that must remain after funding the deployment; defaults to 10,000,000 SUN.
+- `CONFIRM_TRON_ORACLE_DEPLOYMENT=YES`: mandatory second-step confirmation after reviewing the printed network, chain ID, RPC origin, deployer, owner, fee cap, balance and transaction ID.
+
+The script checks the live TRON chain identity, artifact ABI and bytecode, deployer address and balance before building the transaction. It does not sign or broadcast unless the explicit confirmation value is present. After broadcast it waits for a successful transaction receipt, then independently checks deployed bytecode, the owner address, minimum source count, maximum price age and pause state.
+
+This is a local deployment path, not a Render backend setting and not a reporter service. It does **not** require `TRON_ORACLE_REPORTER_PRIVATE_KEY` in Render. It also does not authorize the reporter automatically. After deployment, reporter authorization remains a separate, explicit transaction signed by the existing wallet through VexaWallet.
+
+Adding this utility does not mean the contract has been deployed. No deployment transaction is sent by CI or by this source-code change. Test on Nile first; do not deploy to Mainnet until the contract source, compiler artifact, factory configuration, fee budget and owner address have been independently reviewed.
