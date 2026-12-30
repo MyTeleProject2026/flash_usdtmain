@@ -39,11 +39,20 @@ export function buildOracleProvenanceDigest({ tokenAddress, priceScaled, observa
   };
   const distinctFactories = new Set(canonical.pools.map(pool => pool.factoryAddress));
   const distinctVenues = new Set(canonical.pools.map(pool => pool.dex));
-  if (!Number.isSafeInteger(canonical.observationTimestamp) ||
-      canonical.pools.some(pool => !pool.poolAddress || !pool.factoryAddress || !pool.dex ||
-        !Number.isSafeInteger(pool.blockTimestamp) || !Number.isInteger(pool.twapWindowSeconds)) ||
+  const distinctPools = new Set(canonical.pools.map(pool => pool.poolAddress));
+  const validScaledInteger = value => /^\\d+$/.test(String(value)) && BigInt(String(value)) > 0n;
+  const validPool = pool =>
+    Boolean(pool.poolAddress && pool.factoryAddress && pool.dex) &&
+    validScaledInteger(pool.twapPriceScaled) &&
+    Number.isSafeInteger(pool.blockTimestamp) && pool.blockTimestamp > 0 &&
+    Number.isSafeInteger(pool.twapWindowSeconds) && pool.twapWindowSeconds > 0 &&
+    Number.isFinite(pool.deviationPct) && pool.deviationPct >= 0;
+  if (!validScaledInteger(canonical.priceScaled) ||
+      !Number.isSafeInteger(canonical.observationTimestamp) || canonical.observationTimestamp <= 0 ||
+      canonical.pools.some(pool => !validPool(pool)) ||
+      distinctPools.size !== canonical.pools.length ||
       distinctFactories.size < 2 || distinctVenues.size < 2) {
-    throw new TypeError("Oracle provenance requires valid pool metadata from at least two distinct factories and DEX venues");
+    throw new TypeError("Oracle provenance requires positive fixed-point prices, unique valid pool records, and at least two distinct factories and DEX venues");
   }
   return "0x" + createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
