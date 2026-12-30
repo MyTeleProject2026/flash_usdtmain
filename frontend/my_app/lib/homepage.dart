@@ -439,6 +439,7 @@ class _HomeScreenState extends State<HomeScreen>{
     :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
+  final reserveVerifiedPrice=priceVerificationLevel=='on_chain_reserve_verified';
   final oraclePrice=priceVerificationLevel=='on_chain_oracle';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
@@ -659,7 +660,9 @@ class _HomeScreenState extends State<HomeScreen>{
                       : (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable'),
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                   if(crossVerifiedPrice)
-                    const Text('Cross-verified DEX pools + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                    const Text('GeckoTerminal + DEX Screener + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                  if(reserveVerifiedPrice)
+                    const Text('DEX Screener + verified on-chain USDT reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                   if(oraclePrice)
                     const Text('Published on-chain oracle quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
