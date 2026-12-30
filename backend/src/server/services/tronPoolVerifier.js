@@ -222,7 +222,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
           reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
           onChainPriceUsdt: formatScaled(onChainPriceUsdt),
           marketPriceUsdt: String(candidate.marketPriceUsdt),
-          priceDeviationPct: String(Number(((onChainPriceUsdt >= expectedPrice ? onChainPriceUsdt - expectedPrice : expectedPrice - onChainPriceUsdt) * 20_000n * 10_000n) / (onChainPriceUsdt + expectedPrice)) / 10_000),
+          priceDeviationPct: String(Number(((onChainPriceUsdt >= expectedPrice ? onChainPriceUsdt - expectedPrice : expectedPrice - onChainPriceUsdt) * 20_000n) / (onChainPriceUsdt + expectedPrice)) / 100),
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
