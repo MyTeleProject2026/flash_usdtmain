@@ -154,7 +154,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const factory = await tronWeb.contract(FACTORY_ABI, factoryConfig.factoryAddress);
         const factoryPair = await factory.getPair(contractAddress, USDT_MAINNET).call();
         const returnedPairKey = addressKey(tronWeb, factoryPair);
-        if (!returnedPairKey || /^0{40}$/.test(returnedPairKey.replace(/^0x/, ""))) continue;
+        if (!returnedPairKey || /^(?:41)?0{40}$/.test(returnedPairKey.replace(/^0x/, ""))) continue;
         if (addressKey(tronWeb, factoryPair) !== candidateKey) continue;
 
         const pair = await tronWeb.contract(PAIR_ABI, candidateAddress);
