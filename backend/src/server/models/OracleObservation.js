@@ -1,4 +1,6 @@
-import { Schema, model, models } from "mongoose";
+import mongoose from "mongoose";
+
+const { Schema, model, models } = mongoose;
 
 const oracleObservationSchema = new Schema({
   network: { type: String, required: true, lowercase: true, trim: true },
