@@ -15,7 +15,7 @@ This runbook separates read-only validation from actions that sign or broadcast 
 Set these in the backend service's protected environment. Use the profile-specific naming convention already supported by `tronService.js` when using a network profile.
 
 - `TRON_ORACLE_CONTRACT_ADDRESS`: deployed VexaPriceOracle contract address on TRON Mainnet.
-- `TRON_ORACLE_REPORTER_ADDRESS`: optional public address of the existing wallet used for read-only preflight. Set it to the wallet already registered in VexaWallet. No new wallet is needed.
+- `TRON_ORACLE_REPORTER_ADDRESS`: public address of the existing wallet registered in VexaWallet. Copy the existing wallet address into this setting for read-only preflight. This is not a secret and does not require creating another wallet.
 - `TRON_ORACLE_REPORTER_PRIVATE_KEY`: not used by interactive wallet publication and should be unset. The private key stays in the user's device secure storage and is used only by the existing local transaction signer.
 - `TRON_ORACLE_REPORTING_ENABLED=false`: keep false throughout deployment and initial verification. Set true only for an explicitly approved publication activation.
 - `TRON_ORACLE_MIN_SOURCES=2` and `TRON_ORACLE_MAX_PRICE_AGE_SECONDS=900`: wallet read-side acceptance policy. These must not be weaker than the deployed contract policy.
