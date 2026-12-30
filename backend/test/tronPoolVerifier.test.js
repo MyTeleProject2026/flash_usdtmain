@@ -45,7 +45,7 @@ test("verifies a corroborated pool against its configured factory and on-chain r
 
 test("rejects a configured factory address with no deployed bytecode", async () => {
   const result = await verifyUsdtPoolCandidatesOnChain({
-    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "1.0006" }],
     tronWeb: mockWeb({ factoryBytecode: "0x" }), factoryConfigJson: config
   });
   assert.equal(result.verified, false);
