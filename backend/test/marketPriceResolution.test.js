@@ -72,7 +72,6 @@ test("reads only a fresh oracle answer with the configured minimum independent s
 
 test("keeps the published USDT oracle quote distinct from corroborated USD market pricing", async () => {
   let discoveryCalls = 0;
-  let providerCalls = 0;
   const result = await resolveTokenMarketPrice({
     contractAddress,
     network: "mainnet",
@@ -112,7 +111,6 @@ test("keeps the published USDT oracle quote distinct from corroborated USD marke
         }]
       };
     },
-    singleSourceFn: async () => { providerCalls++; throw new Error("must not run"); }
   });
   assert.equal(result.priceUsd, "0.00000038");
   assert.equal(result.priceUsdt, "0.00000039");
@@ -121,7 +119,6 @@ test("keeps the published USDT oracle quote distinct from corroborated USD marke
   assert.equal(result.oraclePublished, true);
   assert.equal(result.onChainVerified, true);
   assert.equal(discoveryCalls, 1);
-  assert.equal(providerCalls, 0);
 });
 
 test("does not treat an oracle USDT quote as a USD price when market USD data is unavailable", async () => {
@@ -135,7 +132,6 @@ test("does not treat an oracle USDT quote as a USD price when market USD data is
       oraclePublished: true, oracleEligible: false, onChainVerified: true
     }),
     discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "Market USD quote unavailable" }),
-    singleSourceFn: async () => { throw new Error("must not replace published USDT quote"); }
   });
   assert.equal(result.priceUsd, null);
   assert.equal(result.priceUsdt, "0.00000039");
@@ -143,8 +139,7 @@ test("does not treat an oracle USDT quote as a USD price when market USD data is
   assert.equal(result.oraclePublished, true);
 });
 
-test("uses a corroborated direct TRON/USDT pool when the simple price endpoint fails", async () => {
-  let singleProviderCalls = 0;
+test("uses a corroborated direct TRON/USDT pool for market pricing", async () => {
   const result = await resolveTokenMarketPrice({
     contractAddress,
     network: "mainnet",
@@ -172,10 +167,6 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
         lastTradeAt: "2026-12-30T00:00:00.000Z"
       }]
     }),
-    singleSourceFn: async () => {
-      singleProviderCalls++;
-      return { priceUsd: null, source: "geckoterminal", unavailableReason: "The market-price provider returned HTTP 404" };
-    }
   });
   assert.equal(result.priceUsd, "0.00000038");
   assert.equal(result.source, "geckoterminal+dexscreener+tron-onchain");
@@ -187,10 +178,9 @@ test("uses a corroborated direct TRON/USDT pool when the simple price endpoint f
   assert.equal(result.onChainVerified, true);
   assert.equal(result.verificationLevel, "cross_verified");
   assert.equal(result.oracleEligible, false);
-  assert.equal(singleProviderCalls, 0);
 });
 
-test("does not present an unverified single-provider quote as a market price", async () => {
+test("does not publish a market price without a corroborated pool or fresh oracle", async () => {
   const result = await resolveTokenMarketPrice({
     contractAddress, network: "mainnet", tokenConfig: {},
     discoverFn: async () => ({ eligible: false, pools: [], unavailableReason: "No direct USDT pool passed policy" })
@@ -208,7 +198,6 @@ test("does not query TRON Mainnet pool discovery for a testnet profile", async (
     network: "nile",
     tokenConfig: {},
     discoverFn: async () => { discoveryCalls++; throw new Error("must not run"); },
-    singleSourceFn: async () => ({ priceUsd: null, source: "geckoterminal", unavailableReason: "not listed" })
   });
   assert.equal(discoveryCalls, 0);
   assert.equal(result.verificationLevel, "unavailable");
@@ -225,7 +214,7 @@ test("preserves the direct-pool discovery failure reason when no verified quote 
 });
 
 
-test("does not use a DEX-only fallback when GeckoTerminal is rate limited", async () => {
+test("does not use a single-provider quote without on-chain pool verification", async () => {
  const result = await resolveTokenMarketPrice({
   contractAddress, network: "mainnet", tokenConfig: {},
   discoverFn: async () => ({
