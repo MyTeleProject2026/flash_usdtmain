@@ -296,6 +296,46 @@ class _HomeScreenState extends State<HomeScreen>{
    if(mounted)setState(()=>_oraclePublishing=false);
   }
  }
+ Future<void> _authorizeOracleReporter() async {
+  final auth=context.read<authprovider>();
+  setState(()=>_oraclePublishing=true);
+  try{
+   final prepared=await auth.prepareOracleReporterAuthorization();
+   if(!mounted)return;
+   final feeSun=BigInt.parse(prepared['feeLimitSun'].toString());
+   final feeTrx=feeSun/BigInt.from(1000000);
+   final approved=await showDialog<bool>(
+    context:context,
+    builder:(dialogContext)=>AlertDialog(
+     backgroundColor:VexaColors.deep,
+     title:const Text('Authorize existing wallet',style:TextStyle(color:Colors.white)),
+     content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Oracle: ${prepared['oracleAddress']}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+      Text('Reporter: ${prepared['signerAddress']}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+      const SizedBox(height:8),
+      Text('Maximum fee limit: $feeTrx TRX',style:const TextStyle(color:Colors.orangeAccent,fontWeight:FontWeight.w600)),
+      const SizedBox(height:8),
+      const Text('This requires the connected existing wallet to be the oracle owner. It authorizes this same address as reporter. The wallet signs locally; no private key is sent to Render.',style:TextStyle(color:Colors.white70,fontSize:11)),
+     ]),
+     actions:[
+      TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+      FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Authorize and pay fee')),
+     ],
+    ),
+   );
+   if(approved!=true)return;
+   final result=await auth.signAndBroadcastOracleTransaction(prepared,methodName:'Authorize existing wallet as VexaWallet oracle reporter');
+   if(!mounted)return;
+   final confirmed=result['confirmed']==true;
+   setState(()=>_error=confirmed
+     ?'Existing wallet is authorized as oracle reporter. Transaction: ${result['transactionHash']}'
+     :'Reporter authorization was submitted but is not yet confirmed. Transaction: ${result['transactionHash']}');
+  }catch(error){
+   if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
+  }finally{
+   if(mounted)setState(()=>_oraclePublishing=false);
+  }
+ }
  Future<void> _addCustomToken() async {
   final auth=context.read<authprovider>();
   final address=_contract.text.trim();
@@ -760,6 +800,12 @@ if (_tokenBalances.isNotEmpty) ...[
                 onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _publishOraclePrice,
                 icon: _oraclePublishing ? const SizedBox(width: 16,height: 16,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish_rounded),
                 label: Text(_oraclePublishing ? 'Preparing and submitting…' : 'Publish verified price for selected token'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _authorizeOracleReporter,
+                icon: const Icon(Icons.verified_user_outlined),
+                label: const Text('Authorize this existing wallet as reporter'),
               ),
             ])),
           ),
