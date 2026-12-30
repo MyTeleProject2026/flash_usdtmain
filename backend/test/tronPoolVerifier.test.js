@@ -181,3 +181,13 @@ test("rejects market prices with more precision than the fixed-point scale", asy
   assert.equal(result.verified, false);
   assert.match(result.pools[0].reason, /market price is invalid/);
 });
+
+test("does not trust a factory without an explicit operator DEX venue identity", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [{ ...candidate, marketPriceUsdt: "1.0007" }],
+    tronWeb: mockWeb(),
+    factoryConfigJson: JSON.stringify([{ network: "mainnet", factoryAddress: FACTORY }])
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.verifiedPoolCount, 0);
+});
