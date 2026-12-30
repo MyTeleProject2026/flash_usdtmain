@@ -50,6 +50,9 @@ async function main() {
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", profileNetwork, "")).trim();
   const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", profileNetwork, "")).trim();
   const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).trim().toLowerCase() === "true";
+  const legacyPublisherPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", profileNetwork, "")).trim();
+  record("Legacy background publisher signer", !reportingEnabled || Boolean(legacyPublisherPrivateKey),
+    reportingEnabled ? (legacyPublisherPrivateKey ? "Legacy cron signer secret is present; value intentionally not displayed" : "Background publication is enabled but its legacy signer secret is missing") : "Background publisher disabled; interactive local wallet signing does not require this secret");
   const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, "[]"));
   let factories = [];
 
