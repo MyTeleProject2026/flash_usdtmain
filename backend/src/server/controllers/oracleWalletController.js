@@ -1,7 +1,7 @@
 import asyncHandler from "express-async-handler";
 import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getTronWeb } from "../services/tronService.js";
-import { prepareWalletOraclePublication } from "../services/oracleWalletPublication.js";
+import { prepareWalletOraclePublication, prepareWalletReporterAuthorization } from "../services/oracleWalletPublication.js";
 
 /**
  * Prepare, but never sign or broadcast, a verified oracle update for the
@@ -58,6 +58,40 @@ export const prepareWalletOracleUpdate = asyncHandler(async (req, res) => {
     factoryCount: result.factoryCount,
     feeLimitSun: result.feeLimitSun,
     signingMode: result.signingMode,
+    expiresAt
+  });
+});
+
+/** Prepare a self-authorization transaction when the existing wallet owns the oracle. */
+export const prepareWalletReporterAuthorizationUpdate = asyncHandler(async (req, res) => {
+  const signerAddress = String(req.user?.walletAddress || "").trim();
+  const web = getTronWeb();
+  if (!web.isAddress(signerAddress)) {
+    return res.status(409).json({ message: "Your account does not have a registered TRON wallet address" });
+  }
+  const result = await prepareWalletReporterAuthorization({ signerAddress });
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+  await PreparedTransaction.create({
+    txID: result.transaction.txID,
+    userId: req.user._id,
+    action: "oracle-authorize-reporter",
+    network: result.network,
+    chainId: result.chainId,
+    signerAddress,
+    contractAddress: result.oracleAddress,
+    operation: { reporterAddress: signerAddress },
+    unsignedRawDataHex: String(result.transaction.raw_data_hex).toLowerCase(),
+    unsignedRawData: result.transaction.raw_data,
+    expiresAt
+  });
+  res.status(200).json({
+    transaction: result.transaction,
+    action: result.action,
+    network: result.network,
+    chainId: result.chainId,
+    signerAddress: result.signerAddress,
+    oracleAddress: result.oracleAddress,
+    feeLimitSun: result.feeLimitSun,
     expiresAt
   });
 });
