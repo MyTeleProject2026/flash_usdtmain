@@ -131,3 +131,13 @@ test("rejects broadcast when the immutable unsigned transaction snapshot is abse
     /immutable unsigned transaction snapshot is missing/
   );
 });
+
+
+test("keeps duplicate transaction-ID responses ambiguous for reconciliation", async () => {
+  const input = fixture();
+  input.web.trx.sendRawTransaction = async () => ({ result: false, code: "DUP_TRANSACTION_ERROR" });
+  await assert.rejects(
+    () => broadcastSignedTransaction({ ...input, now }),
+    error => error.providerCode === "DUP_TRANSACTION_ERROR" && error.broadcastOutcomeUnknown === true
+  );
+});
