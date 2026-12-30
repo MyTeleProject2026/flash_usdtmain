@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readNativeTrxBalance } from "../src/server/services/nativeTrxBalanceReader.js";
+import { readNativeTrxBalance, resolveNativeBalanceRestUrl } from "../src/server/services/nativeTrxBalanceReader.js";
 
 const jsonResponse = (payload, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -95,4 +95,9 @@ test("invalid RPC balance values trigger REST fallback rather than being returne
     fetchImpl: async () => jsonResponse({ data: [{ balance: 2500000 }] })
   });
   assert.deepEqual(result, { sun: "2500000", source: "rest" });
+});
+
+test("does not treat SwiftNodes TRON RPC as a TronGrid REST account endpoint", () => {
+  assert.equal(resolveNativeBalanceRestUrl({ apiUrl: "https://rpc.swiftnodes.io/rpc/tron", historyApiUrl: "https://history.provider.example/v1" }), "");
+  assert.equal(resolveNativeBalanceRestUrl({ apiUrl: "https://api.trongrid.io/v1" }), "https://api.trongrid.io/v1");
 });
