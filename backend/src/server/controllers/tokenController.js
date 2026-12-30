@@ -568,7 +568,7 @@ export async function resolveTokenMarketPrice({
        verificationLevel: published ? "on_chain_oracle" : "on_chain_reserve_verified",
        usdVerificationLevel: "unavailable",
        independentSources: published ? ["VexaPriceOracle", "dexscreener", "tron-onchain-pair"] : ["dexscreener", "tron-onchain-pair"],
-       quoteCurrency: "USDT", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress,
+       quoteCurrency: "USDT", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress, oracleAddress: published?.oracleAddress || null,
        oraclePublished: published?.oraclePublished === true, oracleEligible: false, onChainVerified: true,
        onChainVerification: {
         factoryAddress: verifiedPool.factoryAddress, reserveUsdt: verifiedPool.reserveUsdt,
@@ -585,7 +585,7 @@ export async function resolveTokenMarketPrice({
        updatedAt: verifiedPool.verifiedAt || candidate.lastTradeAt || new Date().toISOString(),
        verificationLevel: "cross_verified", usdVerificationLevel: "cross_provider",
        independentSources: published ? ["VexaPriceOracle", "geckoterminal", "dexscreener", "tron-onchain-pair"] : ["geckoterminal", "dexscreener", "tron-onchain-pair"],
-       quoteCurrency: "USD", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress,
+       quoteCurrency: "USD", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress, oracleAddress: published?.oracleAddress || null,
        oraclePublished: published?.oraclePublished === true, oracleEligible: false, onChainVerified: true,
        onChainVerification: {
         factoryAddress: verifiedPool.factoryAddress, reserveUsdt: verifiedPool.reserveUsdt,
