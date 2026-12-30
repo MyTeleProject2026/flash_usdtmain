@@ -1,0 +1,183 @@
+import "dotenv/config";
+import mongoose from "mongoose";
+import connectDb from "../config/dbconnection.js";
+import User from "../models/User.js";
+import PreparedTransaction from "../models/PreparedTransaction.js";
+import {
+  classifyConfirmedReceipt, getNetworkConfig, getTokenContract, getTronWeb,
+  verifyApprovalAllowance
+} from "../services/tronService.js";
+import {
+  verifyNativeTrxTransferEffect, verifyTrc20TransferEffect
+} from "../services/transactionEffectVerifier.js";
+
+const BATCH_SIZE = 200;
+const MIN_AGE_MS = 30_000;
+const STALE_BROADCAST_MS = 2 * 60_000;
+
+async function reconcileOne(prepared, stats) {
+  const config = getNetworkConfig(prepared.network);
+  if (String(config.chainId) !== String(prepared.chainId)) {
+    stats.configurationMismatch++;
+    return;
+  }
+  const web = getTronWeb(prepared.network);
+  const txID = String(prepared.txID).toLowerCase();
+  const confirmed = await web.trx.getConfirmedTransaction(txID).catch(() => null);
+  if (!confirmed?.txID) {
+    const observed = await web.trx.getTransaction(txID).catch(() => null);
+    if (observed?.txID) {
+      await PreparedTransaction.updateOne(
+        { _id: prepared._id, status: { $in: ["broadcasting", "broadcast_unknown"] } },
+        { $set: { status: "submitted", failureReason: null } }
+      );
+      stats.observed++;
+    } else if (prepared.status === "broadcasting" &&
+      Date.now() - new Date(prepared.updatedAt).getTime() >= STALE_BROADCAST_MS) {
+      await PreparedTransaction.updateOne(
+        { _id: prepared._id, status: "broadcasting", updatedAt: prepared.updatedAt },
+        { $set: { status: "broadcast_unknown", failureReason: "Broadcast response was not conclusive; reconciliation will continue by transaction ID" } }
+      );
+      stats.unknown++;
+    } else {
+      stats.notYetObserved++;
+    }
+    return;
+  }
+  if (String(confirmed.txID).toLowerCase() !== txID) {
+    stats.providerMismatch++;
+    return;
+  }
+  const info = await web.trx.getTransactionInfo(txID).catch(() => null);
+  if (!info?.id || String(info.id).toLowerCase() !== txID) {
+    stats.receiptUnavailable++;
+    return;
+  }
+  const receiptResult = String(info.receipt?.result || confirmed.ret?.[0]?.contractRet || "").toUpperCase();
+  let status = classifyConfirmedReceipt(receiptResult);
+  if (status === "pending") {
+    stats.pendingReceipt++;
+    return;
+  }
+  if (status === "failed") {
+    await finalize(prepared, info, "failed", receiptResult, stats);
+    return;
+  }
+
+  let effect = null;
+  if (prepared.action === "trx-transfer") {
+    effect = verifyNativeTrxTransferEffect({
+      transaction: confirmed, web, signerAddress: prepared.signerAddress,
+      recipientAddress: prepared.operation?.recipientAddress,
+      amountSun: prepared.operation?.amountSun
+    });
+  } else if (prepared.action === "approve") {
+    try {
+      const { contract } = await getTokenContract(prepared.contractAddress, prepared.network, { enforceAllowlist: false });
+      effect = await verifyApprovalAllowance({
+        contract, ownerAddress: prepared.signerAddress,
+        spenderAddress: prepared.operation?.spenderAddress,
+        expectedAllowanceRaw: prepared.operation?.amountRaw
+      });
+    } catch (error) {
+      effect = { verified: false, reason: error.message || "Allowance read failed" };
+    }
+  } else if (["transfer", "token-withdraw", "transferFrom", "mint", "burn"].includes(prepared.action)) {
+    effect = verifyTrc20TransferEffect({
+      logs: info.log || [], web, contractAddress: prepared.contractAddress,
+      fromAddress: prepared.operation?.fromAddress,
+      toAddress: prepared.operation?.toAddress,
+      amountRaw: prepared.operation?.amountRaw
+    });
+  } else {
+    // Oracle and VexaSwap have their own state/output verification rules in the
+    // interactive endpoint. Do not mark them confirmed on receipt alone.
+    stats.specializedVerificationRequired++;
+    return;
+  }
+  if (!effect?.verified) {
+    stats.effectPending++;
+    return;
+  }
+  await finalize(prepared, info, "confirmed", null, stats, effect);
+}
+
+async function finalize(prepared, info, status, failureReason, stats, effect = null) {
+  const set = {
+    status,
+    blockNumber: info.blockNumber ?? null,
+    blockTimeStamp: info.blockTimeStamp ? new Date(info.blockTimeStamp) : null,
+    failureReason
+  };
+  if (status === "confirmed" && effect?.amountRaw) {
+    set["operation.actualTransferAmountRaw"] = effect.amountRaw;
+    set["operation.transferEffectVerifiedAt"] = new Date();
+  }
+  if (status === "confirmed" && effect?.amountSun) {
+    set["operation.actualAmountSun"] = effect.amountSun;
+    set["operation.transferEffectVerifiedAt"] = new Date();
+  }
+  if (status === "confirmed" && effect?.actualAllowanceRaw) {
+    set["operation.actualAllowanceRaw"] = effect.actualAllowanceRaw;
+    set["operation.allowanceEffectVerifiedAt"] = new Date();
+  }
+  const result = await PreparedTransaction.updateOne(
+    { _id: prepared._id, status: { $in: ["broadcasting", "broadcast_unknown", "submitted"] } },
+    { $set: set }
+  );
+  if (result.modifiedCount !== 1) return;
+  if (status === "confirmed") {
+    await User.updateOne(
+      { _id: prepared.userId, "transactions.txID": { $ne: prepared.txID } },
+      { $push: { transactions: {
+        txID: prepared.txID, network: prepared.network,
+        contractAddress: prepared.contractAddress || "native",
+        status: "confirmed",
+        timestamp: info.blockTimeStamp ? new Date(info.blockTimeStamp) : new Date()
+      } } }
+    );
+    stats.confirmed++;
+  } else {
+    stats.failed++;
+  }
+}
+
+async function main() {
+  await connectDb();
+  const cutoff = new Date(Date.now() - MIN_AGE_MS);
+  const records = await PreparedTransaction.find({
+    status: { $in: ["broadcasting", "broadcast_unknown", "submitted"] },
+    updatedAt: { $lte: cutoff }
+  }).sort({ updatedAt: 1 }).limit(BATCH_SIZE).lean();
+  const stats = {
+    scanned: records.length, confirmed: 0, failed: 0, observed: 0,
+    unknown: 0, notYetObserved: 0, pendingReceipt: 0, receiptUnavailable: 0,
+    effectPending: 0, specializedVerificationRequired: 0,
+    configurationMismatch: 0, providerMismatch: 0, errors: 0
+  };
+  for (const record of records) {
+    try {
+      await reconcileOne(record, stats);
+    } catch (error) {
+      stats.errors++;
+      console.error(JSON.stringify({
+        event: "transaction_reconciliation_error",
+        txID: record.txID, network: record.network,
+        message: error.message || "Unknown reconciliation error"
+      }));
+    }
+  }
+  console.log(JSON.stringify({ event: "transaction_reconciliation_complete", ...stats }));
+  await mongoose.disconnect();
+  if (stats.errors > 0 && stats.confirmed === 0 && stats.failed === 0) {
+    // Report provider/DB trouble to the cron runner without changing any
+    // transaction state that could not be safely established.
+    process.exitCode = 1;
+  }
+}
+
+main().catch(async error => {
+  console.error(JSON.stringify({ event: "transaction_reconciliation_fatal", message: error.message }));
+  await mongoose.disconnect().catch(() => {});
+  process.exitCode = 1;
+});
