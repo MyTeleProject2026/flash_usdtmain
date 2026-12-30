@@ -18,7 +18,7 @@ const input = {
   settings: {
     optimizer: { enabled: true, runs: 200 },
     evmVersion: "petersburg",
-    outputSelection: { "*": { "*": ["abi", "evm.bytecode.object", "metadata"] } }
+    outputSelection: { "*": { "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object", "metadata"] } }
   }
 };
 
