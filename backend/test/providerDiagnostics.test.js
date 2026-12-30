@@ -49,8 +49,9 @@ test("preserves provider diagnostics already attached by contract setup", () => 
   assert.equal(result.providerDiagnostic, providerDiagnostic);
 });
 
-test("native TRX fallback prefers the dedicated history REST endpoint", () => {
-  assert.equal(nativeBalanceRestUrl({ historyApiUrl: "https://history.example/v1", apiUrl: "https://rpc-rest.example" }), "https://history.example/v1");
+test("native TRX fallback uses the configured REST API endpoint, not the history endpoint", () => {
+  assert.equal(nativeBalanceRestUrl({ historyApiUrl: "https://history.example/v1", apiUrl: "https://rpc-rest.example" }), "https://rpc-rest.example");
+  assert.equal(nativeBalanceRestUrl({ historyApiUrl: "https://history.example/v1", apiUrl: "" }), "");
   assert.equal(nativeBalanceRestUrl({ historyApiUrl: "", apiUrl: "https://rpc-rest.example" }), "https://rpc-rest.example");
 });
 
