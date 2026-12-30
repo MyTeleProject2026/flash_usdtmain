@@ -91,12 +91,11 @@ async function main() {
 
   if (config && mainnetConfigValid) {
     try {
-      rpcHeaders = getProviderHeaders(config.network, config.fullHost);
+      const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null;
+      rpcHeaders = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
         network: "mainnet", configuredChainId: config.chainId,
-        rpcUrl: config.fullHost,
-        jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
-        headers: rpcHeaders
+        rpcUrl: config.fullHost, jsonRpcUrl, headers: rpcHeaders
       });
       record("TRON RPC chain identity", true, `Connected to ${chainIdentity.network} (${chainIdentity.chainId})`);
       webClient = new TronWeb({ fullHost: config.fullHost, headers: rpcHeaders });
