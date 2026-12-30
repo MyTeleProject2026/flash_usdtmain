@@ -162,6 +162,56 @@ export const formatUsdValue=(raw,decimals,price)=>{
  const cents=(numerator+denominator/2n)/denominator;
  return "$"+(cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0");
 };
+export const calculateFallbackValuation = ({
+ rawBalance, decimals, tokenUsdtAssumption, usdtUsdPrice,
+ referenceSource = "geckoterminal", referenceUpdatedAt = null, marketQuote = false
+}) => {
+ if (rawBalance == null || !Number.isInteger(Number(decimals)) ||
+     Number(decimals) < 0 || Number(decimals) > 30) return null;
+ const parse = value => {
+  const match = /^(\\d+)(?:\\.(\\d{1,18}))?$/.exec(String(value ?? "").trim());
+  if (!match) return null;
+  const fraction = match[2] || "";
+  return { units: BigInt(match[1] + fraction), digits: fraction.length };
+ };
+ const tokenPrice = parse(tokenUsdtAssumption);
+ const usdtPrice = parse(usdtUsdPrice);
+ if (!tokenPrice || tokenPrice.units <= 0n || !usdtPrice || usdtPrice.units <= 0n) return null;
+ const product = tokenPrice.units * usdtPrice.units;
+ const places = tokenPrice.digits + usdtPrice.digits;
+ const scale = 10n ** BigInt(places);
+ const whole = product / scale;
+ const fraction = (product % scale).toString().padStart(places, "0").replace(/0+$/, "");
+ const estimatedUsdPerToken = fraction ? whole.toString() + "." + fraction : whole.toString();
+ return {
+  enabled: true,
+  tokenUsdtAssumption: String(tokenUsdtAssumption),
+  usdtUsdPrice: String(usdtUsdPrice),
+  estimatedUsdPerToken,
+  estimatedUsdValue: formatUsdValue(rawBalance, Number(decimals), estimatedUsdPerToken),
+  estimatedUsdtValue: formatUsdValue(rawBalance, Number(decimals), String(tokenUsdtAssumption)).replace("$", "") + " USDT",
+  source: marketQuote ? "on-chain-usdt-quote+live-usdt-usd-reference" : "configured-token-usdt-assumption+live-usdt-usd-reference",
+  referenceSource,
+  referenceUpdatedAt,
+  verifiedAsMarketPrice: false,
+  redeemable: false,
+  valuationOnly: true,
+  spendabilityUnchanged: true,
+  status: marketQuote ? "on-chain-usdt-quote-converted-estimate" : "configured-fallback-estimate"
+ };
+};
+const resolveFallbackTokenValuation = async ({ rawBalance, decimals, network, price, customToken }) => {
+ if (!isTronMainnetConfig(network) || rawBalance == null || decimals == null || price?.priceUsd != null) return null;
+ const marketQuote = price?.priceUsdt != null && String(price.priceUsdt).trim() !== "";
+ const tokenUsdtAssumption = marketQuote ? price.priceUsdt : customToken?.fallbackPriceUsdt;
+ if (!tokenUsdtAssumption) return null;
+ const reference = await getUsdtUsdReference(network);
+ if (!reference.available) return null;
+ return calculateFallbackValuation({
+  rawBalance, decimals, tokenUsdtAssumption, usdtUsdPrice: reference.priceUsd,
+  referenceSource: reference.source, referenceUpdatedAt: reference.updatedAt, marketQuote
+ });
+};
 export const getNetwork=asyncHandler(async(req,res)=>{
  const { getAvailableNetworkProfiles } = await import("../services/tronService.js");
  let availableNetworks;
@@ -278,24 +328,10 @@ export const getBalance=asyncHandler(async(req,res)=>{
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
  let fallbackValuation=null;
-  if(isTronMainnetConfig(config.network,config)&&raw!=null&&decimals!=null&&price.priceUsd==null){
-   const tokenUsdtAssumption=price.priceUsdt||customToken?.fallbackPriceUsdt||null;
-   if(tokenUsdtAssumption&&/^\d+(?:\.\d+)?$/.test(String(tokenUsdtAssumption))&&Number(tokenUsdtAssumption)>0){
-    try{
-     const reference=await getUsdtUsdReference(config.network);
-     if(reference.available){
-      const scale=value=>{const [whole,fraction=""]=String(value).split(".");return {units:BigInt(whole+fraction),digits:fraction.length};};
-      const left=scale(tokenUsdtAssumption),right=scale(reference.priceUsd),product=left.units*right.units,places=left.digits+right.digits;
-      const whole=product/(10n**BigInt(places)),fraction=(product%(10n**BigInt(places))).toString().padStart(places,"0").replace(/0+$/,"");
-      const estimatedUsdPerToken=fraction?whole.toString()+"."+fraction:whole.toString();
-      fallbackValuation={enabled:true,tokenUsdtAssumption:String(tokenUsdtAssumption),usdtUsdPrice:reference.priceUsd,
-       estimatedUsdPerToken,estimatedUsdValue:formatUsdValue(raw,decimals,estimatedUsdPerToken),
-       source:price.priceUsdt?"usdt-quote+live-usdt-usd-reference":"configured-token-usdt-assumption+live-usdt-usd-reference",
-       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,verifiedAsMarketPrice:false,redeemable:false,valuationOnly:true,spendabilityUnchanged:true,
-       status:price.priceUsdt?"usdt-quote-converted-estimate":"configured-fallback-estimate"};
-     }
-    }catch(error){console.warn("USDT reference valuation unavailable:",error.message);}
-   }
+  try {
+   fallbackValuation=await resolveFallbackTokenValuation({rawBalance:raw,decimals,network:config.network,price,customToken});
+  } catch(error) {
+   console.warn("USDT reference valuation unavailable:",error.message);
   }
   const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
@@ -728,6 +764,14 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      console.warn("Token market-price lookup unavailable:", error.message);
      price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
     }
+    let fallbackValuation=null;
+    try {
+     fallbackValuation=await resolveFallbackTokenValuation({
+      rawBalance:balanceResult.raw,decimals,network:config.network,price,customToken:userCustomToken
+     });
+    } catch(error) {
+     console.warn("USDT reference valuation unavailable for token registry:",error.message);
+    }
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
      decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
@@ -740,7 +784,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      balanceReadSource:balanceResult.source,
      balanceAvailable:true,available:true,
      usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd),
-     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT"
+     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT",
+     fallbackValuation,estimatedUsdValue:fallbackValuation?.estimatedUsdValue||null,
+     estimatedUsdtValue:fallbackValuation?.estimatedUsdtValue||null
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
