@@ -247,7 +247,43 @@ class _HomeScreenState extends State<HomeScreen>{
   if(tokenAddress.isEmpty){setState(()=>_error='Select a token contract before requesting an oracle update.');return;}
   setState(()=>_oraclePublishing=true);
   try{
-   final result=await auth.publishOraclePrice(tokenAddress);
+   final prepared=await auth.prepareOraclePrice(tokenAddress);
+   if(!mounted)return;
+   final rawPrice=BigInt.parse(prepared['price'].toString());
+   final whole=rawPrice~/BigInt.from(100000000);
+   final fraction=(rawPrice%BigInt.from(100000000)).toString().padLeft(8,'0');
+   final feeSun=BigInt.parse(prepared['feeLimitSun'].toString());
+   final feeTrx=feeSun/BigInt.from(1000000);
+   final approved=await showDialog<bool>(
+    context:context,
+    builder:(dialogContext)=>AlertDialog(
+     backgroundColor:VexaColors.deep,
+     title:const Text('Review oracle publication',style:TextStyle(color:Colors.white)),
+     content:Column(
+      mainAxisSize:MainAxisSize.min,
+      crossAxisAlignment:CrossAxisAlignment.start,
+      children:[
+       Text('Token: $tokenAddress',style:const TextStyle(color:Colors.white70,fontSize:11)),
+       const SizedBox(height:8),
+       Text('Verified TWAP: $whole.$fraction USDT per token',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+       const SizedBox(height:6),
+       Text('Independent sources: ${prepared['sourceCount']} across ${prepared['factoryCount']} factories',style:const TextStyle(color:Colors.white70,fontSize:12)),
+       Text('Verified pools: ${prepared['poolCount']}',style:const TextStyle(color:Colors.white70,fontSize:12)),
+       Text('Observation time: ${prepared['observedAt']}',style:const TextStyle(color:Colors.white70,fontSize:12)),
+       const SizedBox(height:8),
+       Text('Maximum fee limit: $feeTrx TRX',style:const TextStyle(color:Colors.orangeAccent,fontWeight:FontWeight.w600)),
+       const SizedBox(height:8),
+       const Text('Your existing wallet will sign this transaction locally. The private key is not sent to VexaWallet servers. Review the fee and price before approving.',style:TextStyle(color:Colors.white70,fontSize:11)),
+      ],
+     ),
+     actions:[
+      TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+      FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Sign and pay fee')),
+     ],
+    ),
+   );
+   if(approved!=true)return;
+   final result=await auth.signAndBroadcastOraclePrice(prepared);
    if(!mounted)return;
    final confirmed=result['published']==true&&result['confirmed']==true;
    setState(()=>_error=confirmed
