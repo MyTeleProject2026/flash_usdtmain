@@ -118,6 +118,9 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
   }
   const price = convertTwapPriceToOracleUnits(aggregate.medianPriceScaled);
   const sourceCount = Number(aggregate.sourceCount);
+  if (!Number.isInteger(sourceCount) || sourceCount < minimumSources || sourceCount > 65535) {
+    fail(409, "The verified source count is outside the deployed uint16 oracle policy");
+  }
   const sourceDigest = buildOracleProvenanceDigest({
     tokenAddress, priceScaled: aggregate.medianPriceScaled,
     observationTimestamp: observedAt, pools: aggregate.pools
