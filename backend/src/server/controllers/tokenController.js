@@ -6,7 +6,7 @@ import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, getTrc20TokenInfo, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens } from "../services/tokenRegistry.js";
+import { getConfiguredTokens, getUsdtUsdReference } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
@@ -265,7 +265,27 @@ export const getBalance=asyncHandler(async(req,res)=>{
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
- const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
+ let fallbackValuation=null;
+  if(isTronMainnetConfig(config.network,config)&&raw!=null&&decimals!=null&&price.priceUsd==null){
+   const tokenUsdtAssumption=price.priceUsdt||customToken?.fallbackPriceUsdt||null;
+   if(tokenUsdtAssumption&&/^\d+(?:\.\d+)?$/.test(String(tokenUsdtAssumption))&&Number(tokenUsdtAssumption)>0){
+    try{
+     const reference=await getUsdtUsdReference(config.network);
+     if(reference.available){
+      const scale=value=>{const [whole,fraction=""]=String(value).split(".");return {units:BigInt(whole+fraction),digits:fraction.length};};
+      const left=scale(tokenUsdtAssumption),right=scale(reference.priceUsd),product=left.units*right.units,places=left.digits+right.digits;
+      const whole=product/(10n**BigInt(places)),fraction=(product%(10n**BigInt(places))).toString().padStart(places,"0").replace(/0+$/,"");
+      const estimatedUsdPerToken=fraction?whole.toString()+"."+fraction:whole.toString();
+      fallbackValuation={enabled:true,tokenUsdtAssumption:String(tokenUsdtAssumption),usdtUsdPrice:reference.priceUsd,
+       estimatedUsdPerToken,estimatedUsdValue:formatUsdValue(raw,decimals,estimatedUsdPerToken),
+       source:price.priceUsdt?"usdt-quote+live-usdt-usd-reference":"configured-token-usdt-assumption+live-usdt-usd-reference",
+       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,verifiedAsMarketPrice:false,redeemable:false,valuationOnly:true,spendabilityUnchanged:true,
+       status:price.priceUsdt?"usdt-quote-converted-estimate":"configured-fallback-estimate"};
+     }
+    }catch(error){console.warn("USDT reference valuation unavailable:",error.message);}
+   }
+  }
+  const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
   rawBalance:raw==null?null:raw.toString(),balance,balanceAvailable:balance!=null,
@@ -279,7 +299,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   priceVerificationLevel:price.verificationLevel||"unavailable",
   priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
-  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),
+  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),fallbackValuation,estimatedUsdValue:fallbackValuation?.estimatedUsdValue||null,
   usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT"
  });
 });
@@ -733,14 +753,11 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
 });
 export const resolveCustomTokenValuation = (body = {}) => {
  const hasExplicitPrice=Object.prototype.hasOwnProperty.call(body,"priceUsd");
- if(!hasExplicitPrice)return {priceSource:"none",priceUsd:null,priceIsExplicit:false};
- const priceUsd=String(body.priceUsd??"").trim();
- if(!/^(?:\d+)(?:\.\d{1,8})?$/.test(priceUsd)){
-  const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");
-  error.status=400;
-  throw error;
- }
- return {priceSource:"operator-configured",priceUsd,priceIsExplicit:true};
+ let priceUsd=null,priceSource="none",priceIsExplicit=false;
+ if(hasExplicitPrice){priceUsd=String(body.priceUsd??"").trim();if(!/^\d+(?:\.\d{1,8})?$/.test(priceUsd)){const error=new Error("priceUsd must be a non-negative decimal with up to 8 decimal places");error.status=400;throw error;}priceSource="operator-configured";priceIsExplicit=true;}
+ let fallbackPriceUsdt=null;
+ if(Object.prototype.hasOwnProperty.call(body,"fallbackPriceUsdt")){const raw=String(body.fallbackPriceUsdt??"").trim();if(raw){if(!/^\d+(?:\.\d{1,8})?$/.test(raw)||BigInt(raw.replace(".",""))<=0n){const error=new Error("fallbackPriceUsdt must be a positive decimal with up to 8 decimal places");error.status=400;throw error;}fallbackPriceUsdt=raw;}}
+ return {priceSource,priceUsd,priceIsExplicit,fallbackPriceUsdt};
 };
 export const registerCustomToken=asyncHandler(async(req,res)=>{
  const config=getNetworkConfig();
@@ -752,13 +769,12 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
  if(existing){
-  if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")){
-   const valuation=resolveCustomTokenValuation(req.body||{});
-   existing.priceSource=valuation.priceSource;
-   existing.priceUsd=valuation.priceUsd;
-   existing.priceIsExplicit=valuation.priceIsExplicit;
-   await user.save();
-  }
+  if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")||Object.prototype.hasOwnProperty.call(req.body||{},"fallbackPriceUsdt")){
+    const valuation=resolveCustomTokenValuation(req.body||{});
+    if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")){existing.priceSource=valuation.priceSource;existing.priceUsd=valuation.priceUsd;existing.priceIsExplicit=valuation.priceIsExplicit;}
+    if(Object.prototype.hasOwnProperty.call(req.body||{},"fallbackPriceUsdt"))existing.fallbackPriceUsdt=valuation.fallbackPriceUsdt;
+    await user.save();
+   }
   return res.status(200).json({message:"Token is already registered",token:existing});
  }
  let verifiedAddress,decimalsRaw,symbol,name;
@@ -804,7 +820,7 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  const decimals=Number(decimalsRaw);
  if(!Number.isInteger(decimals)||decimals<0||decimals>30)return res.status(422).json({message:"Contract returned invalid TRC-20 decimals"});
  const valuation=resolveCustomTokenValuation(req.body||{});
- const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,priceIsExplicit:valuation.priceIsExplicit,addedAt:new Date()};
+ const token={network:config.network,contractAddress:verifiedAddress,name:String(name||""),symbol:String(symbol||""),decimals,priceSource:valuation.priceSource,priceUsd:valuation.priceUsd,priceIsExplicit:valuation.priceIsExplicit,fallbackPriceUsdt:valuation.fallbackPriceUsdt,addedAt:new Date()};
  user.customTokens.push(token);
  await user.save();
  return res.status(201).json({message:"Custom TRC-20 token registered",token});

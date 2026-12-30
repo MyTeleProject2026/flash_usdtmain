@@ -14,7 +14,7 @@ class HomeScreen extends StatefulWidget {
 }
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL');
- final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController();
+ final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController(),_tokenFallbackUsdt=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities,_discovery;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false,_oraclePublishing=false;
@@ -37,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen>{
    });
   }
  }
- @override void dispose(){_address.dispose();_contract.dispose();_tokenPriceUsd.dispose();super.dispose();}
+ @override void dispose(){_address.dispose();_contract.dispose();_tokenPriceUsd.dispose();_tokenFallbackUsdt.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
   var base = _baseUrl.trim();
@@ -347,11 +347,13 @@ class _HomeScreenState extends State<HomeScreen>{
     setState(()=>_error='Enter a non-negative USD estimate with up to 8 decimal places.');
     return;
    }
-   final metadata=await auth.addCustomToken(address,priceUsd:priceUsd.isEmpty?null:priceUsd);
+   final fallbackUsdt=_tokenFallbackUsdt.text.trim();
+    if(fallbackUsdt.isNotEmpty&&!RegExp(r'^\d+(?:\.\d{1,8})?$').hasMatch(fallbackUsdt)){setState(()=>_error='Enter a positive USDT-per-token estimate with up to 8 decimal places.');return;}
+    final metadata=await auth.addCustomToken(address,priceUsd:priceUsd.isEmpty?null:priceUsd,fallbackPriceUsdt:fallbackUsdt.isEmpty?null:fallbackUsdt);
    if(!mounted)return;
    setState((){
     _error=null;
-    _tokenPriceUsd.clear();
+    _tokenPriceUsd.clear();_tokenFallbackUsdt.clear();
     _contract.text=metadata['contractAddress']?.toString()??address;
     context.read<authprovider>().selectTokenContract(_contract.text);
    });
@@ -432,11 +434,14 @@ class _HomeScreenState extends State<HomeScreen>{
   final marketPriceUsdt=_token?['marketPriceUsdt'];
   final usdValue=_token?['usdValue'];
   final usdtValue=_token?['usdtValue'];
+  final fallbackValuation=_token?['fallbackValuation'] is Map?Map<String,dynamic>.from(_token!['fallbackValuation'] as Map):null;
+  final fallbackUsdValue=_token?['estimatedUsdValue'];
   final hasMarketPrice=marketPrice!=null||marketPriceUsdt!=null;
+  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null;
   final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
+    :_formatUsd(usdValue??fallbackUsdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null||fallbackUsdValue!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
   final reserveVerifiedPrice=priceVerificationLevel=='on_chain_reserve_verified';
@@ -459,6 +464,13 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdCents = pricedTokenCents.isEmpty
     ? null
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+  final fallbackTokenCents = _tokenBalances
+    .where((item) => item['available'] == true && item['balanceAvailable'] == true)
+    .where((item) => item['estimatedUsdValue'] != null)
+    .map((item) => _usdCents(item['estimatedUsdValue']))
+    .whereType<int>()
+    .toList(growable: false);
+  final fallbackUsdCents = fallbackTokenCents.isEmpty ? null : fallbackTokenCents.fold<int>(0, (sum, value) => sum + value);
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
     ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
@@ -609,6 +621,18 @@ class _HomeScreenState extends State<HomeScreen>{
               helperStyle: TextStyle(color: VexaColors.muted, fontSize: 10),
             ),
           ),
+          TextField(
+            controller:_tokenFallbackUsdt,
+            keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            style:const TextStyle(color:Colors.white),
+            decoration:const InputDecoration(
+              labelText:'Optional fallback value in USDT per token',
+              helperText:'Used only when no verified market price exists. USD conversion uses a live USDT/USD reference; estimate only, not redemption value.',
+              prefixIcon:Icon(Icons.currency_exchange_rounded),
+              labelStyle:TextStyle(color:Colors.white70),
+              helperStyle:TextStyle(color:VexaColors.muted,fontSize:10),
+            ),
+          ),
           Align(alignment: Alignment.centerRight, child: TextButton.icon(
             onPressed: _loading ? null : _addCustomToken,
             icon: const Icon(Icons.add_circle_outline, size: 16),
@@ -667,7 +691,8 @@ class _HomeScreenState extends State<HomeScreen>{
                     const Text('Published on-chain oracle quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
               ])),
-            if (_token != null && !hasMarketPrice) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if(fallbackValuation!=null) Padding(padding:const EdgeInsets.only(top:6),child:Text('Fallback estimate only · ${fallbackValuation['source']??'USDT reference'} · not a verified market price or redemption value',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10))),
+            if (_token != null && !hasAnyValuation) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -682,11 +707,12 @@ if (_tokenBalances.isNotEmpty) ...[
             const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+              const Text('VERIFIED MARKET USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(combinedUsdCents == null ? 'Unavailable' : _formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              if(fallbackUsdCents!=null) Padding(padding:const EdgeInsets.only(top:5),child:Text('Additional fallback estimates: ${_formatUsd('${fallbackUsdCents ~/ 100}.${(fallbackUsdCents % 100).toString().padLeft(2, '0')}')} · excluded from verified total',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10))),
               const SizedBox(height: 3),
-              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or a verified USD quote is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or a verified USD quote is unavailable. Fallback estimates are excluded from this verified total.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
