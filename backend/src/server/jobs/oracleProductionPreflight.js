@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { pathToFileURL } from "node:url";
 import mongoose from "mongoose";
 import TronWeb from "tronweb";
 import connectDb from "../config/dbconnection.js";
@@ -258,9 +259,11 @@ async function main() {
   if (failed.length) process.exitCode = 1;
 }
 
-main().catch(error => {
-  console.error("Oracle preflight failed:", error.message);
-  process.exitCode = 1;
-}).finally(async () => {
-  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => {
+    console.error("Oracle preflight failed:", error.message);
+    process.exitCode = 1;
+  }).finally(async () => {
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  });
+}
