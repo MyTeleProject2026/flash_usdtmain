@@ -9,7 +9,7 @@ import { broadcastSignedTransaction, validateSignedTransaction } from "../servic
 import { getConfiguredTokens, getUsdtUsdReference } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
-import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
+import { verifyTrc20TransferEffect, verifyNativeTrxTransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
 import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
@@ -1068,6 +1068,10 @@ export const prepareTransaction=asyncHandler(async(req,res)=>{
   await PreparedTransaction.create({txID:result.transaction.txID,userId:req.user._id,action:result.action,network:result.network,chainId:result.chainId,signerAddress:result.signerAddress,contractAddress:result.contractAddress||null,
     operation:action==="approve"
       ?{spenderAddress:String(req.body?.spenderAddress||""),amountRaw:String(req.body?.amountRaw||"")}
+      :action==="trx-transfer"?{
+        recipientAddress:String(result.transaction.raw_data.contract?.[0]?.parameter?.value?.to_address||""),
+        amountSun:String(result.transaction.raw_data.contract?.[0]?.parameter?.value?.amount||"")
+      }
       :["transfer","token-withdraw","transferFrom","mint","burn"].includes(action)?{
         fromAddress:action==="mint"?"0x0000000000000000000000000000000000000000":action==="transferFrom"?String(req.body?.ownerAddress||""):registeredWallet,
         toAddress:action==="burn"?"0x0000000000000000000000000000000000000000":String(req.body?.recipientAddress||""),
@@ -1370,6 +1374,16 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     }
     if(!vexaSwapEffect?.verified)status="pending";
   }
+  // Native TRX transfers must match the exact prepared sender, recipient,
+  // and SUN amount in the solidified transaction payload.
+  if(status==="confirmed"&&prepared.action==="trx-transfer"){
+    effectVerification=verifyNativeTrxTransferEffect({
+      transaction:confirmedTx,web,signerAddress:prepared.signerAddress,
+      recipientAddress:prepared.operation?.recipientAddress,
+      amountSun:prepared.operation?.amountSun
+    });
+    if(!effectVerification.verified)status="pending";
+  }
   // A successful solidified APPROVE receipt is not enough by itself: verify
   // the actual allowance state against the exact amount prepared by this user.
   if(status==="confirmed"&&prepared.action==="approve"){
@@ -1404,6 +1418,10 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     }};
     if(status==="confirmed"&&effectVerification?.verified&&["transfer","token-withdraw","transferFrom","mint","burn"].includes(prepared.action)){
       transactionUpdate.$set["operation.actualTransferAmountRaw"]=effectVerification.amountRaw;
+      transactionUpdate.$set["operation.transferEffectVerifiedAt"]=new Date();
+    }
+    if(status==="confirmed"&&prepared.action==="trx-transfer"&&effectVerification?.verified){
+      transactionUpdate.$set["operation.actualAmountSun"]=effectVerification.amountSun;
       transactionUpdate.$set["operation.transferEffectVerifiedAt"]=new Date();
     }
     if(status==="confirmed"&&prepared.action==="vexaswap"&&vexaSwapEffect?.verified){
