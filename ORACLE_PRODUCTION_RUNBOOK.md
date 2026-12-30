@@ -7,7 +7,7 @@ This runbook separates read-only validation from actions that sign or broadcast 
 - The oracle contract stores a USDT-denominated price with 8 decimal places. It does not hold USDT reserves, make a token redeemable, or guarantee a $1 peg.
 - Market discovery must find a direct canonical TRON USDT pool and independent provider corroboration.
 - The observer verifies the pool against an operator-configured V2 factory on-chain, then stores cumulative-price observations. A TWAP needs at least 30 minutes of elapsed history.
-- The publisher accepts only fresh observations from distinct verified pools and distinct factory contracts. It checks the reporter authorization and deployed oracle policy before calling `updatePrice`.
+- The interactive publisher prepares only fresh observations from distinct verified pools and distinct factory contracts. The existing wallet signs the prepared transaction locally; the backend never receives its private key.
 - The wallet reads a fresh published oracle answer first. A cross-checked market quote or single-provider quote is clearly distinguished and is not described as an on-chain publication.
 
 ## Environment variables
@@ -15,8 +15,8 @@ This runbook separates read-only validation from actions that sign or broadcast 
 Set these in the backend service's protected environment. Use the profile-specific naming convention already supported by `tronService.js` when using a network profile.
 
 - `TRON_ORACLE_CONTRACT_ADDRESS`: deployed VexaPriceOracle contract address on TRON Mainnet.
-- `TRON_ORACLE_REPORTER_ADDRESS`: public address of the dedicated reporter account. It must match the private key used by the publisher.
-- `TRON_ORACLE_REPORTER_PRIVATE_KEY`: reporter signing key. Store only as a protected secret. Never commit it, paste it into source control, or use the wallet owner's everyday key.
+- `TRON_ORACLE_REPORTER_ADDRESS`: optional public address of the existing wallet used for read-only preflight. Set it to the wallet already registered in VexaWallet. No new wallet is needed.
+- `TRON_ORACLE_REPORTER_PRIVATE_KEY`: not used by interactive wallet publication and should be unset. The private key stays in the user's device secure storage and is used only by the existing local transaction signer.
 - `TRON_ORACLE_REPORTING_ENABLED=false`: keep false throughout deployment and initial verification. Set true only for an explicitly approved publication activation.
 - `TRON_ORACLE_MIN_SOURCES=2` and `TRON_ORACLE_MAX_PRICE_AGE_SECONDS=900`: wallet read-side acceptance policy. These must not be weaker than the deployed contract policy.
 - `TRON_ORACLE_FEE_LIMIT=100000000`: publisher transaction fee limit in SUN. Set according to measured Mainnet execution cost and operational limits.
@@ -24,7 +24,7 @@ Set these in the backend service's protected environment. Use the profile-specif
 
 The backend also verifies the actual RPC chain using TRON's `eth_chainId` JSON-RPC method before collecting observations or signing a publication. For Mainnet, `TRON_CHAIN_ID` must be `0x2b6653dc` (decimal `728126428`). Set `TRON_JSON_RPC_URL` only when your provider exposes JSON-RPC at a different URL than the default `/jsonrpc` path on the configured RPC host. A profile label or manually entered chain ID is not treated as proof of the connected network.
 
-The deployment environment for TronBox separately requires `TRON_NETWORK`, `TRON_RPC_URL`, `TRON_CHAIN_ID`, `TRON_DEPLOYER_PRIVATE_KEY`, and `TRON_ORACLE_INITIAL_OWNER_ADDRESS`. Keep the deployment key separate from the reporter key. Set `TRON_DEPLOY_PRICE_ORACLE=true` only for an explicitly approved deployment run.
+The oracle contract still must be deployed and its reporter mapping must authorize the existing wallet. The same existing wallet can be the oracle owner and reporter because the contract permits its owner to authorize itself. Deployment remains a separate, explicit operation; this wallet-signing feature does not deploy a contract or silently authorize a reporter.
 
 ## Safe execution order
 
@@ -38,7 +38,7 @@ The deployment environment for TronBox separately requires `TRON_NETWORK`, `TRON
 8. Run the read-only preflight: `cd backend && npm run oracle:preflight`. It does not sign or broadcast. It checks RPC contract bytecode, canonical USDT bytecode, reporter authorization, oracle policy, pause state, factory configuration, and MongoDB connectivity. Resolve every blocked check.
 9. Run `npm run oracle:observe` repeatedly over at least the configured TWAP window. Confirm two or more fresh, verified pools from distinct factories for each token. A single pool or single factory is not enough.
 10. Review the observation logs and provenance. Confirm prices agree with independent market data and that liquidity/volume/transaction thresholds are met.
-11. Only after explicit production approval, enable the reporter gate and run `npm run oracle:publish` as a scheduled, single-instance job. Monitor successful receipts, skipped candidates, failures, fees, and stale data.
+11. In VexaWallet, select the token and use **Publish verified price**. The backend prepares a fresh unsigned Mainnet oracle update; the app signs it locally with the existing wallet; the backend broadcasts the signed transaction and waits for a confirmed receipt. Review the token, price, source count, fee limit, and wallet approval before signing.
 12. Verify each published answer directly from the deployed contract and through the public wallet endpoint. Confirm the dashboard shows the oracle source and USDT denomination. Confirm no unavailable token has been assigned an invented price.
 
 ## Scheduling and operations
@@ -46,10 +46,10 @@ The deployment environment for TronBox separately requires `TRON_NETWORK`, `TRON
 Create two separate Render Cron Jobs from the same repository and deployment branch. Set each service's **Root Directory** to `backend` and **Build Command** to `npm ci`.
 
 - Observation collector: **Start Command** `npm run oracle:observe`; schedule every 5 minutes. It uses the backend RPC, MongoDB, market-data providers, and factory configuration. It does not sign or broadcast.
-- Oracle publisher: **Start Command** `npm run oracle:publish`; schedule every 5 minutes, but leave `TRON_ORACLE_REPORTING_ENABLED=false` until publication has been explicitly approved. While false, the command exits without signing or broadcasting. When enabled, this job can broadcast real Mainnet transactions and spend the configured reporter's TRX.
+- Do not schedule `npm run oracle:publish` for the existing-wallet mode. That legacy background job requires a private key in its runtime and is intentionally not used by this flow. Use the authenticated VexaWallet dashboard action for wallet-authorized publication.
 - Preflight: run `npm run oracle:preflight` manually from a one-off Render Shell session or controlled operator environment. It is read-only and must pass before activation.
 
-Give both Cron Jobs the same required backend configuration and MongoDB access. Give the publisher the reporter private key only as a protected secret. Configure `TRON_ORACLE_REPORTER_ADDRESS` to the public address derived from that key. The publisher verifies the key/address match, checks the reporter is authorized, rejects a paused oracle, requires a reporter account separate from the oracle owner, checks canonical USDT and configured factory bytecode, and re-verifies each candidate pool against its configured factory and current reserves before publication. Use one publisher Cron Job only. Do not run the publisher as a public HTTP endpoint.
+Give the observation Cron Job the required backend configuration and MongoDB access. Do not configure a reporter private key in Render for interactive publication. The wallet address submitting the update must already be authorized by the oracle contract. The app verifies the successful receipt before displaying a published status. The connected wallet pays the TRX transaction fee.
 
 Run observation collection frequently enough to maintain fresh cumulative-price snapshots, for example every 5 minutes, but do not publish until a full valid TWAP window exists. Run publication no more frequently than needed for the contract freshness policy, for example every 5 minutes after the first valid window. Use separate Render Cron Jobs or a single-instance scheduler, not multiple competing reporter instances.
 
@@ -57,4 +57,4 @@ Alert on failed observations, insufficient independent pools, failed receipts, l
 
 ## Current activation status
 
-This repository change adds a read-only preflight command. It does not deploy a contract, configure Render secrets, authorize a reporter, schedule jobs, or publish prices. Production activation remains blocked until the operator supplies and independently verifies the deployment addresses and completes the approvals above.
+This repository change adds an interactive existing-wallet signing path. It does not deploy a contract, configure Render, authorize the wallet in the contract, or publish prices automatically. The oracle must already be deployed, the existing wallet must be authorized as a reporter, and the account must have enough TRX for the transaction fee. The legacy background publisher remains separate and is not used by this flow.
