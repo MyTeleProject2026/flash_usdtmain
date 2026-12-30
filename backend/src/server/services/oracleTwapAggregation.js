@@ -35,7 +35,7 @@ export function aggregateVerifiedPoolTwaps({
     if (item?.network !== "mainnet") reason = "Observation is not from TRON Mainnet";
     else if (item?.onChainVerified !== true) reason = "Pool has no persisted on-chain verification flag";
     else if (Number(item?.marketSourceCount) < 2) reason = "Pool lacks two-provider market-data corroboration";
-    else if (!pool || !factory || !price) reason = "Pool identity, factory identity, or TWAP is invalid";
+    else if (!pool || !factory || !venue || !price) reason = "Pool, factory, venue identity, or TWAP is invalid";
     else if (seenPools.has(pool)) reason = "Duplicate pool observation";
     else if (!Number.isSafeInteger(timestamp) || age < 0 || age > maximumObservationAgeSeconds) reason = "TWAP observation is stale or from the future";
     else if (!Number.isInteger(window) || window < minimumWindowSeconds || window > maximumWindowSeconds) reason = "TWAP observation window is outside policy";
@@ -44,14 +44,14 @@ export function aggregateVerifiedPoolTwaps({
       continue;
     }
     seenPools.add(pool);
-    candidates.push({ poolAddress: pool, factoryAddress: factory, price, timestamp, window });
+    candidates.push({ poolAddress: pool, factoryAddress: factory, venue, price, timestamp, window });
   }
 
   const uniqueFactories = new Set(candidates.map(item => item.factoryAddress));
   if (candidates.length < minimumPools || uniqueFactories.size < minimumFactories) {
     return {
       eligibleForReporter: false, oracleEligible: false, medianPriceScaled: null,
-      sourceCount: uniqueFactories.size, poolCount: candidates.length,
+      sourceCount: Math.min(uniqueFactories.size, uniqueVenues.size), factoryCount: uniqueFactories.size, venueCount: uniqueVenues.size, poolCount: candidates.length,
       rejected, reason: "Insufficient fresh, verified TWAP pools from independent factory contracts"
     };
   }
@@ -73,7 +73,7 @@ export function aggregateVerifiedPoolTwaps({
   if (accepted.length < minimumPools || acceptedFactories.size < minimumFactories) {
     return {
       eligibleForReporter: false, oracleEligible: false, medianPriceScaled: null,
-      sourceCount: acceptedFactories.size, poolCount: accepted.length,
+      sourceCount: Math.min(acceptedFactories.size, acceptedVenues.size), factoryCount: acceptedFactories.size, venueCount: acceptedVenues.size, poolCount: accepted.length,
       rejected, reason: "Too few independent pools remain after median-deviation filtering"
     };
   }
@@ -82,11 +82,11 @@ export function aggregateVerifiedPoolTwaps({
   return {
     eligibleForReporter: true, oracleEligible: false,
     medianPriceScaled: acceptedMedian.toString(), priceScale: "1000000000000000000",
-    sourceCount: acceptedFactories.size, poolCount: accepted.length,
+    sourceCount: Math.min(acceptedFactories.size, acceptedVenues.size), factoryCount: acceptedFactories.size, venueCount: acceptedVenues.size, poolCount: accepted.length,
     maximumDeviationPct, observationTimestamp: Math.min(...accepted.map(item => item.timestamp)),
     minimumWindowSeconds: Math.min(...accepted.map(item => item.window)),
     pools: accepted.map(item => ({
-      poolAddress: item.poolAddress, factoryAddress: item.factoryAddress,
+      poolAddress: item.poolAddress, factoryAddress: item.factoryAddress, dex: item.venue,
       twapPriceScaled: item.price.toString(), deviationPct: item.deviationPct,
       blockTimestamp: item.timestamp, twapWindowSeconds: item.window
     })),
