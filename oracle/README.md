@@ -18,7 +18,7 @@ This contract publishes a reporter-attested market observation. It does not prov
 
 The reporter must independently verify the token address, pool identity, quote-token address, liquidity, trading activity, source independence, price deviation, and observation freshness before calling updatePrice. A token without qualifying markets must not be published.
 
-The current reporter computes a deterministic SHA-256 digest over the network, token address, quote currency, TWAP value, accepted pool and factory addresses, observation timestamps, TWAP windows, and deviations. The contract stores this digest as opaque provenance metadata. The digest is not an on-chain proof that the underlying market data is truthful; integrators must obtain the corresponding observation records and independently reproduce the digest.
+The current reporter computes a deterministic SHA-256 digest (schema v2) over the network, token address, quote currency, TWAP value, accepted pool and factory addresses, explicit DEX venue identities, observation timestamps, TWAP windows, and deviations. Digest generation fails closed unless the provenance contains at least two distinct factory addresses and two distinct venue identities. The venue identifiers are included in the digest so an auditor can reproduce exactly which operator-declared venues were counted. The contract stores this digest as opaque provenance metadata. The digest is not an on-chain proof that the underlying market data is truthful; integrators must obtain the corresponding observation records and independently reproduce the digest.
 
 ## Deployment status
 
