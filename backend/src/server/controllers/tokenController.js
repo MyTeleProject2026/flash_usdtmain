@@ -6,7 +6,7 @@ import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, getTrc20TokenInfo, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
-import { getConfiguredTokens, getTokenMarketPrice } from "../services/tokenRegistry.js";
+import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { verifyTrc20TransferEffect } from "../services/transactionEffectVerifier.js";
@@ -69,7 +69,7 @@ export const readTokenDecimals=async(contract,config,contractAddress,tokenConfig
 // User-added TRC-20 contracts may use the configured address-based market
 // quote provider. Never copy the primary token's operator-entered fixed price
 // onto another contract: only inherit live, address-specific market sources.
-export const marketPriceConfigFor = ({ tokenConfig, customToken, network, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = false }) => {
+export const marketPriceConfigFor = ({ tokenConfig, customToken, network, config = null, globalMarketSource = null, globalPriceNetwork = null, globalPriceApiUrl = null, allowGlobalOperatorPrice = false }) => {
  const networkValue = (name, fallback = "") => {
   try { return getNetworkEnvValue(name, network, fallback); }
   catch { return fallback; }
@@ -87,7 +87,10 @@ export const marketPriceConfigFor = ({ tokenConfig, customToken, network, global
   ? String(explicitTokenSource).toLowerCase()
   : inheritedMarketSource;
  const needsMarketApi = ["coingecko", "geckoterminal"].includes(String(priceSource).toLowerCase());
- const mainnet = /mainnet/i.test(String(network || "")) || /^tron$/i.test(String(network || ""));
+ const profileLabel = String(config?.networkKind || config?.networkClass || network || "").trim().toLowerCase();
+ const chainId = String(config?.chainId || "").trim().toLowerCase();
+ const mainnet = /mainnet/.test(profileLabel) || profileLabel === "tron" || profileLabel === "tron-mainnet" ||
+  chainId === "728126428" || chainId === "0x2b6653dc";
  const defaultPriceUrl = ["coingecko", "geckoterminal"].includes(priceSource)
   ? "https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}"
   : "";
@@ -197,7 +200,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  const address=resolvePublicReadAddress(req,tronWeb,req.query.address);
  const customToken=findUserCustomToken(req.user?.customTokens,contractAddress,config.network,tronWeb);
  // Resolve an exact-contract live market quote. Manual estimates are excluded.
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,config});
  const includeTokenInfo=true;
  let raw=null,dv=null,sv=tokenConfig?.symbol||customToken?.symbol||"TOKEN",nv=tokenConfig?.name||customToken?.name||"Token";
  let balanceReadError=null,decimalsReadError=null,balanceReadSource="rpc",balanceUnavailableReasonOverride=null;
@@ -256,7 +259,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  }
  // Market prices are independent of RPC balance availability; missing market data stays unavailable.
  let price;
- try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
+ try { price=await getResolvedTokenMarketPrice({contractAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config}); }
  catch(error) {
   console.warn("Token market-price lookup unavailable:", error.message);
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
@@ -269,9 +272,14 @@ export const getBalance=asyncHandler(async(req,res)=>{
   balanceReadSource:raw==null?null:balanceReadSource,
   balanceUnavailableReason:balanceUnavailableReasonOverride||balanceReadError?.providerDiagnostic?.summary|| (decimalsReadError?.providerDiagnostic?.summary??null),
   balanceProviderDiagnostic:balanceReadError||decimalsReadError||null,
-  marketPriceUsd:price.priceUsd,priceCurrency:"USD",
+  marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
+  priceCurrency:price.priceUsd!=null?"USD":price.priceUsdt!=null?"USDT":null,
   priceSource:price.source,priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
-  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd)
+  priceVerificationLevel:price.verificationLevel||"unavailable",
+  priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
+  oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),
+  usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT
  });
 });
 
@@ -282,13 +290,18 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
  const {tronWeb,config,contractAddress:verifiedAddress,tokenConfig}=await getTokenContract(contractAddress,network,{enforceAllowlist:false});
  if(!validAddress(tronWeb,verifiedAddress))return res.status(400).json({message:"Valid TRC-20 contract address required"});
  const customToken=null;
- const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network});
- const price=await getTokenMarketPrice({contractAddress:verifiedAddress,tokenConfig:priceConfig});
- res.set("Cache-Control","public, max-age=30, stale-while-revalidate=60");
+ const priceConfig=marketPriceConfigFor({tokenConfig,customToken,network:config.network,config});
+ const price=await getResolvedTokenMarketPrice({contractAddress:verifiedAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config});
+ res.set("Cache-Control","public, max-age=15, stale-while-revalidate=30");
  res.json({network:config.network,chainId:config.chainId,contractAddress:verifiedAddress,
-  currency:"USD",marketPriceUsd:price.priceUsd,source:price.source,
-  updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
-  isMarketQuote:price.priceUsd!=null});
+  currency:price.priceUsd!=null?"USD":price.priceUsdt!=null?"USDT":null,
+  marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
+  source:price.source,updatedAt:price.updatedAt,unavailableReason:price.unavailableReason||null,
+  verificationLevel:price.verificationLevel||"unavailable",
+  usdVerificationLevel:price.usdVerificationLevel||null,
+  independentSources:price.independentSources||[],poolAddress:price.poolAddress||null,
+  oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  oracleEligible:price.oracleEligible===true,isMarketQuote:price.priceUsd!=null||price.priceUsdt!=null});
 });
 
 const PUBLIC_ORACLE_ABI = [{
@@ -369,6 +382,158 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
   disclaimer: "Reporter-published market observation only. It does not prove backing, redemption, or guaranteed liquidity."
  });
 });
+
+
+/** Read only a fresh answer already published to the configured TRON oracle. */
+export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }) {
+ try {
+  if (!tronWeb || !config || !isTronMainnetConfig(config.network, config)) return null;
+  const oracleAddress = String(getNetworkEnvValue(
+   "TRON_ORACLE_CONTRACT_ADDRESS", config.network,
+   process.env.TRON_ORACLE_CONTRACT_ADDRESS || ""
+  )).trim();
+  if (!tronWeb.isAddress(oracleAddress) || !tronWeb.isAddress(tokenAddress)) return null;
+  const deployed = await tronWeb.trx.getContract(oracleAddress);
+  if (!deployed?.bytecode || /^0x?0*$/.test(String(deployed.bytecode))) return null;
+  const oracle = await tronWeb.contract(PUBLIC_ORACLE_ABI, oracleAddress);
+  const result = await oracle.getPrice(tokenAddress).call();
+  const answerRaw = String(result?.answer ?? result?.[0] ?? "0");
+  const updatedAt = Number(String(result?.updatedAt ?? result?.[1] ?? "0"));
+  const sourceCount = Number(result?.sourceCount ?? result?.[2] ?? 0);
+  const staleValue = result?.stale ?? result?.[4] ?? true;
+  const stale = staleValue === true || String(staleValue).toLowerCase() === "true";
+  const answer = BigInt(answerRaw);
+  const now = Math.floor(Date.now() / 1000);
+  const minSourcesRaw = getNetworkEnvValue("TRON_ORACLE_MIN_SOURCES", config.network, process.env.TRON_ORACLE_MIN_SOURCES || "2");
+  const maxAgeRaw = getNetworkEnvValue("TRON_ORACLE_MAX_PRICE_AGE_SECONDS", config.network, process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS || "900");
+  const minSources = Number(minSourcesRaw);
+  const maxAge = Number(maxAgeRaw);
+  if (stale || answer <= 0n || !Number.isSafeInteger(updatedAt) || updatedAt <= 0 ||
+      updatedAt > now + 30 || !Number.isInteger(minSources) || minSources < 1 ||
+      !Number.isInteger(maxAge) || maxAge < 1 || sourceCount < minSources || now - updatedAt > maxAge) return null;
+  return {
+   priceUsdt: formatOracleUnits(answerRaw), priceUsd: null,
+   source: "vexa-price-oracle", updatedAt: new Date(updatedAt * 1000).toISOString(),
+   verificationLevel: "on_chain_oracle", independentSources: ["VexaPriceOracle"],
+   quoteCurrency: "USDT", poolAddress: null, oraclePublished: true,
+   oracleEligible: false, onChainVerified: true
+  };
+ } catch {
+  return null;
+ }
+}
+
+/** Prefer cross-provider market discovery and direct on-chain pool verification. */
+export async function resolveTokenMarketPrice({
+ contractAddress, network, tokenConfig, tronWeb = null, config = null,
+ discoverFn = discoverUsdtPoolCandidates,
+ verifyFn = verifyUsdtPoolCandidatesOnChain,
+ oracleReaderFn = readPublishedOraclePrice
+}) {
+ const isMainnet = isTronMainnetConfig(network, config);
+ const marketNetwork = isMainnet ? "mainnet" : network;
+ let discoveryError = null;
+ let published = null;
+ if (isMainnet && tronWeb && config) published = await oracleReaderFn({ tronWeb, config, tokenAddress: contractAddress });
+ if (isMainnet) {
+  try {
+   const discovery = await discoverFn({ contractAddress, network: marketNetwork });
+   const corroboratedCandidates = (discovery?.pools || []).filter(pool =>
+    pool?.eligible === true && pool?.sourceAgreement === true &&
+    Array.isArray(pool.independentSources) &&
+    pool.independentSources.includes("geckoterminal") &&
+    pool.independentSources.includes("dexscreener") &&
+    Number(pool.reserveUsd) >= 10000 && Number(pool.volume24hUsd) >= 1000 &&
+    Number(pool.transactions24h) >= 5 &&
+    /^\d+(?:\.\d+)?$/.test(String(pool.marketPriceUsdt || "")) &&
+    Number(pool.marketPriceUsdt) > 0
+   );
+   const dexOnlyCandidates = (discovery?.dexOnlyPools || []).filter(pool =>
+    pool?.onChainQuoteOnly === true && pool?.eligible === true &&
+    Array.isArray(pool.independentSources) && pool.independentSources.includes("dexscreener") &&
+    Number(pool.reserveUsd) >= 10000 && Number(pool.volume24hUsd) >= 1000 &&
+    Number(pool.transactions24h) >= 5
+   );
+   const candidates = [...corroboratedCandidates, ...dexOnlyCandidates];
+   if (!candidates.length) {
+    discoveryError = discovery?.unavailableReason || "No direct TRON/USDT pool passed two-provider liquidity, activity and freshness checks";
+   } else if (!tronWeb) {
+    discoveryError = "Configured TRON provider is unavailable for direct on-chain pool verification";
+   } else {
+    const verification = await verifyFn({
+     contractAddress, network: marketNetwork, profileNetwork: config?.network || network,
+     candidatePools: candidates, tronWeb, maxPriceDeviationPct: 5
+    });
+    const verifiedPool = (verification?.pools || []).find(item => item.verified === true);
+    if (verifiedPool) {
+     const candidate = candidates.find(item => {
+      try {
+       return tronWeb.address.toHex(item.poolAddress).toLowerCase() ===
+        tronWeb.address.toHex(verifiedPool.poolAddress).toLowerCase();
+      } catch { return false; }
+     });
+     if (candidate?.onChainQuoteOnly === true) {
+      return {
+       priceUsd: null, priceUsdt: published?.priceUsdt || String(verifiedPool.onChainPriceUsdt),
+       source: published ? "vexa-price-oracle+dexscreener+tron-onchain" : "dexscreener+tron-onchain",
+       updatedAt: published?.updatedAt || verifiedPool.verifiedAt || new Date().toISOString(),
+       verificationLevel: published ? "on_chain_oracle" : "cross_verified",
+       usdVerificationLevel: "unavailable",
+       independentSources: published ? ["VexaPriceOracle", "dexscreener", "tron-onchain-pair"] : ["dexscreener", "tron-onchain-pair"],
+       quoteCurrency: "USDT", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress,
+       oraclePublished: published?.oraclePublished === true, oracleEligible: false, onChainVerified: true,
+       onChainVerification: {
+        factoryAddress: verifiedPool.factoryAddress, reserveUsdt: verifiedPool.reserveUsdt,
+        onChainPriceUsdt: verifiedPool.onChainPriceUsdt, blockNumber: verifiedPool.blockNumber,
+        verifiedAt: verifiedPool.verifiedAt
+       }
+      };
+     }
+     if (candidate) {
+      return {
+       priceUsd: String(candidate.marketPriceUsd),
+       priceUsdt: published?.priceUsdt || String(verifiedPool.onChainPriceUsdt || candidate.marketPriceUsdt),
+       source: published ? "vexa-price-oracle+geckoterminal+dexscreener+tron-onchain" : "geckoterminal+dexscreener+tron-onchain",
+       updatedAt: verifiedPool.verifiedAt || candidate.lastTradeAt || new Date().toISOString(),
+       verificationLevel: "cross_verified", usdVerificationLevel: "cross_provider",
+       independentSources: published ? ["VexaPriceOracle", "geckoterminal", "dexscreener", "tron-onchain-pair"] : ["geckoterminal", "dexscreener", "tron-onchain-pair"],
+       quoteCurrency: "USD", oracleQuoteCurrency: "USDT", poolAddress: verifiedPool.poolAddress,
+       oraclePublished: published?.oraclePublished === true, oracleEligible: false, onChainVerified: true,
+       onChainVerification: {
+        factoryAddress: verifiedPool.factoryAddress, reserveUsdt: verifiedPool.reserveUsdt,
+        onChainPriceUsdt: verifiedPool.onChainPriceUsdt, priceDeviationPct: verifiedPool.priceDeviationPct,
+        blockNumber: verifiedPool.blockNumber, verifiedAt: verifiedPool.verifiedAt
+       },
+       oraclePriceUsdt: published?.priceUsdt || null, oracleUpdatedAt: published?.updatedAt || null
+      };
+     }
+    }
+    discoveryError = verification?.reason ||
+     (verification?.pools || []).map(item => item.reason).filter(Boolean).join("; ") ||
+     "No pool passed direct factory, pair identity, reserve and price verification";
+   }
+  } catch (error) {
+   discoveryError = error?.message || "Direct TRON/USDT pool verification failed";
+  }
+ }
+ if (published) return { ...published, priceUsd: null, priceUsdt: published.priceUsdt, unavailableReason: discoveryError || null };
+ return {
+  priceUsd: null, priceUsdt: null, source: "unavailable", updatedAt: null,
+  verificationLevel: "unavailable", independentSources: [], quoteCurrency: null,
+  oracleEligible: false, oraclePublished: false, onChainVerified: false,
+  unavailableReason: discoveryError || "No direct TRON/USDT pool passed cross-provider and on-chain verification"
+ };
+}
+
+export async function getResolvedTokenMarketPrice(args) {
+ const { contractAddress, network, config } = args;
+ const key = String(contractAddress || "").trim().toLowerCase();
+ if (!key) throw new TypeError("A token contract address is required for market-price resolution");
+ return cachedProviderRead(
+  `verified-market-price:${config?.network || network}:${key}`,
+  () => resolveTokenMarketPrice(args)
+ );
+}
 
 export const getPublicMarketPools=asyncHandler(async(req,res)=>{
  const contractAddress=String(req.params.contractAddress||"").trim();
@@ -496,7 +661,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     const userCustomToken=findUserCustomToken(userTokens,contractAddress,config.network,tronWeb);
     const indexedMetadata=indexedTokenInfo.get(tronWeb.address.toHex(contractAddress).toLowerCase())||null;
     // Live address-based market quotes are inherited; manual estimates are excluded.
-    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network});
+    const priceConfig=marketPriceConfigFor({tokenConfig,customToken:userCustomToken,network:config.network,config});
     if(!validAddress(tronWeb,walletAddress)){
      const error=new Error("Valid TRON wallet address required");
      error.status=400;
@@ -525,18 +690,24 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     if(!Number.isInteger(decimals)||decimals<0||decimals>30)throw new Error("Contract returned invalid token decimals");
     const mismatch=tokenConfig?.decimals!=null&&Number(tokenConfig.decimals)!==decimals;
     let price;
-    try { price=await getTokenMarketPrice({contractAddress,tokenConfig:priceConfig}); }
+    try { price=await getResolvedTokenMarketPrice({contractAddress,network:config.network,tokenConfig:priceConfig,tronWeb,config}); }
     catch(error) {
      console.warn("Token market-price lookup unavailable:", error.message);
      price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
     }
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
-     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,
+     decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
+     priceCurrency:price.priceUsd!=null?"USD":price.priceUsdt!=null?"USDT":null,
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
+     priceVerificationLevel:price.verificationLevel||"unavailable",
+     priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
+     oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
      rawBalance:balanceResult.raw.toString(),balance:formatUnits(balanceResult.raw,decimals),
      balanceReadSource:balanceResult.source,
-     balanceAvailable:true,available:true,usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd)
+     balanceAvailable:true,available:true,
+     usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd),
+     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
