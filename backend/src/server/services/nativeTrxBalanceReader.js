@@ -5,7 +5,16 @@
  * account-balance routes.
  */
 export function resolveNativeBalanceRestUrl(config = {}) {
-  return String(config.apiUrl || "").trim();
+  const value = String(config.apiUrl || "").trim();
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    // SwiftNodes exposes TRON RPC at /rpc/tron, not the TronGrid-style
+    // GET /v1/accounts/{address} REST API used by this fallback.
+    if (url.hostname.toLowerCase() === "rpc.swiftnodes.io" &&
+        /^\/rpc\/(?:tron|tron-evm)(?:\/|$)/i.test(url.pathname)) return "";
+  } catch {}
+  return value;
 }
 
 /**
