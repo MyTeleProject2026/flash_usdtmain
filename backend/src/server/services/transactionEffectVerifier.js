@@ -69,3 +69,39 @@ export function verifyTrc20TransferEffect({
     reason: "The confirmed receipt did not contain the exact expected TRC-20 Transfer event from the configured token contract"
   };
 }
+
+
+/**
+ * Verify the exact native TRX TransferContract included in the solidified
+ * transaction. A successful receipt does not prove the intended recipient or
+ * SUN amount without checking the transaction payload itself.
+ */
+export function verifyNativeTrxTransferEffect({ transaction, web, signerAddress, recipientAddress, amountSun }) {
+  const contracts = transaction?.raw_data?.contract;
+  if (!Array.isArray(contracts) || contracts.length !== 1 || contracts[0]?.type !== "TransferContract") {
+    return { verified: false, reason: "Confirmed transaction is not a single native TRX TransferContract" };
+  }
+  const value = contracts[0]?.parameter?.value || {};
+  const expectedSender = normalizedAddress(signerAddress, web);
+  const actualSender = normalizedAddress(value.owner_address, web);
+  const expectedRecipient = normalizedAddress(recipientAddress, web);
+  const actualRecipient = normalizedAddress(value.to_address, web);
+  let expectedAmount, actualAmount;
+  try {
+    expectedAmount = BigInt(String(amountSun));
+    actualAmount = BigInt(String(value.amount));
+    if (expectedAmount <= 0n || actualAmount <= 0n) throw new Error("non-positive");
+  } catch {
+    return { verified: false, reason: "Prepared or confirmed native TRX amount is missing or invalid" };
+  }
+  if (!expectedSender || !actualSender || actualSender !== expectedSender) {
+    return { verified: false, reason: "Confirmed native TRX sender does not match the prepared wallet" };
+  }
+  if (!expectedRecipient || !actualRecipient || actualRecipient !== expectedRecipient) {
+    return { verified: false, reason: "Confirmed native TRX recipient does not match the prepared recipient" };
+  }
+  if (actualAmount !== expectedAmount) {
+    return { verified: false, reason: "Confirmed native TRX amount does not match the prepared SUN amount" };
+  }
+  return { verified: true, amountSun: actualAmount.toString(), recipientAddress };
+}
