@@ -19,11 +19,37 @@ test("creates deterministic 32-byte provenance digest", () => {
     priceScaled: "1000000000000000000",
     observationTimestamp: 2000000000,
     pools: [
-      { poolAddress: "TPoolB", factoryAddress: "TFactoryB", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 },
-      { poolAddress: "TPoolA", factoryAddress: "TFactoryA", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 }
+      { poolAddress: "TPoolB", factoryAddress: "TFactoryB", dex: "venue-b", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 },
+      { poolAddress: "TPoolA", factoryAddress: "TFactoryA", dex: "venue-a", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 }
     ]
   };
   const digest = buildOracleProvenanceDigest(input);
   assert.match(digest, /^0x[0-9a-f]{64}$/);
   assert.equal(digest, buildOracleProvenanceDigest({ ...input, pools: [...input.pools].reverse() }));
+});
+
+test("provenance digest requires distinct configured DEX venues", () => {
+  const input = {
+    tokenAddress: "TToken",
+    priceScaled: "1000000000000000000",
+    observationTimestamp: 2000000000,
+    pools: [
+      { poolAddress: "TPoolA", factoryAddress: "TFactoryA", dex: "same-venue", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 },
+      { poolAddress: "TPoolB", factoryAddress: "TFactoryB", dex: "same-venue", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 }
+    ]
+  };
+  assert.throws(() => buildOracleProvenanceDigest(input), /distinct factories and DEX venues/);
+});
+
+test("provenance digest requires a venue identity for every pool", () => {
+  const input = {
+    tokenAddress: "TToken",
+    priceScaled: "1000000000000000000",
+    observationTimestamp: 2000000000,
+    pools: [
+      { poolAddress: "TPoolA", factoryAddress: "TFactoryA", dex: "venue-a", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 },
+      { poolAddress: "TPoolB", factoryAddress: "TFactoryB", dex: "", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 }
+    ]
+  };
+  assert.throws(() => buildOracleProvenanceDigest(input), /distinct factories and DEX venues/);
 });
