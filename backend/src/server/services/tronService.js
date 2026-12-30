@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { createProviderReadCache } from "./providerReadCache.js";
 
 const serviceDirectory = path.dirname(fileURLToPath(import.meta.url));
 const tokenDevArtifactsDirectory = path.resolve(serviceDirectory, "../../../../token_dev/build/contracts");
@@ -626,7 +627,7 @@ async function readHistoryJson(response, source) {
     const error = new Error(`TRON ${source} history API returned HTTP ${response.status} (${contentType})`);
     // Preserve provider throttling so clients can back off instead of treating
     // HTTP 429 as an indistinguishable gateway failure.
-    error.status = response.status === 429 ? 429 : 502;
+    error.status = [401, 403, 429].includes(response.status) ? response.status : 502;
     error.upstreamStatus = response.status;
     error.expose = true;
     if (response.status === 401 || response.status === 403) {
@@ -657,13 +658,16 @@ async function readHistoryJson(response, source) {
 const accountTokenHoldingsCache = new Map();
 const ACCOUNT_TOKEN_HOLDINGS_CACHE_TTL_MS = 20_000;
 const ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES = 500;
+const accountTokenHoldingsProviderRead = createProviderReadCache({
+  successTtlMs: 0, failureCooldownMs: 2_000, maxFailureCooldownMs: 30_000
+});
 
 /**
  * Discover the TRC-20 contracts with non-zero balances for one account.
  * TronGrid's indexed account endpoint returns the current TRC-20 holdings
  * keyed by contract address, so no per-token Render registry is required.
  */
-export async function getAccountTokenHoldings(address, networkOverride = null) {
+async function loadAccountTokenHoldings(address, networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
   const tronWeb = getTronWeb(config.network);
   if (!tronWeb.isAddress(address)) {
@@ -793,6 +797,37 @@ export async function getAccountTokenHoldings(address, networkOverride = null) {
   return value;
 }
 
+
+/**
+ * Coalesce concurrent holdings refreshes and cool down transient provider errors.
+ * The existing 20-second map remains the successful-result cache.
+ */
+export async function getAccountTokenHoldings(address, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  const tronWeb = getTronWeb(config.network);
+  if (!tronWeb.isAddress(address)) {
+    const error = new Error("Valid TRON address required");
+    error.status = 400;
+    throw error;
+  }
+  const providerBase = config.historyApiUrl || config.apiUrl;
+  if (!providerBase) {
+    const error = new Error("A TRONGrid-compatible REST account API URL is required for automatic TRC-20 holdings discovery");
+    error.status = 503;
+    throw error;
+  }
+  const headers = getProviderHeaders(config.network, providerBase, "history");
+  const headerName = Object.keys(headers)[0] || "";
+  const credentialFingerprint = headerName
+    ? createHash("sha256").update(String(headers[headerName])).digest("hex")
+    : "anonymous";
+  const cacheKey = JSON.stringify([
+    "trc20-holdings", config.network, providerBase.toLowerCase(),
+    address.toLowerCase(), headerName.toLowerCase(), credentialFingerprint
+  ]);
+  return accountTokenHoldingsProviderRead(cacheKey, () => loadAccountTokenHoldings(address, networkOverride));
+}
+
 /**
  * Read verified TRC-20 metadata from TronGrid's indexed contract-info API.
  * This is a read-only fallback for periods when constant-call RPC is
@@ -837,8 +872,50 @@ export async function getTrc20TokenInfo(contractAddresses, networkOverride = nul
 const historyCache = new Map();
 const HISTORY_CACHE_TTL_MS = 20_000;
 const HISTORY_CACHE_MAX_ENTRIES = 250;
+const historyProviderRead = createProviderReadCache({
+  successTtlMs: 0, failureCooldownMs: 2_000, maxFailureCooldownMs: 30_000
+});
 
+
+/**
+ * Coalesce identical history reads and cool down transient provider failures.
+ * Successful results remain in historyCache; partial results are not cached.
+ */
 export async function getAccountHistory(address, limit = 20, networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  const tronWeb = getTronWeb(config.network);
+  if (!tronWeb.isAddress(address)) {
+    const error = new Error("Valid TRON address required");
+    error.status = 400;
+    throw error;
+  }
+  if (!config.historyApiUrl) {
+    const error = new Error("TRON_HISTORY_API_URL (or the legacy TRON_API_URL) must be configured in Render to enable transaction history");
+    error.status = 503;
+    throw error;
+  }
+  const endpoint = new URL(config.historyApiUrl);
+  if (endpoint.hostname.toLowerCase() === "rpc.swiftnodes.io" &&
+      /^\/rpc\/(?:tron|tron-evm)(?:\/|$)/i.test(endpoint.pathname)) {
+    const error = new Error("SwiftNodes provides TRON RPC, not the TronGrid-compatible /v1 account-history API. Configure TRON_HISTORY_API_URL with a separate indexed TRON REST history provider.");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
+  const headers = getProviderHeaders(config.network, config.historyApiUrl, "history");
+  const headerName = Object.keys(headers)[0] || "";
+  const credentialFingerprint = headerName
+    ? createHash("sha256").update(String(headers[headerName])).digest("hex")
+    : "anonymous";
+  const cacheKey = JSON.stringify([
+    "account-history", config.network, config.historyApiUrl.toLowerCase(),
+    address.toLowerCase(), safeLimit, headerName.toLowerCase(), credentialFingerprint
+  ]);
+  return historyProviderRead(cacheKey, () => loadAccountHistory(address, limit, networkOverride));
+}
+
+async function loadAccountHistory(address, limit = 20, networkOverride = null) {
   const config = getNetworkConfig(networkOverride), tronWeb = getTronWeb(config.network);
   if (!tronWeb.isAddress(address)) {
     const error = new Error("Valid TRON address required");
@@ -893,15 +970,16 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
   if (!native) warnings.push({ source: "native", message: results[0].reason?.message || "Native history is unavailable" });
   if (!trc20) warnings.push({ source: "trc20", message: results[1].reason?.message || "TRC-20 history is unavailable" });
   if (!native && !trc20) {
-    const rateLimited = results
-      .map(result => result.status === "rejected" ? result.reason : null)
-      .find(reason => reason?.status === 429);
+    const failures = results.map(result => result.status === "rejected" ? result.reason : null).filter(Boolean);
+    const rateLimited = failures.find(reason => Number(reason?.status) === 429);
+    const authenticationFailure = failures.find(reason => [401, 403].includes(Number(reason?.status)));
     const error = new Error(`Both TRON history endpoints failed. Check TRON_HISTORY_API_URL for the selected network. ${warnings.map(x => x.message).join("; ")}`);
     // Preserve provider throttling so the API client can back off instead of
     // turning an upstream 429 into a misleading gateway error.
-    error.status = rateLimited ? 429 : 502;
+    error.status = rateLimited ? 429 : authenticationFailure ? authenticationFailure.status : 502;
     error.expose = true;
     error.retryAfter = rateLimited?.retryAfter || null;
+    if (authenticationFailure) error.message = authenticationFailure.message;
     throw error;
   }
   const value = {
