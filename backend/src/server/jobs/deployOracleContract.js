@@ -24,13 +24,14 @@ async function main() {
   const network = String(config.network || "").trim().toLowerCase();
   const privateKey = required(process.env.TRON_ORACLE_DEPLOYER_PRIVATE_KEY,
     "TRON_ORACLE_DEPLOYER_PRIVATE_KEY (local-only; never put this in Render)");
-  const artifactPath = path.resolve(required(process.env.TRON_ORACLE_ARTIFACT_PATH,
-    "TRON_ORACLE_ARTIFACT_PATH"));
+  const artifactPath = path.resolve(String(process.env.TRON_ORACLE_ARTIFACT_PATH ||
+    "../token_dev/build/contracts/VexaPriceOracle.json").trim());
   const artifact = JSON.parse(await readFile(artifactPath, "utf8"));
   const abi = artifact.abi;
   const bytecode = String(artifact.bytecode || artifact.evm?.bytecode?.object || "")
     .replace(/^0x/i, "").trim();
-  if (!Array.isArray(abi) || !bytecode || !/^(?:[0-9a-f]{2})+$/i.test(bytecode)) {
+  if ((artifact.contractName && artifact.contractName !== "VexaPriceOracle") ||
+      !Array.isArray(abi) || !bytecode || !/^(?:[0-9a-f]{2})+$/i.test(bytecode)) {
     throw new Error("Artifact must contain a valid ABI and non-empty compiled EVM bytecode");
   }
   const constructor = abi.find(item => item?.type === "constructor");
