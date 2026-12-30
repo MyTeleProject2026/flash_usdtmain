@@ -436,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
+    :_formatUsd(usdValue??fallbackUsdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null||fallbackUsdValue!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
   final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
   final reserveVerifiedPrice=priceVerificationLevel=='on_chain_reserve_verified';
@@ -671,7 +671,9 @@ class _HomeScreenState extends State<HomeScreen>{
                       ? _formatPrice(marketPriceUsdt)+' USDT'
                       : (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable'),
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                  if(crossVerifiedPrice)
+                  if(fallbackValuation!=null)
+               Padding(padding:const EdgeInsets.only(top:3),child:Text('Estimated only · ${fallbackValuation['source']??'USDT reference'} · not a verified market price or redemption value',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9))),
+             if(crossVerifiedPrice)
                     const Text('GeckoTerminal + DEX Screener + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                   if(reserveVerifiedPrice)
                     const Text('DEX Screener + verified on-chain USDT reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
@@ -679,7 +681,7 @@ class _HomeScreenState extends State<HomeScreen>{
                     const Text('Published on-chain oracle quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
               ])),
-            if (_token != null && !hasMarketPrice) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if (_token != null && !hasAnyValuation) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -742,7 +744,7 @@ if (_tokenBalances.isNotEmpty) ...[
                       Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null && item['usdtValue']==null && item['balanceAvailable']!=true && (item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null))
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
-                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&error==null)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['estimatedUsdValue']==null&&error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                   ]),
                 ]),
