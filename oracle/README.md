@@ -111,6 +111,23 @@ This worker is an observation-collection milestone, not a completed oracle repor
 
 ## Multi-pool TWAP aggregation policy
 
+### Market-price API and factory configuration
+
+For TRON, the default `TRON_TOKEN_PRICE_API_URL` is the GeckoTerminal address-based endpoint:
+
+```env
+TRON_TOKEN_PRICE_ENABLED=true
+TRON_TOKEN_PRICE_SOURCE=geckoterminal
+TRON_TOKEN_PRICE_NETWORK=tron
+TRON_TOKEN_PRICE_API_URL=https://api.geckoterminal.com/api/v2/simple/networks/{network}/token_price/{addresses}
+```
+
+This is not a Tether-operated price API. It requests a quote for the exact token contract address. A token that happens to use the symbol `USDT` must not inherit the canonical Tether contract's quote.
+
+Market-data APIs identify candidate pools; they are not a trusted source of DEX factory addresses. Configure only independently verified V2-compatible factory contracts in `TRON_DEX_FACTORY_ADDRESSES_JSON`. The backend checks factory bytecode and calls `getPair(token, canonical USDT)` directly on the configured TRON RPC. Do not copy a factory address from an aggregator response and treat it as trusted without checking the DEX's official deployment documentation and on-chain contract.
+
+A per-user custom-token fallback such as `fallbackPriceUsdt=1` is an informational 1:1 USDT-per-token assumption. It is shown separately from the market quote, converted using a live USDT/USD reference where available, and never marked as a verified market price or redeemable USDT.
+
 The backend now includes a pure reporter-readiness filter at `backend/src/server/services/oracleTwapAggregation.js`. It accepts only persisted Mainnet observations marked as on-chain verified and carrying two-provider market-data corroboration. It rejects stale/future observations, invalid TWAP windows, duplicate pools, and pools whose TWAP deviates more than the configured median threshold. It requires at least two distinct factory contract addresses, two distinct configured DEX venue identifiers (`dex` / `dexId`), and two surviving pools before returning `eligibleForReporter: true`. A second factory address carrying the same venue identifier does not increase the independent source count. Venue identifiers must be configured by the operator only after independently verifying that the venues have separate control and do not share the same underlying pool/liquidity source; unique strings alone are not proof of independence.
 
 The aggregator returns a median price scaled by 1e18 plus the accepted pool/factory provenance. It deliberately returns `oracleEligible: false`: it is not connected to a signer or the Solidity contract, and two distinct factory addresses do not by themselves prove economic independence. Before publication, a reviewer must validate the venues, factory ownership, pool liquidity/depth, provider overlap, and the reporter's key custody and operational controls. The aggregator now fails closed when venue identity is missing or when multiple factories claim the same configured venue.
