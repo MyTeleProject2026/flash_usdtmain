@@ -502,8 +502,19 @@ class authprovider with ChangeNotifier {
 
   /// Signs and broadcasts only after the UI has shown the prepared transaction
   /// details and the user explicitly approves the wallet action.
+  Future<Map<String, dynamic>> prepareOracleReporterAuthorization() async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    return _request('POST', '/api/token/oracle/reporter/authorize/prepare', body: const {});
+  }
+
   Future<Map<String, dynamic>> signAndBroadcastOraclePrice(
     Map<String, dynamic> prepared,
+  ) => signAndBroadcastOracleTransaction(prepared,
+    methodName: 'Publish verified VexaWallet oracle price');
+
+  Future<Map<String, dynamic>> signAndBroadcastOracleTransaction(
+    Map<String, dynamic> prepared, {required String methodName}
   ) async {
     if (_token == null) throw Exception('Please sign in first.');
     final address = _walletAddress;
@@ -538,7 +549,7 @@ class authprovider with ChangeNotifier {
       'transaction': transaction,
       'signedTransaction': signed,
       'loginAddress': address,
-      'method': 'Publish verified VexaWallet oracle price',
+      'method': methodName,
       'localSigning': true,
     });
     await _request('POST', '/api/token/transactions/$txId/broadcast',
