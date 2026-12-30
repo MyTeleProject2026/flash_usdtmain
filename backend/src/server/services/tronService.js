@@ -850,6 +850,15 @@ export async function getAccountHistory(address, limit = 20, networkOverride = n
     error.status = 503;
     throw error;
   }
+  let historyEndpoint;
+  try { historyEndpoint = new URL(config.historyApiUrl); } catch {}
+  if (historyEndpoint?.hostname.toLowerCase() === "rpc.swiftnodes.io" &&
+      /^\/rpc\/(?:tron|tron-evm)(?:\/|$)/i.test(historyEndpoint.pathname)) {
+    const error = new Error("SwiftNodes provides TRON RPC, not the TronGrid-compatible /v1 account-history API. Configure TRON_HISTORY_API_URL with a separate indexed TRON REST history provider.");
+    error.status = 503;
+    error.expose = true;
+    throw error;
+  }
   const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 50));
   const historyHeaders = getProviderHeaders(config.network, config.historyApiUrl, "history");
   const historyHeaderName = Object.keys(historyHeaders)[0] || "";
