@@ -1,4 +1,14 @@
 /**
+ * Native balance REST reads must use TRON_API_URL, which is the configured
+ * REST node endpoint. TRON_HISTORY_API_URL is reserved for indexed history
+ * and holdings endpoints; it may point at a provider that does not expose
+ * account-balance routes.
+ */
+export function resolveNativeBalanceRestUrl(config = {}) {
+  return String(config.apiUrl || "").trim();
+}
+
+/**
  * Read native TRX balance using the configured RPC first, then the network's
  * configured REST account endpoint when RPC is unavailable.
  * Provider errors are never converted into zero. A successful account query
