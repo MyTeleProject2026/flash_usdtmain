@@ -140,3 +140,52 @@ test("preserves HTTP 429 and Retry-After when native RPC and REST reads both fai
   assert.equal(rpcCalls, 2);
   assert.equal(restCalls, 2);
 });
+
+
+test("preserves RPC HTTP 429 and Retry-After when no REST fallback exists", async () => {
+  const { createProviderReadCache } = await import("../src/server/services/providerReadCache.js");
+  let time = 1_000;
+  let rpcCalls = 0;
+  const cache = createProviderReadCache({
+    failureCooldownMs: 1_000,
+    maxFailureCooldownMs: 10_000,
+    now: () => time
+  });
+  const load = () => readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => {
+      rpcCalls += 1;
+      const error = new Error("rate limited");
+      error.status = 429;
+      error.retryAfter = "5";
+      throw error;
+    },
+    restApiUrl: ""
+  });
+  await assert.rejects(cache("native:no-rest:TAddress", load), error => {
+    assert.equal(error.status, 429);
+    assert.equal(error.retryAfter, "5");
+    return true;
+  });
+  await assert.rejects(cache("native:no-rest:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 1, "the cooldown must prevent another RPC call before Retry-After expires");
+  time += 5_001;
+  await assert.rejects(cache("native:no-rest:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 2);
+});
+
+test("prefers an RPC 429 Retry-After when the REST fallback fails with a different status", async () => {
+  const rpcError = Object.assign(new Error("RPC rate limited"), { status: 429, retryAfter: "7" });
+  await assert.rejects(readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => { throw rpcError; },
+    restApiUrl: "https://api.trongrid.io",
+    fetchImpl: async () => jsonResponse({ message: "method not allowed" }, 405)
+  }), error => {
+    assert.equal(error.status, 429);
+    assert.equal(error.retryAfter, "7");
+    assert.equal(error.rpcCause, rpcError);
+    assert.equal(error.restCause.status, 405);
+    return true;
+  });
+});
