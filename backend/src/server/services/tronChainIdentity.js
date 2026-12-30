@@ -28,9 +28,10 @@ function resolveJsonRpcEndpoint({ rpcUrl, jsonRpcUrl }) {
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
     throw new Error("TRON JSON-RPC URL must use HTTPS without embedded credentials, query strings, or fragments");
   }
-  if (!jsonRpcUrl && !/\/jsonrpc\/?$/i.test(endpoint.pathname)) {
-    const basePath = endpoint.pathname.replace(/\/+$/, "");
-    endpoint.pathname = `${basePath}/jsonrpc`;
+  // Bare provider hosts use TronGrid-style /jsonrpc. A non-root path is
+  // already the provider-specific RPC endpoint and must be preserved exactly.
+  if (!jsonRpcUrl && (!endpoint.pathname || endpoint.pathname === "/")) {
+    endpoint.pathname = "/jsonrpc";
   }
   return endpoint;
 }
