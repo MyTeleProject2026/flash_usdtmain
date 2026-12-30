@@ -85,12 +85,12 @@ function parseFactories(raw, network, web) {
     if (!entry || typeof entry !== "object" ||
         String(entry.network || "").toLowerCase() !== String(network).toLowerCase()) continue;
     const factoryAddress = String(entry.factoryAddress || "").trim();
-    if (!web.isAddress(factoryAddress) || (entry.dexId && typeof entry.dexId !== "string")) continue;
+    if (!web.isAddress(factoryAddress) || typeof entry.dexId !== "string" || !entry.dexId.trim()) continue;
     const key = addressKey(web, factoryAddress);
     if (!key || unique.has(key)) continue;
     unique.set(key, {
       network: String(entry.network), factoryAddress,
-      dexId: String(entry.dexId || "").trim().toLowerCase()
+      dexId: String(entry.dexId).trim().toLowerCase()
     });
   }
   return [...unique.values()];
@@ -225,7 +225,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const block = await tronWeb.trx.getCurrentBlock().catch(() => null);
         return {
           poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
-          dex: factoryConfig.dexId || candidateDex || null, verified: true,
+          dex: factoryConfig.dexId, verified: true,
           token0: String(token0Raw), token1: String(token1Raw),
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
           reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: formatScaled(reserveUsdt, usdtDecimals),
