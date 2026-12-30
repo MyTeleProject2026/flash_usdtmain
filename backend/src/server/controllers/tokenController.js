@@ -12,7 +12,7 @@ import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js
 import { verifyTrc20TransferEffect, verifyNativeTrxTransferEffect } from "../services/transactionEffectVerifier.js";
 import { quoteVexaSwap, buildUnsignedVexaSwap, verifyVexaSwapOutput, getVexaSwapPoolInfo, buildUnsignedVexaPoolCreation, buildUnsignedVexaAddLiquidity, buildUnsignedVexaRemoveLiquidity } from "../services/vexaSwapService.js";
 import { createProviderReadCache } from "../services/providerReadCache.js";
-import { readNativeTrxBalance } from "../services/nativeTrxBalanceReader.js";
+import { readNativeTrxBalance, resolveNativeBalanceRestUrl } from "../services/nativeTrxBalanceReader.js";
 // The dashboard may expose interactive oracle actions only for an explicitly
 // configured TRON Mainnet profile. The publication service independently
 // verifies the RPC chain identity before preparing any transaction.
@@ -26,7 +26,7 @@ const isTronMainnetConfig = (network, config = {}) => {
 };
 // Coalesce duplicate reads and cool down transient provider failures (429/5xx).
 const cachedProviderRead=createProviderReadCache({successTtlMs:15000,failureCooldownMs:2000,maxFailureCooldownMs:30000,maxEntries:500});
-export const nativeBalanceRestUrl=config=>config.historyApiUrl||config.apiUrl;
+export const nativeBalanceRestUrl=resolveNativeBalanceRestUrl;
 export const readFailureDiagnostics=(error,config,operation,fallbackEndpoint=config.apiUrl)=>{
  const primaryError=error?.rpcCause||error;
  const fallbackError=error?.fallbackCause||null;
