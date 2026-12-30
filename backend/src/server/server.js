@@ -9,6 +9,7 @@ import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
 import { getNetworkConfig } from "./services/tronService.js";
+import { runTransactionReconciliation } from "./jobs/reconcileTransactions.js";
 
 const app = express();
 const port = Number(process.env.PORT);
@@ -43,14 +44,30 @@ app.use(errorHandler);
 
 let httpServer;
 let shuttingDown = false;
+let reconciliationTimer = null;
+let reconciliationRunning = false;
+async function runReconciliationTick() {
+  if (!isReady || shuttingDown || reconciliationRunning) return;
+  reconciliationRunning = true;
+  try {
+    const stats = await runTransactionReconciliation();
+    if (stats.scanned > 0) console.log(JSON.stringify({ event: "transaction_reconciliation_tick", ...stats }));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "transaction_reconciliation_tick_failed", message: error.message || "Unknown error" }));
+  } finally {
+    reconciliationRunning = false;
+  }
+}
 
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}; gracefully shutting down HTTP server`);
+  if (reconciliationTimer) clearInterval(reconciliationTimer);
   if (httpServer) {
     await new Promise(resolve => httpServer.close(resolve));
   }
+  while (reconciliationRunning) await new Promise(resolve => setTimeout(resolve, 100));
   try {
     await mongoose.disconnect();
     console.log("MongoDB disconnected; shutdown complete");
@@ -87,6 +104,12 @@ async function initializeApplication() {
   await PreparedTransaction.createIndexes();
   isReady = true;
   console.log("Startup complete; API is ready");
+  // Reconcile accepted/ambiguous broadcasts and solidified receipts continuously.
+  // The job never accesses wallet keys and fails closed when chain/effect proof is absent.
+  void runReconciliationTick();
+  reconciliationTimer = setInterval(() => { void runReconciliationTick(); }, 60_000);
+  reconciliationTimer.unref?.();
+  console.log("Transaction reconciliation worker scheduled (60-second interval)");
 }
 
 // Bind the HTTP port before database initialization so Render can detect the

@@ -91,9 +91,15 @@ export async function broadcastSignedTransaction({ transaction, prepared, web, n
     throw error;
   }
   if (!result?.result) {
-    const error = new Error("TRON node rejected the signed transaction");
+    const providerCode = String(result?.code || "BROADCAST_REJECTED").toUpperCase();
+    const error = new Error(providerCode === "DUP_TRANSACTION_ERROR"
+      ? "TRON node reports this transaction ID already exists; reconcile its chain status before retrying"
+      : "TRON node rejected the signed transaction");
     error.status = 502;
-    error.providerCode = String(result?.code || "BROADCAST_REJECTED");
+    error.providerCode = providerCode;
+    // A duplicate-ID response is not proof of failure: the original attempt
+    // may already be in the node pool. Keep it ambiguous for txID reconciliation.
+    if (providerCode === "DUP_TRANSACTION_ERROR") error.broadcastOutcomeUnknown = true;
     throw error;
   }
   const returnedId = String(result.txid || result.transaction?.txID || validated.txID).toLowerCase();
