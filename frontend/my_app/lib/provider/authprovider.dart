@@ -289,8 +289,8 @@ class authprovider with ChangeNotifier {
     if (explicitPrice != null && explicitPrice.isNotEmpty) {
       body['priceUsd'] = explicitPrice;
     }
-    final fallbackUsdt = fallbackPriceUsdt?.trim();
-    if (fallbackUsdt != null && fallbackUsdt.isNotEmpty) body['fallbackPriceUsdt'] = fallbackUsdt;
+    // Send an empty value too, so users can clear an existing per-contract estimate.
+    body['fallbackPriceUsdt'] = fallbackPriceUsdt?.trim() ?? '';
     final response = await _request('POST', '/api/token/tokens', body: body);
     final metadata = response['token'] is Map
         ? Map<String, dynamic>.from(response['token'] as Map)
