@@ -169,7 +169,7 @@ export const calculateFallbackValuation = ({
  if (rawBalance == null || !Number.isInteger(Number(decimals)) ||
      Number(decimals) < 0 || Number(decimals) > 30) return null;
  const parse = value => {
-  const match = /^(\\d+)(?:\\.(\\d{1,18}))?$/.exec(String(value ?? "").trim());
+  const match = /^(\d+)(?:\.(\d{1,18}))?$/.exec(String(value ?? "").trim());
   if (!match) return null;
   const fraction = match[2] || "";
   return { units: BigInt(match[1] + fraction), digits: fraction.length };
@@ -200,8 +200,8 @@ export const calculateFallbackValuation = ({
   status: marketQuote ? "on-chain-usdt-quote-converted-estimate" : "configured-fallback-estimate"
  };
 };
-const resolveFallbackTokenValuation = async ({ rawBalance, decimals, network, price, customToken }) => {
- if (!isTronMainnetConfig(network) || rawBalance == null || decimals == null || price?.priceUsd != null) return null;
+const resolveFallbackTokenValuation = async ({ rawBalance, decimals, network, config, price, customToken }) => {
+ if (!isTronMainnetConfig(network, config) || rawBalance == null || decimals == null || price?.priceUsd != null) return null;
  const marketQuote = price?.priceUsdt != null && String(price.priceUsdt).trim() !== "";
  const tokenUsdtAssumption = marketQuote ? price.priceUsdt : customToken?.fallbackPriceUsdt;
  if (!tokenUsdtAssumption) return null;
@@ -329,7 +329,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
  }
  let fallbackValuation=null;
   try {
-   fallbackValuation=await resolveFallbackTokenValuation({rawBalance:raw,decimals,network:config.network,price,customToken});
+   fallbackValuation=await resolveFallbackTokenValuation({rawBalance:raw,decimals,network:config.network,config,price,customToken});
   } catch(error) {
    console.warn("USDT reference valuation unavailable:",error.message);
   }
@@ -767,7 +767,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     let fallbackValuation=null;
     try {
      fallbackValuation=await resolveFallbackTokenValuation({
-      rawBalance:balanceResult.raw,decimals,network:config.network,price,customToken:userCustomToken
+      rawBalance:balanceResult.raw,decimals,network:config.network,config,price,customToken:userCustomToken
      });
     } catch(error) {
      console.warn("USDT reference valuation unavailable for token registry:",error.message);
