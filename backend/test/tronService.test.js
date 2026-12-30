@@ -742,3 +742,49 @@ test("cools down fully failed transaction history reads while preserving 429", a
     assert.equal(calls, 2, "native and TRC-20 provider calls should not repeat during cooldown");
   } finally { globalThis.fetch = oldFetch; }
 }));
+
+
+test("coalesces concurrent TRC-20 metadata reads for the same contract batch", async () => withEnvAsync({
+  ...base, TRON_HISTORY_API_URL: "https://metadata-coalesce.operator.example/v1"
+}, async () => {
+  const oldFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return {
+      ok: true, status: 200,
+      headers: { get: name => String(name).toLowerCase() === "content-type" ? "application/json" : null },
+      text: async () => JSON.stringify({ data: [] })
+    };
+  };
+  try {
+    const contract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+    await Promise.all([getTrc20TokenInfo([contract]), getTrc20TokenInfo([contract])]);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = oldFetch; }
+}));
+
+test("cools down TRC-20 metadata provider HTTP 429 responses", async () => withEnvAsync({
+  ...base, TRON_HISTORY_API_URL: "https://metadata-429.operator.example/v1"
+}, async () => {
+  const oldFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return {
+      ok: false, status: 429,
+      headers: { get: name => {
+        const key = String(name).toLowerCase();
+        return key === "content-type" ? "application/json" : key === "retry-after" ? "3" : null;
+      }},
+      text: async () => "{}"
+    };
+  };
+  try {
+    const contract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+    await assert.rejects(getTrc20TokenInfo([contract]), error => error.status === 429);
+    await assert.rejects(getTrc20TokenInfo([contract]), error => error.status === 429);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = oldFetch; }
+}));

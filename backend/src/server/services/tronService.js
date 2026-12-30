@@ -658,6 +658,9 @@ async function readHistoryJson(response, source) {
 const accountTokenHoldingsCache = new Map();
 const ACCOUNT_TOKEN_HOLDINGS_CACHE_TTL_MS = 20_000;
 const ACCOUNT_TOKEN_HOLDINGS_CACHE_MAX_ENTRIES = 500;
+const trc20MetadataProviderRead = createProviderReadCache({
+  successTtlMs: 0, failureCooldownMs: 2_000, maxFailureCooldownMs: 30_000
+});
 const accountTokenHoldingsProviderRead = createProviderReadCache({
   successTtlMs: 0, failureCooldownMs: 2_000, maxFailureCooldownMs: 30_000
 });
@@ -843,16 +846,28 @@ export async function getTrc20TokenInfo(contractAddresses, networkOverride = nul
     .filter(value => tronWeb.isAddress(value)))];
   const result = new Map();
   const base = stripTrailingSlashes(providerBase).replace(/\/v1$/i, "");
-  const headers = { Accept: "application/json", ...getProviderHeaders(config.network, providerBase, "history") };
+  const providerHeaders = getProviderHeaders(config.network, providerBase, "history");
+  const headers = { Accept: "application/json", ...providerHeaders };
+  const headerName = Object.keys(providerHeaders)[0] || "";
+  const credentialFingerprint = headerName
+    ? createHash("sha256").update(String(providerHeaders[headerName])).digest("hex")
+    : "anonymous";
   for (let offset = 0; offset < addresses.length; offset += 20) {
     const batch = addresses.slice(offset, offset + 20);
-    const url = new URL(`${base}/v1/trc20/info`);
-    url.searchParams.set("contract_list", batch.join(","));
-    const response = await fetch(url.toString(), {
-      headers,
-      signal: AbortSignal.timeout(15000)
+    const normalizedBatch = batch.map(address => tronWeb.address.toHex(address).toLowerCase()).sort();
+    const cacheKey = JSON.stringify([
+      "trc20-metadata", config.network, providerBase.toLowerCase(),
+      normalizedBatch, headerName.toLowerCase(), credentialFingerprint
+    ]);
+    const payload = await trc20MetadataProviderRead(cacheKey, async () => {
+      const url = new URL(`${base}/v1/trc20/info`);
+      url.searchParams.set("contract_list", batch.join(","));
+      const response = await fetch(url.toString(), {
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      return readHistoryJson(response, "TRC-20 token metadata");
     });
-    const payload = await readHistoryJson(response, "TRC-20 token metadata");
     for (const item of Array.isArray(payload?.data) ? payload.data : []) {
       const address = String(item?.contract_address || item?.contractAddress || "").trim();
       if (!tronWeb.isAddress(address)) continue;
