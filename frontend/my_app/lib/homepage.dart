@@ -438,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final fallbackUsdValue=_token?['estimatedUsdValue'];
   final fallbackPriceUsdt=fallbackValuation?['tokenUsdtAssumption'];
   final hasMarketPrice=marketPrice!=null||marketPriceUsdt!=null;
-  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null;
+  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null||fallbackValuation!=null;
   final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
@@ -673,6 +673,8 @@ class _HomeScreenState extends State<HomeScreen>{
                   Text(estimatedUsdLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                   if(marketPrice==null&&usdtValue!=null)
                     Text('USDT value: $usdtValue',style:const TextStyle(color:Color(0xFFC2E5FF),fontSize:10)),
+                  if(marketPrice==null&&marketPriceUsdt==null&&fallbackValuation?['estimatedUsdtValue']!=null)
+                    Text('USDT estimate: ${fallbackValuation?['estimatedUsdtValue']}',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

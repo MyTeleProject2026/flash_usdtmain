@@ -175,30 +175,41 @@ export const calculateFallbackValuation = ({
   return { units: BigInt(match[1] + fraction), digits: fraction.length };
  };
  const tokenPrice = parse(tokenUsdtAssumption);
- const usdtPrice = parse(usdtUsdPrice);
- if (!tokenPrice || tokenPrice.units <= 0n || !usdtPrice || usdtPrice.units <= 0n) return null;
- const product = tokenPrice.units * usdtPrice.units;
- const places = tokenPrice.digits + usdtPrice.digits;
- const scale = 10n ** BigInt(places);
- const whole = product / scale;
- const fraction = (product % scale).toString().padStart(places, "0").replace(/0+$/, "");
- const estimatedUsdPerToken = fraction ? whole.toString() + "." + fraction : whole.toString();
+ const usdtPrice = usdtUsdPrice == null ? null : parse(usdtUsdPrice);
+ if (!tokenPrice || tokenPrice.units <= 0n) return null;
+ const referenceAvailable = Boolean(usdtPrice && usdtPrice.units > 0n);
+ let estimatedUsdPerToken = null;
+ let estimatedUsdValue = null;
+ if (referenceAvailable) {
+  const product = tokenPrice.units * usdtPrice.units;
+  const places = tokenPrice.digits + usdtPrice.digits;
+  const scale = 10n ** BigInt(places);
+  const whole = product / scale;
+  const fraction = (product % scale).toString().padStart(places, "0").replace(/0+$/, "");
+  estimatedUsdPerToken = fraction ? whole.toString() + "." + fraction : whole.toString();
+  estimatedUsdValue = formatUsdValue(rawBalance, Number(decimals), estimatedUsdPerToken);
+ }
  return {
   enabled: true,
   configured: !marketQuote,
   tokenUsdtAssumption: String(tokenUsdtAssumption),
-  usdtUsdPrice: String(usdtUsdPrice),
+  usdtUsdPrice: referenceAvailable ? String(usdtUsdPrice) : null,
   estimatedUsdPerToken,
-  estimatedUsdValue: formatUsdValue(rawBalance, Number(decimals), estimatedUsdPerToken),
+  estimatedUsdValue,
   estimatedUsdtValue: formatUsdValue(rawBalance, Number(decimals), String(tokenUsdtAssumption)).replace("$", "") + " USDT",
-  source: marketQuote ? "on-chain-usdt-quote+live-usdt-usd-reference" : "configured-token-usdt-assumption+live-usdt-usd-reference",
-  referenceSource,
-  referenceUpdatedAt,
+  source: marketQuote
+   ? (referenceAvailable ? "on-chain-usdt-quote+live-usdt-usd-reference" : "on-chain-usdt-quote")
+   : (referenceAvailable ? "configured-token-usdt-assumption+live-usdt-usd-reference" : "configured-token-usdt-assumption"),
+  referenceSource: referenceAvailable ? referenceSource : null,
+  referenceUpdatedAt: referenceAvailable ? referenceUpdatedAt : null,
+  referenceAvailable,
   verifiedAsMarketPrice: false,
   redeemable: false,
   valuationOnly: true,
   spendabilityUnchanged: true,
-  status: marketQuote ? "on-chain-usdt-quote-converted-estimate" : "configured-fallback-estimate"
+  status: referenceAvailable
+   ? (marketQuote ? "on-chain-usdt-quote-converted-estimate" : "configured-fallback-estimate")
+   : "usdt-only-estimate"
  };
 };
 const resolveFallbackTokenValuation = async ({ rawBalance, decimals, network, config, price, customToken }) => {
@@ -206,10 +217,15 @@ const resolveFallbackTokenValuation = async ({ rawBalance, decimals, network, co
  const marketQuote = price?.priceUsdt != null && String(price.priceUsdt).trim() !== "";
  const tokenUsdtAssumption = marketQuote ? price.priceUsdt : customToken?.fallbackPriceUsdt;
  if (!tokenUsdtAssumption) return null;
- const reference = await getUsdtUsdReference(network);
- if (!reference.available) return null;
+ let reference = { available: false, priceUsd: null, source: null, updatedAt: null };
+ try {
+  reference = await getUsdtUsdReference(network);
+ } catch {
+  // Keep the USDT-denominated estimate visible even if the USD reference API is unavailable.
+ }
  return calculateFallbackValuation({
-  rawBalance, decimals, tokenUsdtAssumption, usdtUsdPrice: reference.priceUsd,
+  rawBalance, decimals, tokenUsdtAssumption,
+  usdtUsdPrice: reference.available ? reference.priceUsd : null,
   referenceSource: reference.source, referenceUpdatedAt: reference.updatedAt, marketQuote
  });
 };

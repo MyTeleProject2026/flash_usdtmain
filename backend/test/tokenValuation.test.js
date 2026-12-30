@@ -53,6 +53,20 @@ test("calculates a per-contract 1:1 USDT fallback without calling it a verified 
   assert.equal(result.valuationOnly, true);
 });
 
+test("keeps a configured USDT estimate visible when the live USDT/USD reference is unavailable", () => {
+  const result = calculateFallbackValuation({
+    rawBalance: "2500000",
+    decimals: 6,
+    tokenUsdtAssumption: "1",
+    usdtUsdPrice: null
+  });
+  assert.equal(result.estimatedUsdtValue, "2.50 USDT");
+  assert.equal(result.estimatedUsdPerToken, null);
+  assert.equal(result.estimatedUsdValue, null);
+  assert.equal(result.referenceAvailable, false);
+  assert.equal(result.status, "usdt-only-estimate");
+});
+
 
 test("registered custom tokens inherit a live market source but never a fixed operator price", () => {
   const config = marketPriceConfigFor({
