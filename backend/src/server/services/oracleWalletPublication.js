@@ -34,6 +34,8 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
     String(config.network).toLowerCase() === "tron" ||
     chainId === "728126428" || chainId === "0x2b6653dc";
   if (!isMainnet) fail(403, "On-chain oracle publication is restricted to the configured TRON Mainnet profile");
+  const walletPublishingEnabled = String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED", config.network, "false")).trim().toLowerCase() === "true";
+  if (!walletPublishingEnabled) fail(403, "Interactive oracle publication is disabled by Render configuration");
   const web = getTronWeb(config.network);
   if (!web.isAddress(tokenAddress) || !web.isAddress(signerAddress)) {
     fail(400, "A valid TRC-20 token address and registered wallet address are required");
@@ -185,6 +187,8 @@ export async function prepareWalletReporterAuthorization({ signerAddress }) {
     String(config.network).toLowerCase() === "tron" ||
     chainId === "728126428" || chainId === "0x2b6653dc";
   if (!isMainnet) fail(403, "Reporter authorization is restricted to the configured TRON Mainnet profile");
+  const walletPublishingEnabled = String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED", config.network, "false")).trim().toLowerCase() === "true";
+  if (!walletPublishingEnabled) fail(403, "Interactive oracle reporter authorization is disabled by Render configuration");
   const web = getTronWeb(config.network);
   if (!web.isAddress(signerAddress)) fail(400, "A valid existing TRON wallet address is required");
   const headers = getProviderHeaders(config.network, config.fullHost);
