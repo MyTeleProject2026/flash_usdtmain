@@ -563,7 +563,7 @@ class authprovider with ChangeNotifier {
           ...prepared,
           ...status,
           'transactionHash': txId,
-          'published': true,
+          'published': prepared['action'] == 'oracle-publish',
         };
       }
       if (status['status'] == 'failed') {
