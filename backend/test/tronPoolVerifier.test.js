@@ -8,7 +8,7 @@ const FACTORY = "T222222222222222222222222222222222";
 const PAIR = "T333333333333333333333333333333333";
 const candidate = { poolAddress: PAIR, dex: "sunswap", eligible: true, sourceAgreement: true, marketPriceUsdt: "1" };
 
-function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "5000000000", reserve1 = "5000000000", bytecode = "60006000" } = {}) {
+function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 = "5000000000", reserve1 = "5000000000", bytecode = "60006000", factoryBytecode = "60006000" } = {}) {
   const web = {
     isAddress: value => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(value)),
     address: { toHex: value => String(value).toLowerCase() },
@@ -23,7 +23,7 @@ function mockWeb({ factoryPair = PAIR, token0 = TOKEN, token1 = USDT, reserve0 =
       throw new Error("unexpected contract");
     },
     trx: {
-      getContract: async () => ({ bytecode }),
+      getContract: async address => ({ bytecode: address === FACTORY ? factoryBytecode : bytecode }),
       getCurrentBlock: async () => ({ block_header: { raw_data: { number: 123 } } })
     }
   };
@@ -41,6 +41,15 @@ test("verifies a corroborated pool against its configured factory and on-chain r
   assert.equal(result.verifiedPoolCount, 1);
   assert.equal(result.pools[0].blockNumber, 123);
   assert.equal(result.pools[0].onChainPriceUsdt, "1");
+});
+
+test("rejects a configured factory address with no deployed bytecode", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "mainnet", candidatePools: [candidate],
+    tronWeb: mockWeb({ factoryBytecode: "0x" }), factoryConfigJson: config
+  });
+  assert.equal(result.verified, false);
+  assert.equal(result.verifiedPoolCount, 0);
 });
 
 test("rejects a candidate not returned by the configured factory", async () => {
