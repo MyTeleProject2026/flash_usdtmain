@@ -165,6 +165,7 @@ test("calculates reserve price correctly for an 18-decimal token", async () => {
       reserve0: "1000000000000000000", reserve1: "1000000",
       tokenDecimals: "18", usdtDecimals: "6"
     }),
+    minimumUsdtReserve: "1",
     factoryConfigJson: config
   });
   assert.equal(result.verified, true);
