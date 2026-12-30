@@ -1,3 +1,26 @@
+function preserveTransientProviderFailure(target, failures) {
+  // Prefer a rate-limit response so Retry-After reflects the provider's
+  // actual cooldown even when another fallback failed with a different status.
+  const rateLimited = failures.find(item =>
+    Number(item?.status ?? item?.statusCode ?? item?.response?.status) === 429
+  );
+  const transient = rateLimited || failures.find(item =>
+    [408, 429, 502, 503, 504].includes(
+      Number(item?.status ?? item?.statusCode ?? item?.response?.status)
+    )
+  );
+  if (!transient) return target;
+  target.status = Number(
+    transient.status ?? transient.statusCode ?? transient.response?.status
+  );
+  target.retryAfter = transient.retryAfter
+    ?? transient.response?.headers?.["retry-after"]
+    ?? transient.response?.headers?.["Retry-After"]
+    ?? null;
+  if (transient.code) target.code = transient.code;
+  return target;
+}
+
 /**
  * Native balance REST reads must use TRON_API_URL, which is the configured
  * REST node endpoint. TRON_HISTORY_API_URL is reserved for indexed history
