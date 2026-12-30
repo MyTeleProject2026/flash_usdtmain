@@ -9,6 +9,7 @@ import renderEnvironmentRoutes from "./routes/renderEnvironmentRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import PreparedTransaction from "./models/PreparedTransaction.js";
 import { getNetworkConfig } from "./services/tronService.js";
+import { checkMongoReadiness } from "./services/readiness.js";
 import { runTransactionReconciliation } from "./jobs/reconcileTransactions.js";
 
 const app = express();
@@ -22,14 +23,15 @@ app.use(cors({ origin(origin, cb) {
 app.use(express.json({ limit: "32kb" }));
 
 let isReady = false;
-const healthHandler = (_req, res) => {
+const healthHandler = async (_req, res) => {
   let network = "misconfigured";
   try { network = getNetworkConfig().network; } catch {}
-  const status = isReady ? 200 : 503;
+  const databaseReady = isReady && await checkMongoReadiness(mongoose.connection, 1500);
+  const status = databaseReady ? 200 : 503;
   res.status(status).json({
-    status: isReady ? "ok" : "starting",
+    status: databaseReady ? "ok" : isReady ? "degraded" : "starting",
     service: "mtp-tron-api",
-    database: isReady ? "connected" : "initializing",
+    database: databaseReady ? "connected" : isReady ? "unavailable" : "initializing",
     network,
     timestamp: new Date().toISOString()
   });
@@ -114,7 +116,7 @@ async function initializeApplication() {
 
 // Bind the HTTP port before database initialization so Render can detect the
 // web service even while MongoDB is connecting. /health remains 503 until all
-// required startup work has completed, so the service is not marked healthy early.
+// required startup work has completed and the database answers a live ping.
 httpServer = app.listen(port, "0.0.0.0", () => {
   console.log(`HTTP listener bound on 0.0.0.0:${port}; initialization is pending`);
   initializeApplication().catch(error => {
