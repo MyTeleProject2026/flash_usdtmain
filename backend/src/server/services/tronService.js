@@ -354,7 +354,7 @@ export function getProviderHeaders(networkOverride = null, endpointOverride = nu
   const genericHeaderName = String(profileEnvValue(network, "TRON_API_KEY_HEADER") || process.env.TRON_API_KEY_HEADER || "").trim();
   const historyHeaderName = String(profileEnvValue(network, "TRON_HISTORY_API_KEY_HEADER") || process.env.TRON_HISTORY_API_KEY_HEADER || "").trim();
   const configuredHeaderName = isHistory
-    ? (historyHeaderName || (sameProvider ? genericHeaderName : "") || "TRON-PRO-API-KEY")
+    ? (historyHeaderName || (sameProvider ? genericHeaderName : "") || config?.historyApiKeyHeader || "TRON-PRO-API-KEY")
     : (genericHeaderName || "TRON-PRO-API-KEY");
   // Accept common dashboard copy/paste forms without ever forwarding a
   // complete "Header: value" line as a field name. The credential itself must
