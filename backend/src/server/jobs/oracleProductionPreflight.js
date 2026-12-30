@@ -66,7 +66,7 @@ async function main() {
 
   const mainnetFactories = Array.isArray(factories)
     ? factories.filter(item => ["mainnet", String(profileNetwork).toLowerCase()].includes(String(item?.network || "").toLowerCase()) &&
-      validTronAddress(item?.factoryAddress))
+      validTronAddress(item?.factoryAddress) && typeof item?.dexId === "string" && item.dexId.trim())
     : [];
   const factoryByAddress = new Map();
   for (const item of mainnetFactories) {
@@ -74,8 +74,10 @@ async function main() {
     factoryByAddress.set(address, address);
   }
   const uniqueFactories = [...factoryByAddress.values()];
-  record("Distinct configured Mainnet factory addresses", uniqueFactories.length >= 2,
-    `${uniqueFactories.length} syntactically valid distinct address(es); bytecode and pair mappings are checked separately`);
+  const uniqueVenues = new Set(mainnetFactories.map(item => String(item.dexId).trim().toLowerCase()));
+  record("Distinct configured Mainnet factory and DEX venue identities",
+    uniqueFactories.length >= 2 && uniqueVenues.size >= 2,
+    `${uniqueFactories.length} syntactically valid distinct factory address(es), ${uniqueVenues.size} distinct operator-configured DEX venue identifier(s); bytecode, pair mappings and actual venue independence are checked separately`);
 
   record("Oracle contract address", validTronAddress(oracleAddress),
     oracleAddress ? "Address format accepted; deployed bytecode will be checked" : "TRON_ORACLE_CONTRACT_ADDRESS is missing");

@@ -27,6 +27,19 @@ The backend also verifies the actual RPC chain using TRON's `eth_chainId` JSON-R
 
 The oracle contract still must be deployed and its reporter mapping must authorize the existing wallet. The same existing wallet can be the oracle owner and reporter because the contract permits its owner to authorize itself. Deployment remains a separate, explicit operation; this wallet-signing feature does not deploy a contract or silently authorize a reporter.
 
+## Local contract deployment utility
+
+The repository includes `backend/src/server/jobs/deployOracleContract.js`, exposed as `npm run oracle:deploy:local`. It is an interactive local-operator utility, not a Render job.
+
+1. Compile the reviewed `oracle/contracts/VexaPriceOracle.sol` with Solidity 0.8.x using an audited compiler build. Export the compiler artifact JSON containing the contract ABI and deployed creation bytecode. Review the source, compiler version, optimizer settings, ABI, and bytecode before deployment.
+2. Use the already-controlled wallet if it is intended to own the oracle. Set the backend's network profile to Nile for a test deployment or Mainnet only after the separate approval process. The script checks the live RPC chain ID before creating a deployment transaction.
+3. In a private local shell only, set `TRON_ORACLE_ARTIFACT_PATH` to the artifact file and `TRON_ORACLE_DEPLOYER_PRIVATE_KEY` to the existing wallet's key from a secure local source. Do not put this key in GitHub, Render, a shared .env file, or chat. The script derives the deployer address and defaults the contract owner to that same address. `TRON_ORACLE_OWNER_ADDRESS` may be set to another valid owner only when that owner is deliberately selected.
+4. Review the printed network, chain ID, RPC origin, deployer, owner, fee limit, available balance and transaction ID. The script will not sign or broadcast unless `CONFIRM_TRON_ORACLE_DEPLOYMENT=YES` is set explicitly.
+5. After broadcast, the script waits for a confirmed successful receipt, reads deployed bytecode back from the same chain, and verifies the contract's owner mapping. It prints the contract address and transaction ID only after those checks pass.
+6. Copy the verified contract address into the appropriate Render profile's `TRON_ORACLE_CONTRACT_ADDRESS`. Never copy the private key to Render for the interactive wallet-signing flow.
+
+The script requires enough TRX in the existing deployment wallet to cover deployment energy/bandwidth and the configured fee cap. It cannot create TRX, fund a wallet, bypass contract deployment fees, or recover an unknown private key. A broadcast that is not yet confirmed must be reconciled by its printed transaction ID before retrying.
+
 ## Safe execution order
 
 1. Run backend tests and Flutter analysis/build. Resolve all failures before touching a chain.

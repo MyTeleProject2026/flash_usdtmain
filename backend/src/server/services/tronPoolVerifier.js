@@ -2,13 +2,6 @@ import { createHash } from "node:crypto";
 import { getNetworkEnvValue } from "./tronService.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
-// Official current SunSwap V2 Mainnet factory from SUN.io's contract registry.
-// Render's TRON_DEX_FACTORY_ADDRESSES_JSON overrides this built-in read-only
-// verification target; the reporter still requires multiple verified factories.
-const DEFAULT_FACTORY_CONFIG = JSON.stringify([
-  { network: "mainnet", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY" },
-  { network: "tron", factoryAddress: "TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY" }
-]);
 const FACTORY_ABI = [{
   constant: true, inputs: [{ name: "tokenA", type: "address" }, { name: "tokenB", type: "address" }],
   name: "getPair", outputs: [{ name: "pair", type: "address" }],
@@ -44,29 +37,63 @@ const addressKey = (web, value) => {
 };
 const readReserve = (reserves, name, index) =>
   reserves?.[name] ?? reserves?.[index] ?? reserves?.[String(index)] ?? null;
+const PRICE_SCALE = 10n ** 18n;
+const parseDecimalScaled = (value, scale = PRICE_SCALE) => {
+  const text = String(value ?? "").trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return null;
+  const decimals = scale.toString().length - 1;
+  if ((match[2] || "").length > decimals) return null;
+  const fraction = (match[2] || "").padEnd(decimals, "0");
+  try { return BigInt(match[1]) * scale + BigInt(fraction || "0"); }
+  catch { return null; }
+};
+const formatScaled = (value, decimals = 18) => {
+  const digits = value.toString().padStart(decimals + 1, "0");
+  const whole = digits.slice(0, -decimals);
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return fraction ? whole + "." + fraction : whole;
+};
+const formatDeviationPct = (a, b) => {
+  const delta = a >= b ? a - b : b - a;
+  // |a-b| / ((a+b)/2) * 100, rounded to four decimal places.
+  const scaled = (delta * 2_000_000n + (a + b) / 2n) / (a + b);
+  return formatScaled(scaled, 4);
+};
 const priceFromReserves = ({ reserveToken, reserveQuote, tokenDecimals, quoteDecimals }) => {
   if (reserveToken <= 0n || reserveQuote <= 0n) return null;
-  const value = (Number(reserveQuote) / (10 ** quoteDecimals)) /
-    (Number(reserveToken) / (10 ** tokenDecimals));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  const numerator = reserveQuote * (10n ** BigInt(tokenDecimals)) * PRICE_SCALE;
+  const denominator = reserveToken * (10n ** BigInt(quoteDecimals));
+  const value = numerator / denominator;
+  return value > 0n ? value : null;
 };
-const withinDeviation = (a, b, maxPct) =>
-  Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 &&
-  Math.abs(a - b) / ((a + b) / 2) * 100 <= maxPct;
+const withinDeviation = (a, b, maxPct) => {
+  if (typeof a !== "bigint" || typeof b !== "bigint" || a <= 0n || b <= 0n ||
+      !Number.isFinite(maxPct) || maxPct < 0) return false;
+  const delta = a >= b ? a - b : b - a;
+  const deviationBps = BigInt(Math.round(maxPct * 100));
+  return delta * 20_000n <= (a + b) * deviationBps;
+};
 
-function parseFactories(raw, network, web, profileNetwork = network) {
+function parseFactories(raw, network, web) {
   let entries;
   try { entries = JSON.parse(String(raw || "[]")); }
   catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(entries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
-  return entries.filter(entry => entry && typeof entry === "object" &&
-    [String(network).toLowerCase(), String(profileNetwork).toLowerCase()].includes(String(entry.network || "").toLowerCase()) &&
-    web.isAddress(String(entry.factoryAddress || "")) &&
-    (!entry.dexId || typeof entry.dexId === "string"))
-    .map(entry => ({
-      network: String(entry.network), factoryAddress: String(entry.factoryAddress).trim(),
-      dexId: String(entry.dexId || "").trim().toLowerCase()
-    }));
+  const unique = new Map();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object" ||
+        String(entry.network || "").toLowerCase() !== String(network).toLowerCase()) continue;
+    const factoryAddress = String(entry.factoryAddress || "").trim();
+    if (!web.isAddress(factoryAddress) || typeof entry.dexId !== "string" || !entry.dexId.trim()) continue;
+    const key = addressKey(web, factoryAddress);
+    if (!key || unique.has(key)) continue;
+    unique.set(key, {
+      network: String(entry.network), factoryAddress,
+      dexId: String(entry.dexId).trim().toLowerCase()
+    });
+  }
+  return [...unique.values()];
 }
 
 /**
@@ -75,7 +102,7 @@ function parseFactories(raw, network, web, profileNetwork = network) {
  * operator configuration; no aggregator-provided address is trusted by itself.
  */
 export async function verifyUsdtPoolCandidatesOnChain({
-  contractAddress, network, profileNetwork = network, candidatePools = [], tronWeb = null,
+  contractAddress, network, candidatePools = [], tronWeb = null,
   factoryConfigJson = null, maxPriceDeviationPct = 5, minimumUsdtReserve = "5000"
 }) {
   const isMainnet = /mainnet/i.test(String(network)) || /^tron$/i.test(String(network));
@@ -92,17 +119,16 @@ export async function verifyUsdtPoolCandidatesOnChain({
   if (!targetKey || !usdtKey || targetKey === usdtKey) throw new Error("Invalid token or USDT contract address");
 
   const rawFactories = factoryConfigJson == null
-    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, DEFAULT_FACTORY_CONFIG)
+    ? getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", network, "[]")
     : factoryConfigJson;
-  const factories = parseFactories(rawFactories, network, tronWeb, profileNetwork).slice(0, MAX_FACTORIES);
+  const factories = parseFactories(rawFactories, network, tronWeb).slice(0, MAX_FACTORIES);
   const candidates = (Array.isArray(candidatePools) ? candidatePools : []).slice(0, MAX_CANDIDATES);
   const cacheKey = createHash("sha256").update(JSON.stringify({
-    network: String(network).toLowerCase(), profileNetwork: String(profileNetwork).toLowerCase(), targetKey, factories,
+    network: String(network).toLowerCase(), targetKey, factories,
     providerIdentity: tronWeb.fullNode?.host || tronWeb.fullHost || "default-provider",
     candidates: candidates.map(item => ({
       poolAddress: item?.poolAddress || null, dex: item?.dex || null,
       eligible: item?.eligible === true, sourceAgreement: item?.sourceAgreement === true,
-      onChainQuoteOnly: item?.onChainQuoteOnly === true,
       marketPriceUsdt: item?.marketPriceUsdt || null
     })),
     maxPriceDeviationPct, minimumUsdtReserve
@@ -137,21 +163,26 @@ export async function verifyUsdtPoolCandidatesOnChain({
     const candidateAddress = String(candidate?.poolAddress || "").trim();
     const candidateKey = addressKey(tronWeb, candidateAddress);
     const candidateDex = String(candidate?.dex || "").trim().toLowerCase();
-    const onChainQuoteOnly = candidate?.onChainQuoteOnly === true;
-    if (!candidateKey || candidate?.eligible !== true ||
-        (!onChainQuoteOnly && (!candidate?.marketPriceUsdt || !candidate?.sourceAgreement))) {
-      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or lacks the required direct USDT quote and valid pair address" };
+    if (!candidateKey || candidate?.eligible !== true || !candidate?.marketPriceUsdt || !candidate?.sourceAgreement) {
+      return { poolAddress: candidateAddress || null, verified: false, reason: "Candidate did not pass market-data eligibility or is missing a corroborated USDT quote and valid pair address" };
     }
-    const expectedPrice = candidate?.marketPriceUsdt == null ? null : Number(candidate.marketPriceUsdt);
-    if (!onChainQuoteOnly && (!Number.isFinite(expectedPrice) || expectedPrice <= 0)) {
+    const expectedPrice = parseDecimalScaled(candidate.marketPriceUsdt);
+    if (expectedPrice == null || expectedPrice <= 0n) {
       return { poolAddress: candidateAddress, verified: false, reason: "Candidate market price is invalid" };
     }
 
     for (const factoryConfig of factories) {
       if (factoryConfig.dexId && candidateDex && factoryConfig.dexId !== candidateDex) continue;
       try {
+        // A configured address is not proof of a deployed factory. Verify code
+        // before trusting its getPair response, and bind the result to this exact
+        // factory address. Duplicate config entries are removed by parseFactories.
+        const factoryCode = await tronWeb.trx.getContract(factoryConfig.factoryAddress);
+        if (!factoryCode?.bytecode || /^0x?0*$/.test(String(factoryCode.bytecode))) continue;
         const factory = await tronWeb.contract(FACTORY_ABI, factoryConfig.factoryAddress);
         const factoryPair = await factory.getPair(contractAddress, USDT_MAINNET).call();
+        const returnedPairKey = addressKey(tronWeb, factoryPair);
+        if (!returnedPairKey || /^(?:41)?0{40}$/.test(returnedPairKey.replace(/^0x/, ""))) continue;
         if (addressKey(tronWeb, factoryPair) !== candidateKey) continue;
 
         const pair = await tronWeb.contract(PAIR_ABI, candidateAddress);
@@ -175,17 +206,18 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const tokenIs0 = token0 === targetKey;
         const reserveToken = tokenIs0 ? reserve0 : reserve1;
         const reserveUsdt = tokenIs0 ? reserve1 : reserve0;
-        const reserveUsdtUnits = Number(reserveUsdt) / (10 ** usdtDecimals);
-        if (!Number.isFinite(reserveUsdtUnits) || reserveUsdtUnits < Number(minimumUsdtReserve)) {
+        const minimumUsdtReserveScaled = parseDecimalScaled(minimumUsdtReserve);
+        const reserveUsdtUnitsScaled = reserveUsdt * PRICE_SCALE / (10n ** BigInt(usdtDecimals));
+        if (minimumUsdtReserveScaled == null || minimumUsdtReserveScaled < 0n ||
+            reserveUsdtUnitsScaled < minimumUsdtReserveScaled) {
           return { poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress, verified: false, reason: "On-chain USDT-side reserve is below the configured minimum" };
         }
         const onChainPriceUsdt = priceFromReserves({ reserveToken, reserveQuote: reserveUsdt, tokenDecimals, quoteDecimals: usdtDecimals });
-        const priceAgreement = expectedPrice == null
-          ? null : withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
-        if (priceAgreement === false) {
+        const priceAgreement = withinDeviation(onChainPriceUsdt, expectedPrice, maxPriceDeviationPct);
+        if (!priceAgreement) {
           return {
             poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
-            verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : String(onChainPriceUsdt),
+            verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : formatScaled(onChainPriceUsdt),
             reserveUsdtRaw: reserveUsdt.toString(),
             reason: "On-chain reserve ratio disagrees with the independently corroborated market quote"
           };
@@ -193,14 +225,13 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const block = await tronWeb.trx.getCurrentBlock().catch(() => null);
         return {
           poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
-          dex: factoryConfig.dexId || candidateDex || null, verified: true,
+          dex: factoryConfig.dexId, verified: true,
           token0: String(token0Raw), token1: String(token1Raw),
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
-          reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
-          onChainPriceUsdt: String(onChainPriceUsdt),
-          marketPriceUsdt: expectedPrice == null ? null : String(expectedPrice),
-          priceDeviationPct: expectedPrice == null ? null : String(Math.abs(onChainPriceUsdt - expectedPrice) / ((onChainPriceUsdt + expectedPrice) / 2) * 100),
-          onChainQuoteOnly,
+          reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: formatScaled(reserveUsdt, usdtDecimals),
+          onChainPriceUsdt: formatScaled(onChainPriceUsdt),
+          marketPriceUsdt: String(candidate.marketPriceUsdt),
+          priceDeviationPct: formatDeviationPct(onChainPriceUsdt, expectedPrice),
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
