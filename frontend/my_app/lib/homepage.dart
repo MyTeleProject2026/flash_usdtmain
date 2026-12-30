@@ -683,7 +683,7 @@ if (_tokenBalances.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(combinedUsdCents == null ? 'Unavailable' : _formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
-              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or price is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or a verified USD quote is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
