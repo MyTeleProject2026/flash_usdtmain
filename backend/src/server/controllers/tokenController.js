@@ -266,7 +266,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   price={priceUsd:null,source:tokenConfig?.priceSource||"none",updatedAt:null,unavailableReason:"Market-price provider is temporarily unavailable"};
  }
  let fallbackValuation=null;
-  if(raw!=null&&decimals!=null&&price.priceUsd==null){
+  if(isTronMainnetConfig(config.network,config)&&raw!=null&&decimals!=null&&price.priceUsd==null){
    const tokenUsdtAssumption=price.priceUsdt||customToken?.fallbackPriceUsdt||null;
    if(tokenUsdtAssumption&&/^\d+(?:\.\d+)?$/.test(String(tokenUsdtAssumption))&&Number(tokenUsdtAssumption)>0){
     try{
@@ -769,13 +769,12 @@ export const registerCustomToken=asyncHandler(async(req,res)=>{
  if(!user)return res.status(404).json({message:"Authenticated user was not found"});
  const existing=(user.customTokens||[]).find(item=>String(item.network||"")===config.network&&web.address.toHex(item.contractAddress).toLowerCase()===normalized);
  if(existing){
-  if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")){
-   const valuation=resolveCustomTokenValuation(req.body||{});
-   existing.priceSource=valuation.priceSource;
-   existing.priceUsd=valuation.priceUsd;
-   existing.priceIsExplicit=valuation.priceIsExplicit;
-   await user.save();
-  }
+  if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")||Object.prototype.hasOwnProperty.call(req.body||{},"fallbackPriceUsdt")){
+    const valuation=resolveCustomTokenValuation(req.body||{});
+    if(Object.prototype.hasOwnProperty.call(req.body||{},"priceUsd")){existing.priceSource=valuation.priceSource;existing.priceUsd=valuation.priceUsd;existing.priceIsExplicit=valuation.priceIsExplicit;}
+    if(Object.prototype.hasOwnProperty.call(req.body||{},"fallbackPriceUsdt"))existing.fallbackPriceUsdt=valuation.fallbackPriceUsdt;
+    await user.save();
+   }
   return res.status(200).json({message:"Token is already registered",token:existing});
  }
  let verifiedAddress,decimalsRaw,symbol,name;
