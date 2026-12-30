@@ -20,7 +20,7 @@ export function buildOracleProvenanceDigest({ tokenAddress, priceScaled, observa
     throw new TypeError("Token and at least two accepted pool records are required for provenance");
   }
   const canonical = {
-    schema: "vexawallet-oracle-provenance-v1",
+    schema: "vexawallet-oracle-provenance-v2",
     network: "tron-mainnet",
     quoteCurrency: "USDT",
     tokenAddress: String(tokenAddress).toLowerCase(),
@@ -30,16 +30,20 @@ export function buildOracleProvenanceDigest({ tokenAddress, priceScaled, observa
     pools: pools.map(pool => ({
       poolAddress: String(pool.poolAddress).toLowerCase(),
       factoryAddress: String(pool.factoryAddress).toLowerCase(),
+      dex: String(pool.dex || "").trim().toLowerCase(),
       twapPriceScaled: String(pool.twapPriceScaled),
       blockTimestamp: Number(pool.blockTimestamp),
       twapWindowSeconds: Number(pool.twapWindowSeconds),
       deviationPct: Number(pool.deviationPct)
     })).sort((a, b) => a.poolAddress.localeCompare(b.poolAddress))
   };
+  const distinctFactories = new Set(canonical.pools.map(pool => pool.factoryAddress));
+  const distinctVenues = new Set(canonical.pools.map(pool => pool.dex));
   if (!Number.isSafeInteger(canonical.observationTimestamp) ||
-      canonical.pools.some(pool => !pool.poolAddress || !pool.factoryAddress ||
-        !Number.isSafeInteger(pool.blockTimestamp) || !Number.isInteger(pool.twapWindowSeconds))) {
-    throw new TypeError("Oracle provenance contains invalid pool metadata");
+      canonical.pools.some(pool => !pool.poolAddress || !pool.factoryAddress || !pool.dex ||
+        !Number.isSafeInteger(pool.blockTimestamp) || !Number.isInteger(pool.twapWindowSeconds)) ||
+      distinctFactories.size < 2 || distinctVenues.size < 2) {
+    throw new TypeError("Oracle provenance requires valid pool metadata from at least two distinct factories and DEX venues");
   }
   return "0x" + createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
