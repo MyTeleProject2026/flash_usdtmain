@@ -614,3 +614,21 @@ test("falls back to account summary when the provider does not implement the TRC
     globalThis.fetch=oldFetch;
   }
 }));
+
+test("history API header from the selected TRON_NETWORKS_JSON profile is honored", () => withEnv({
+  TRON_NETWORK: "profile-mainnet",
+  TRON_NETWORKS_JSON: JSON.stringify([{
+    network: "profile-mainnet",
+    enabled: true,
+    chainId: "0x2b6653dc",
+    rpcUrl: "https://rpc.swiftnodes.io/rpc/tron",
+    historyApiUrl: "https://history.provider.example/v1",
+    historyApiKeyHeader: "X-Profile-History-Key"
+  }]),
+  TRON_HISTORY_API_KEY: "profile-history-secret"
+}, () => {
+  assert.deepEqual(
+    getProviderHeaders("profile-mainnet", "https://history.provider.example/v1", "history"),
+    { "X-Profile-History-Key": "profile-history-secret" }
+  );
+}));
