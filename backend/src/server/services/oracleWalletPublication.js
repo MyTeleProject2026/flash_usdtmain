@@ -1,4 +1,3 @@
-import TronWeb from "tronweb";
 import OracleObservation from "../models/OracleObservation.js";
 import {
   getNetworkConfig, getNetworkEnvValue, getProviderHeaders, getTronWeb
@@ -65,6 +64,7 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
   const maxAge = Number(maxAgeRaw);
   if (!Number.isInteger(minimumSources) || minimumSources < 2 || !Number.isSafeInteger(maxAge) || maxAge < 60) {
     fail(409, "The deployed oracle source-count or freshness policy is invalid");
+  }
 
   const block = await web.trx.getCurrentBlock();
   const nowSeconds = Math.floor(Number(block?.block_header?.raw_data?.timestamp) / 1000);
