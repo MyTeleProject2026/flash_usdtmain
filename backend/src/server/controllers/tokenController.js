@@ -990,6 +990,9 @@ export const getWalletCapabilities=asyncHandler(async(req,res)=>{
   mint:feeLimitConfigured&&tokenActionEnabled.mint,
   burn:feeLimitConfigured&&tokenActionEnabled.burn,
   permissionSource:"wallet-owner-signature-and-on-chain-contract-rules",
+  oracleWalletPublishing:isTronMainnetConfig(config.network,config) &&
+    String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED",config.network,"false")).trim().toLowerCase()==="true" &&
+    Boolean(String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS",config.network,"")).trim()),
   multiNetworkProfiles:true
  });
 });
