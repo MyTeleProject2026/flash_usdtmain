@@ -175,11 +175,11 @@ cd backend
 npm run oracle:deploy:local
 ```
 
-Before running it, compile the reviewed `oracle/contracts/VexaPriceOracle.sol` with the project's selected Solidity 0.8.x compiler and export an artifact JSON containing the contract `abi` and compiled `bytecode`. Set the artifact path to that reviewed file.
+Before running it, generate the reproducible compiler artifact from the shared source using the pinned Solidity 0.8.0 compiler:\n\n```bash\ncd token_dev\nnpm install\nnpm run compile:oracle\n```\n\nThis build-only command writes `token_dev/build/contracts/VexaPriceOracle.json`, including the ABI, creation bytecode, deployed bytecode, compiler version, and source SHA-256. It does not connect to TRON or use a wallet. Review the source hash and artifact before deployment. The deployment utility uses this artifact path by default; set `TRON_ORACLE_ARTIFACT_PATH` only when using a different reviewed artifact.
 
 The command reads these values only from the **local deployment shell**:
 
-- `TRON_ORACLE_ARTIFACT_PATH`: path to the reviewed compiler artifact.
+- `TRON_ORACLE_ARTIFACT_PATH`: optional path to the reviewed compiler artifact; defaults to `../token_dev/build/contracts/VexaPriceOracle.json` when run from `backend`.
 - `TRON_ORACLE_DEPLOYER_PRIVATE_KEY`: the existing wallet's private key, supplied from a secure local source. It must never be placed in Render, Git, a shared project file, or chat.
 - `TRON_ORACLE_OWNER_ADDRESS`: optional owner address; defaults to the address derived from the local deployer key.
 - `TRON_ORACLE_DEPLOY_FEE_LIMIT`: optional maximum deployment fee in SUN; defaults to 1,000,000,000 SUN.
