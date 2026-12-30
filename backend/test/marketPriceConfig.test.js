@@ -74,6 +74,23 @@ test("custom token registration rejects invalid USDT fallback assumptions", () =
   }
 });
 
+test("custom token registration accepts an explicit per-contract USDT fallback assumption", () => {
+  assert.deepEqual(resolveCustomTokenValuation({ fallbackPriceUsdt: "1.25" }), {
+    priceSource: "none", priceUsd: null, priceIsExplicit: false, fallbackPriceUsdt: "1.25"
+  });
+  assert.deepEqual(resolveCustomTokenValuation({ priceUsd: "2.00", fallbackPriceUsdt: "0.75" }), {
+    priceSource: "operator-configured", priceUsd: "2.00", priceIsExplicit: true, fallbackPriceUsdt: "0.75"
+  });
+});
+
+test("custom token registration rejects invalid USDT fallback assumptions", () => {
+  for (const fallbackPriceUsdt of ["-1", "0", "1.123456789", "1e2", ".5"]) {
+    assert.throws(() => resolveCustomTokenValuation({ fallbackPriceUsdt }), error =>
+      error.status === 400 && /fallbackPriceUsdt/.test(error.message)
+    );
+  }
+});
+
 test("custom token registration rejects malformed per-token USD estimates", () => {
   for (const priceUsd of ["", "-1", "1.123456789", "1e2", ".5"]) {
     assert.throws(() => resolveCustomTokenValuation({ priceUsd }), error =>
