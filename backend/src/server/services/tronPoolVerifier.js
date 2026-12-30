@@ -52,14 +52,20 @@ function parseFactories(raw, network, web) {
   try { entries = JSON.parse(String(raw || "[]")); }
   catch { throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a valid JSON array"); }
   if (!Array.isArray(entries)) throw new Error("TRON_DEX_FACTORY_ADDRESSES_JSON must contain a JSON array");
-  return entries.filter(entry => entry && typeof entry === "object" &&
-    String(entry.network || "").toLowerCase() === String(network).toLowerCase() &&
-    web.isAddress(String(entry.factoryAddress || "")) &&
-    (!entry.dexId || typeof entry.dexId === "string"))
-    .map(entry => ({
-      network: String(entry.network), factoryAddress: String(entry.factoryAddress).trim(),
+  const unique = new Map();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object" ||
+        String(entry.network || "").toLowerCase() !== String(network).toLowerCase()) continue;
+    const factoryAddress = String(entry.factoryAddress || "").trim();
+    if (!web.isAddress(factoryAddress) || (entry.dexId && typeof entry.dexId !== "string")) continue;
+    const key = addressKey(web, factoryAddress);
+    if (!key || unique.has(key)) continue;
+    unique.set(key, {
+      network: String(entry.network), factoryAddress,
       dexId: String(entry.dexId || "").trim().toLowerCase()
-    }));
+    });
+  }
+  return [...unique.values()];
 }
 
 /**
@@ -140,8 +146,15 @@ export async function verifyUsdtPoolCandidatesOnChain({
     for (const factoryConfig of factories) {
       if (factoryConfig.dexId && candidateDex && factoryConfig.dexId !== candidateDex) continue;
       try {
+        // A configured address is not proof of a deployed factory. Verify code
+        // before trusting its getPair response, and bind the result to this exact
+        // factory address. Duplicate config entries are removed by parseFactories.
+        const factoryCode = await tronWeb.trx.getContract(factoryConfig.factoryAddress);
+        if (!factoryCode?.bytecode || /^0x?0*$/.test(String(factoryCode.bytecode))) continue;
         const factory = await tronWeb.contract(FACTORY_ABI, factoryConfig.factoryAddress);
         const factoryPair = await factory.getPair(contractAddress, USDT_MAINNET).call();
+        const returnedPairKey = addressKey(tronWeb, factoryPair);
+        if (!returnedPairKey || /^0{40}$/.test(returnedPairKey.replace(/^0x/, ""))) continue;
         if (addressKey(tronWeb, factoryPair) !== candidateKey) continue;
 
         const pair = await tronWeb.contract(PAIR_ABI, candidateAddress);
