@@ -4,6 +4,7 @@ import {
   prepareWalletOraclePublication,
   prepareWalletReporterAuthorization
 } from "../src/server/services/oracleWalletPublication.js";
+import "../src/server/jobs/oracleProductionPreflight.js";
 
 test("oracle wallet publication service and reporter authorization load without missing runtime dependencies", () => {
   assert.equal(typeof prepareWalletOraclePublication, "function");
