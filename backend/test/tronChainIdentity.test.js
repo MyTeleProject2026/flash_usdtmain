@@ -21,16 +21,16 @@ test("accepts the official TRON Mainnet chain ID in hexadecimal and decimal conf
   }
 });
 
-test("preserves a provider RPC path when appending the JSON-RPC endpoint", async () => {
+test("preserves a provider-specific RPC endpoint path exactly", async () => {
   const result = await assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: TRON_CHAIN_IDS.mainnet.decimal,
     rpcUrl: "https://rpc.swiftnodes.io/rpc/tron",
     fetchImpl: async url => {
-      assert.equal(String(url), "https://rpc.swiftnodes.io/rpc/tron/jsonrpc");
+      assert.equal(String(url), "https://rpc.swiftnodes.io/rpc/tron");
       return response({ result: TRON_CHAIN_IDS.mainnet.hex });
     }
   });
-  assert.equal(result.jsonRpcPath, "/rpc/tron/jsonrpc");
+  assert.equal(result.jsonRpcPath, "/rpc/tron");
 });
 
 test("uses an explicit JSON-RPC URL when configured", async () => {
