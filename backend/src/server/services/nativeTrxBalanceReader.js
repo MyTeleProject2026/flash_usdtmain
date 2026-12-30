@@ -38,6 +38,7 @@ export async function readNativeTrxBalance({
     if (!restApiUrl) {
       const error = new Error("Native TRX RPC balance read failed and no REST account endpoint is configured");
       error.rpcCause = rpcCause;
+      preserveTransientProviderFailure(error, [rpcCause]);
       throw error;
     }
     if (typeof fetchImpl !== "function") {
@@ -74,19 +75,8 @@ export async function readNativeTrxBalance({
       error.rpcCause = rpcCause;
       error.restCause = restCause;
       error.cause = restCause;
-      // Preserve upstream transient status so the shared provider-read cache
-      // can honor Retry-After instead of immediately repeating a 429 on refresh.
-      const failures = [rpcCause, restCause];
-      const rateLimited = failures.find(item => Number(item?.status ?? item?.statusCode ?? item?.response?.status) === 429);
-      const transient = rateLimited || failures.find(item => [408, 429, 502, 503, 504].includes(Number(item?.status ?? item?.statusCode ?? item?.response?.status)));
-      if (transient) {
-        error.status = Number(transient.status ?? transient.statusCode ?? transient.response?.status);
-        error.retryAfter = transient.retryAfter
-          ?? transient.response?.headers?.["retry-after"]
-          ?? transient.response?.headers?.["Retry-After"]
-          ?? null;
-        if (transient.code) error.code = transient.code;
-      }
+      // Preserve transient provider metadata from either upstream path.
+      preserveTransientProviderFailure(error, [rpcCause, restCause]);
       throw error;
     }
   }
