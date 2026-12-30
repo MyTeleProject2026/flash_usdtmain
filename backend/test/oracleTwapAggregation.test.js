@@ -4,7 +4,7 @@ import { aggregateVerifiedPoolTwaps } from "../src/server/services/oracleTwapAgg
 
 const now = 2_000_000_000;
 const observation = (poolAddress, factoryAddress, twapFromPrevious, extra = {}) => ({
-  network: "mainnet", onChainVerified: true, marketSourceCount: 2, poolAddress, factoryAddress,
+  network: "mainnet", onChainVerified: true, marketSourceCount: 2, poolAddress, factoryAddress, dex: factoryAddress,
   twapFromPrevious, blockTimestamp: now - 60, twapWindowSeconds: 1800, ...extra
 });
 
@@ -75,4 +75,30 @@ test("rejects duplicate pool rows", () => {
   });
   assert.equal(result.eligibleForReporter, false);
   assert.ok(result.rejected.some(item => /Duplicate pool/.test(item.reason)));
+});
+
+test("refuses two factory addresses claiming the same DEX venue", () => {
+  const result = aggregateVerifiedPoolTwaps({
+    nowSeconds: now,
+    observations: [
+      observation("pool-a", "factory-a", "1000000000000000000", { dex: "same-venue" }),
+      observation("pool-b", "factory-b", "1010000000000000000", { dex: "same-venue" })
+    ]
+  });
+  assert.equal(result.eligibleForReporter, false);
+  assert.equal(result.factoryCount, 2);
+  assert.equal(result.venueCount, 1);
+  assert.equal(result.sourceCount, 1);
+});
+
+test("rejects observations without a configured venue identity", () => {
+  const result = aggregateVerifiedPoolTwaps({
+    nowSeconds: now,
+    observations: [
+      observation("pool-a", "factory-a", "1000000000000000000", { dex: "" }),
+      observation("pool-b", "factory-b", "1010000000000000000", { dex: "venue-b" })
+    ]
+  });
+  assert.equal(result.eligibleForReporter, false);
+  assert.ok(result.rejected.some(item => /venue identity/.test(item.reason)));
 });
