@@ -40,12 +40,11 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
   if (!web.isAddress(tokenAddress) || !web.isAddress(signerAddress)) {
     fail(400, "A valid TRC-20 token address and registered wallet address are required");
   }
-  const headers = getProviderHeaders(config.network, config.fullHost);
+  const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null;
+  const headers = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
   await assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: config.chainId,
-    rpcUrl: config.fullHost,
-    jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
-    headers
+    rpcUrl: config.fullHost, jsonRpcUrl, headers
   });
 
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
@@ -191,12 +190,11 @@ export async function prepareWalletReporterAuthorization({ signerAddress }) {
   if (!walletPublishingEnabled) fail(403, "Interactive oracle reporter authorization is disabled by Render configuration");
   const web = getTronWeb(config.network);
   if (!web.isAddress(signerAddress)) fail(400, "A valid existing TRON wallet address is required");
-  const headers = getProviderHeaders(config.network, config.fullHost);
+  const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null;
+  const headers = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
   await assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: config.chainId,
-    rpcUrl: config.fullHost,
-    jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
-    headers
+    rpcUrl: config.fullHost, jsonRpcUrl, headers
   });
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
   if (!web.isAddress(oracleAddress)) fail(409, "TRON_ORACLE_CONTRACT_ADDRESS is not configured");
