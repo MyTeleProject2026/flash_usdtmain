@@ -258,7 +258,7 @@ test("cross-verifies a DEX-only USDT reserve quote on-chain when GeckoTerminal i
  });
  assert.equal(result.priceUsd, null);
  assert.equal(result.priceUsdt, "0.00000038");
- assert.equal(result.verificationLevel, "cross_verified");
+ assert.equal(result.verificationLevel, "on_chain_reserve_verified");
  assert.equal(result.usdVerificationLevel, "unavailable");
  assert.deepEqual(result.independentSources, ["dexscreener", "tron-onchain-pair"]);
  assert.equal(result.oraclePublished, false);
