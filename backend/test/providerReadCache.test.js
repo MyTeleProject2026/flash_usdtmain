@@ -75,3 +75,22 @@ test("bounds a transient failure cooldown when Retry-After is excessive", async 
   await assert.rejects(cache("rpc", load));
   assert.equal(calls, 2);
 });
+
+
+test("zero success TTL coalesces in-flight reads without caching completed values", async () => {
+  let calls = 0;
+  const cache = createProviderReadCache({ successTtlMs: 0 });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const load = async () => {
+    calls += 1;
+    await gate;
+    return calls;
+  };
+  const first = cache("inflight-only", load);
+  const second = cache("inflight-only", load);
+  release();
+  assert.deepEqual(await Promise.all([first, second]), [1, 1]);
+  assert.equal(await cache("inflight-only", load), 2);
+  assert.equal(calls, 2);
+});

@@ -59,7 +59,12 @@ export function createProviderReadCache({
     if (inFlight.has(key)) return inFlight.get(key);
 
     const pending = Promise.resolve().then(load).then(value => {
-      remember(key, { kind: "value", value, expiresAt: now() + successTtlMs });
+      // A zero success TTL means "coalesce in-flight only". Do not leave even
+      // a same-millisecond value behind; callers may intentionally own a
+      // separate success cache and must be able to retry partial results.
+      if (successTtlMs > 0) {
+        remember(key, { kind: "value", value, expiresAt: now() + successTtlMs });
+      }
       return value;
     }).catch(error => {
       if (isTransientProviderFailure(error)) {
