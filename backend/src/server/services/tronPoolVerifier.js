@@ -37,15 +37,36 @@ const addressKey = (web, value) => {
 };
 const readReserve = (reserves, name, index) =>
   reserves?.[name] ?? reserves?.[index] ?? reserves?.[String(index)] ?? null;
+const PRICE_SCALE = 10n ** 18n;
+const parseDecimalScaled = (value, scale = PRICE_SCALE) => {
+  const text = String(value ?? "").trim();
+  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(text);
+  if (!match) return null;
+  const decimals = scale.toString().length - 1;
+  const fraction = (match[2] || "").slice(0, decimals).padEnd(decimals, "0");
+  try { return BigInt(match[1]) * scale + BigInt(fraction || "0"); }
+  catch { return null; }
+};
+const formatScaled = (value, decimals = 18) => {
+  const digits = value.toString().padStart(decimals + 1, "0");
+  const whole = digits.slice(0, -decimals);
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return fraction ? whole + "." + fraction : whole;
+};
 const priceFromReserves = ({ reserveToken, reserveQuote, tokenDecimals, quoteDecimals }) => {
   if (reserveToken <= 0n || reserveQuote <= 0n) return null;
-  const value = (Number(reserveQuote) / (10 ** quoteDecimals)) /
-    (Number(reserveToken) / (10 ** tokenDecimals));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  const numerator = reserveQuote * (10n ** BigInt(tokenDecimals)) * PRICE_SCALE;
+  const denominator = reserveToken * (10n ** BigInt(quoteDecimals));
+  const value = numerator / denominator;
+  return value > 0n ? value : null;
 };
-const withinDeviation = (a, b, maxPct) =>
-  Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 &&
-  Math.abs(a - b) / ((a + b) / 2) * 100 <= maxPct;
+const withinDeviation = (a, b, maxPct) => {
+  if (typeof a !== "bigint" || typeof b !== "bigint" || a <= 0n || b <= 0n ||
+      !Number.isFinite(maxPct) || maxPct < 0) return false;
+  const delta = a >= b ? a - b : b - a;
+  const deviationBps = BigInt(Math.round(maxPct * 100));
+  return delta * 20_000n <= (a + b) * deviationBps;
+};
 
 function parseFactories(raw, network, web) {
   let entries;
@@ -187,7 +208,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
         if (!priceAgreement) {
           return {
             poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress,
-            verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : String(onChainPriceUsdt),
+            verified: false, onChainPriceUsdt: onChainPriceUsdt == null ? null : formatScaled(onChainPriceUsdt),
             reserveUsdtRaw: reserveUsdt.toString(),
             reason: "On-chain reserve ratio disagrees with the independently corroborated market quote"
           };
