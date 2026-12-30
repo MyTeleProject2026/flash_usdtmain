@@ -185,6 +185,7 @@ export const calculateFallbackValuation = ({
  const estimatedUsdPerToken = fraction ? whole.toString() + "." + fraction : whole.toString();
  return {
   enabled: true,
+  configured: !marketQuote,
   tokenUsdtAssumption: String(tokenUsdtAssumption),
   usdtUsdPrice: String(usdtUsdPrice),
   estimatedUsdPerToken,
