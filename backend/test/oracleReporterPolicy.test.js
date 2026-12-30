@@ -53,3 +53,26 @@ test("provenance digest requires a venue identity for every pool", () => {
   };
   assert.throws(() => buildOracleProvenanceDigest(input), /distinct factories and DEX venues/);
 });
+
+test("provenance digest rejects non-positive or malformed fixed-point prices", () => {
+  const input = {
+    tokenAddress: "TToken",
+    priceScaled: "0",
+    observationTimestamp: 2000000000,
+    pools: [
+      { poolAddress: "TPoolA", factoryAddress: "TFactoryA", dex: "venue-a", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 },
+      { poolAddress: "TPoolB", factoryAddress: "TFactoryB", dex: "venue-b", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 }
+    ]
+  };
+  assert.throws(() => buildOracleProvenanceDigest(input), /positive fixed-point prices/);
+  assert.throws(() => buildOracleProvenanceDigest({ ...input, priceScaled: "1.2" }), /positive fixed-point prices/);
+});
+
+test("provenance digest rejects duplicate pools and invalid observation metadata", () => {
+  const poolA = { poolAddress: "TPoolA", factoryAddress: "TFactoryA", dex: "venue-a", twapPriceScaled: "100", blockTimestamp: 1999999800, twapWindowSeconds: 1800, deviationPct: 0 };
+  const poolB = { poolAddress: "TPoolB", factoryAddress: "TFactoryB", dex: "venue-b", twapPriceScaled: "101", blockTimestamp: 1999999900, twapWindowSeconds: 1800, deviationPct: 1 };
+  const input = { tokenAddress: "TToken", priceScaled: "100", observationTimestamp: 2000000000, pools: [poolA, poolB] };
+  assert.throws(() => buildOracleProvenanceDigest({ ...input, pools: [poolA, { ...poolB, poolAddress: "TPoolA" }] }), /positive fixed-point prices/);
+  assert.throws(() => buildOracleProvenanceDigest({ ...input, pools: [poolA, { ...poolB, twapWindowSeconds: 0 }] }), /positive fixed-point prices/);
+  assert.throws(() => buildOracleProvenanceDigest({ ...input, pools: [poolA, { ...poolB, deviationPct: Number.NaN }] }), /positive fixed-point prices/);
+});
