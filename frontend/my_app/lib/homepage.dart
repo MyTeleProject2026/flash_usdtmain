@@ -14,7 +14,7 @@ class HomeScreen extends StatefulWidget {
 }
 class _HomeScreenState extends State<HomeScreen>{
  static const _baseUrl=String.fromEnvironment('API_BASE_URL');
- final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController();
+ final _address=TextEditingController(),_contract=TextEditingController(),_tokenPriceUsd=TextEditingController(),_tokenFallbackUsdt=TextEditingController();
  Map<String,dynamic>? _token,_native,_history,_capabilities,_discovery;
  List<Map<String,dynamic>> _tokens=[],_customTokens=[],_networks=[],_tokenBalances=[];
  bool _loading=false,_connectingWallet=false,_customTokenRegistrationEnabled=false,_oraclePublishing=false;
@@ -37,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen>{
    });
   }
  }
- @override void dispose(){_address.dispose();_contract.dispose();_tokenPriceUsd.dispose();super.dispose();}
+ @override void dispose(){_address.dispose();_contract.dispose();_tokenPriceUsd.dispose();_tokenFallbackUsdt.dispose();super.dispose();}
  Future<Map<String,dynamic>> _get(String path,String token)async{
   if(_baseUrl.trim().isEmpty) throw Exception('API_BASE_URL is missing. Build the Flutter app with --dart-define=API_BASE_URL=<Render backend URL>.');
   var base = _baseUrl.trim();
@@ -607,6 +607,18 @@ class _HomeScreenState extends State<HomeScreen>{
               prefixIcon: Icon(Icons.attach_money_rounded),
               labelStyle: TextStyle(color: Colors.white70),
               helperStyle: TextStyle(color: VexaColors.muted, fontSize: 10),
+            ),
+          ),
+          TextField(
+            controller:_tokenFallbackUsdt,
+            keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            style:const TextStyle(color:Colors.white),
+            decoration:const InputDecoration(
+              labelText:'Optional fallback value in USDT per token',
+              helperText:'Used only when no verified market price exists. USD conversion uses a live USDT/USD reference; estimate only, not redemption value.',
+              prefixIcon:Icon(Icons.currency_exchange_rounded),
+              labelStyle:TextStyle(color:Colors.white70),
+              helperStyle:TextStyle(color:VexaColors.muted,fontSize:10),
             ),
           ),
           Align(alignment: Alignment.centerRight, child: TextButton.icon(

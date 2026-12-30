@@ -44,12 +44,12 @@ test("keeps explicit user estimates out of the genuine market-price field", () =
 });
 
 test("custom token registration has no inherited fixed quote by default", () => {
-  assert.deepEqual(resolveCustomTokenValuation({}), { priceSource: "none", priceUsd: null, priceIsExplicit: false });
+  assert.deepEqual(resolveCustomTokenValuation({}), { priceSource: "none", priceUsd: null, priceIsExplicit: false, fallbackPriceUsdt: null });
 });
 
 test("custom token registration accepts an explicit informational USD estimate", () => {
   assert.deepEqual(resolveCustomTokenValuation({ priceUsd: "1.00" }), {
-    priceSource: "operator-configured", priceUsd: "1.00", priceIsExplicit: true
+    priceSource: "operator-configured", priceUsd: "1.00", priceIsExplicit: true, fallbackPriceUsdt: null
   });
   const market = marketPriceConfigFor({tokenConfig:null,customToken:{priceSource:"operator-configured",priceUsd:"1.00",priceIsExplicit:true},network:"mainnet",globalMarketSource:"geckoterminal"});
   assert.equal(market.priceSource,"geckoterminal");
