@@ -43,7 +43,8 @@ const parseDecimalScaled = (value, scale = PRICE_SCALE) => {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
   if (!match) return null;
   const decimals = scale.toString().length - 1;
-  const fraction = (match[2] || "").slice(0, decimals).padEnd(decimals, "0");
+  if ((match[2] || "").length > decimals) return null;
+  const fraction = (match[2] || "").padEnd(decimals, "0");
   try { return BigInt(match[1]) * scale + BigInt(fraction || "0"); }
   catch { return null; }
 };
@@ -52,6 +53,12 @@ const formatScaled = (value, decimals = 18) => {
   const whole = digits.slice(0, -decimals);
   const fraction = digits.slice(-decimals).replace(/0+$/, "");
   return fraction ? whole + "." + fraction : whole;
+};
+const formatDeviationPct = (a, b) => {
+  const delta = a >= b ? a - b : b - a;
+  // |a-b| / ((a+b)/2) * 100, rounded to four decimal places.
+  const scaled = (delta * 2_000_000n + (a + b) / 2n) / (a + b);
+  return formatScaled(scaled, 4);
 };
 const priceFromReserves = ({ reserveToken, reserveQuote, tokenDecimals, quoteDecimals }) => {
   if (reserveToken <= 0n || reserveQuote <= 0n) return null;
@@ -199,8 +206,10 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const tokenIs0 = token0 === targetKey;
         const reserveToken = tokenIs0 ? reserve0 : reserve1;
         const reserveUsdt = tokenIs0 ? reserve1 : reserve0;
-        const reserveUsdtUnits = Number(reserveUsdt) / (10 ** usdtDecimals);
-        if (!Number.isFinite(reserveUsdtUnits) || reserveUsdtUnits < Number(minimumUsdtReserve)) {
+        const minimumUsdtReserveScaled = parseDecimalScaled(minimumUsdtReserve);
+        const reserveUsdtUnitsScaled = reserveUsdt * PRICE_SCALE / (10n ** BigInt(usdtDecimals));
+        if (minimumUsdtReserveScaled == null || minimumUsdtReserveScaled < 0n ||
+            reserveUsdtUnitsScaled < minimumUsdtReserveScaled) {
           return { poolAddress: candidateAddress, factoryAddress: factoryConfig.factoryAddress, verified: false, reason: "On-chain USDT-side reserve is below the configured minimum" };
         }
         const onChainPriceUsdt = priceFromReserves({ reserveToken, reserveQuote: reserveUsdt, tokenDecimals, quoteDecimals: usdtDecimals });
@@ -219,10 +228,10 @@ export async function verifyUsdtPoolCandidatesOnChain({
           dex: factoryConfig.dexId || candidateDex || null, verified: true,
           token0: String(token0Raw), token1: String(token1Raw),
           reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
-          reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: String(reserveUsdtUnits),
+          reserveUsdtRaw: reserveUsdt.toString(), reserveUsdt: formatScaled(reserveUsdt, usdtDecimals),
           onChainPriceUsdt: formatScaled(onChainPriceUsdt),
           marketPriceUsdt: String(candidate.marketPriceUsdt),
-          priceDeviationPct: String(Number(((onChainPriceUsdt >= expectedPrice ? onChainPriceUsdt - expectedPrice : expectedPrice - onChainPriceUsdt) * 20_000n) / (onChainPriceUsdt + expectedPrice)) / 100),
+          priceDeviationPct: formatDeviationPct(onChainPriceUsdt, expectedPrice),
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
