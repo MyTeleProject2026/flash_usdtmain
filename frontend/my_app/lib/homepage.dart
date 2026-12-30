@@ -429,12 +429,17 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenTxs=(_history?['tokenTransactions'] as List? ?? []).cast<Map>();
   final tokenBalance=_token==null?'—':(_token?['balanceAvailable']==false?'Unavailable':(_token?['balance']?.toString()??'—'));
   final marketPrice=_token?['marketPriceUsd'];
+  final marketPriceUsdt=_token?['marketPriceUsdt'];
   final usdValue=_token?['usdValue'];
+  final usdtValue=_token?['usdtValue'];
+  final hasMarketPrice=marketPrice!=null||marketPriceUsdt!=null;
+  final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
     :_formatUsd(usdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null);
   final configuredPrice=_token?['priceSource']?.toString()=='operator-configured';
-  final coingeckoPrice=_token?['priceSource']?.toString()=='coingecko';
+  final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
+  final oraclePrice=priceVerificationLevel=='on_chain_oracle';
   final symbol=_token?['symbol']?.toString() ?? 'TOKEN';
   final selectedDiagnostics=_token?['balanceProviderDiagnostic'] is Map
     ? Map<String,dynamic>.from(_token!['balanceProviderDiagnostic'] as Map)
@@ -640,20 +645,26 @@ class _HomeScreenState extends State<HomeScreen>{
                   const Text('ESTIMATED USD VALUE', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(estimatedUsdLabel, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                  if(marketPrice==null&&usdtValue!=null)
+                    Text('USDT value: $usdtValue',style:const TextStyle(color:Color(0xFFC2E5FF),fontSize:10)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(marketPrice == null
-                    ? (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable')
-                    : _formatPrice(marketPrice)+' USD',
+                  Text(marketPrice != null
+                    ? _formatPrice(marketPrice)+' USD'
+                    : marketPriceUsdt != null
+                      ? _formatPrice(marketPriceUsdt)+' USDT'
+                      : (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable'),
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                  if(coingeckoPrice&&marketPrice!=null)
-                    const Text('CoinGecko on-chain quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                  if(crossVerifiedPrice)
+                    const Text('Cross-verified DEX pools + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
+                  if(oraclePrice)
+                    const Text('Published on-chain oracle quote',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
                 ])),
               ])),
-            if (_token != null && marketPrice == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
+            if (_token != null && !hasMarketPrice) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_token?['priceUnavailableReason']?.toString() ?? 'No reliable market price is currently available for this contract. Its on-chain token balance remains valid.', style: const TextStyle(color: Color(0xFFFFD28A), fontSize: 10))),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.sync_rounded, size: 17), label: const Text('Refresh'))),
@@ -708,13 +719,15 @@ if (_tokenBalances.isNotEmpty) ...[
                   const SizedBox(width:8),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
-                    if(item['marketPriceUsd']!=null)
-                      Text('${_formatPrice(item['marketPriceUsd'])} / token · ${item['priceSource']=='operator-configured'?'estimate':'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null)
+                      Text('${_formatPrice(item['marketPriceUsd']??item['marketPriceUsdt'])} / token · ${item['marketPriceUsd']!=null?'USD':'USDT'} · ${item['priceVerificationLevel']??'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
-                    if(item['usdValue']==null && item['balanceAvailable']!=true && item['marketPriceUsd']!=null)
+                    if(item['usdValue']==null&&item['usdtValue']!=null)
+                      Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
+                    if(item['usdValue']==null && item['usdtValue']==null && item['balanceAvailable']!=true && (item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null))
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
-                    if(item['marketPriceUsd']==null && error==null)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                   ]),
                 ]),
