@@ -788,7 +788,7 @@ if (_tokenBalances.isNotEmpty) ...[
           child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
         ),
         const SizedBox(height: 18),
-        if (_contract.text.trim().isNotEmpty && _capabilities?['network'] != null)
+        if (_contract.text.trim().isNotEmpty && _capabilities?['oracleWalletPublishing'] == true)
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
