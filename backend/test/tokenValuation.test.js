@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getConfiguredTokenPrice, formatUsdValue, marketPriceConfigFor, readTokenDecimals } from "../src/server/controllers/tokenController.js";
+import { getConfiguredTokenPrice, formatUsdValue, calculateFallbackValuation, marketPriceConfigFor, readTokenDecimals } from "../src/server/controllers/tokenController.js";
 
 test("accepts a configured decimal token price", () => {
   const previous = process.env.TRON_TOKEN_PRICE_USD;
@@ -33,6 +33,23 @@ test("calculates the USD balance using token decimals and rounds to cents", () =
   assert.equal(formatUsdValue("1234567", 6, "1"), "$1.23");
   assert.equal(formatUsdValue("1", 6, "1"), "$0.00");
   assert.equal(formatUsdValue("2500000", 6, "0.5"), "$1.25");
+});
+
+test("calculates a per-contract 1:1 USDT fallback without calling it a verified market price", () => {
+  const result = calculateFallbackValuation({
+    rawBalance: "2500000",
+    decimals: 6,
+    tokenUsdtAssumption: "1",
+    usdtUsdPrice: "0.9992",
+    referenceSource: "geckoterminal"
+  });
+  assert.equal(result.tokenUsdtAssumption, "1");
+  assert.equal(result.estimatedUsdtValue, "2.50 USDT");
+  assert.equal(result.estimatedUsdPerToken, "0.9992");
+  assert.equal(result.estimatedUsdValue, "$2.50");
+  assert.equal(result.verifiedAsMarketPrice, false);
+  assert.equal(result.redeemable, false);
+  assert.equal(result.valuationOnly, true);
 });
 
 
