@@ -44,6 +44,7 @@ test("calculates a per-contract 1:1 USDT fallback without calling it a verified 
     referenceSource: "geckoterminal"
   });
   assert.equal(result.tokenUsdtAssumption, "1");
+  assert.equal(result.configured, true);
   assert.equal(result.estimatedUsdtValue, "2.50 USDT");
   assert.equal(result.estimatedUsdPerToken, "0.9992");
   assert.equal(result.estimatedUsdValue, "$2.50");
