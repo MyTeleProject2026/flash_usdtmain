@@ -279,7 +279,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),
-  usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT
+  usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT"
  });
 });
 
@@ -707,7 +707,7 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      balanceReadSource:balanceResult.source,
      balanceAvailable:true,available:true,
      usdValue:formatUsdValue(balanceResult.raw,decimals,price.priceUsd),
-     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT
+     usdtValue:price.priceUsdt==null?null:formatUsdValue(balanceResult.raw,decimals,price.priceUsdt).replace("$","")+" USDT"
     };
    }catch(error){
     const diagnostics=readFailureDiagnostics(error,config,"trc20_token_registry");
