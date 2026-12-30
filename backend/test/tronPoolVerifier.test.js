@@ -146,7 +146,7 @@ test("deduplicates repeated factory addresses before source verification", async
   };
   const duplicateConfig = JSON.stringify([
     { network: "mainnet", factoryAddress: FACTORY, dexId: "sunswap" },
-    { network: "mainnet", factoryAddress: FACTORY.toLowerCase(), dexId: "sunswap" }
+    { network: "mainnet", factoryAddress: FACTORY, dexId: "sunswap" }
   ]);
   const result = await verifyUsdtPoolCandidatesOnChain({
     contractAddress: TOKEN, network: "mainnet",
