@@ -1,5 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import { pathToFileURL } from "node:url";
 import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
@@ -142,8 +143,7 @@ async function finalize(prepared, info, status, failureReason, stats, effect = n
   }
 }
 
-async function main() {
-  await connectDb();
+export async function runTransactionReconciliation() {
   const cutoff = new Date(Date.now() - MIN_AGE_MS);
   const records = await PreparedTransaction.find({
     status: { $in: ["broadcasting", "broadcast_unknown", "submitted"] },
@@ -168,16 +168,23 @@ async function main() {
     }
   }
   console.log(JSON.stringify({ event: "transaction_reconciliation_complete", ...stats }));
-  await mongoose.disconnect();
-  if (stats.errors > 0 && stats.confirmed === 0 && stats.failed === 0) {
-    // Report provider/DB trouble to the cron runner without changing any
-    // transaction state that could not be safely established.
-    process.exitCode = 1;
+  return stats;
+}
+
+async function main() {
+  await connectDb();
+  try {
+    const stats = await runTransactionReconciliation();
+    if (stats.errors > 0 && stats.confirmed === 0 && stats.failed === 0) process.exitCode = 1;
+  } finally {
+    await mongoose.disconnect();
   }
 }
 
-main().catch(async error => {
-  console.error(JSON.stringify({ event: "transaction_reconciliation_fatal", message: error.message }));
-  await mongoose.disconnect().catch(() => {});
-  process.exitCode = 1;
-});
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch(async error => {
+    console.error(JSON.stringify({ event: "transaction_reconciliation_fatal", message: error.message }));
+    await mongoose.disconnect().catch(() => {});
+    process.exitCode = 1;
+  });
+}
