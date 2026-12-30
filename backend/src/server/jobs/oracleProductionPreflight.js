@@ -49,9 +49,10 @@ async function main() {
   const profileNetwork = config?.network || "mainnet";
   const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", profileNetwork, "")).trim();
   const reporterAddress = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_ADDRESS", profileNetwork, "")).trim();
-  const reporterPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", profileNetwork, "")).trim();
-  const privateKeyConfigured = Boolean(reporterPrivateKey);
   const reportingEnabled = String(getNetworkEnvValue("TRON_ORACLE_REPORTING_ENABLED", profileNetwork, "false")).trim().toLowerCase() === "true";
+  const legacyPublisherPrivateKey = String(getNetworkEnvValue("TRON_ORACLE_REPORTER_PRIVATE_KEY", profileNetwork, "")).trim();
+  record("Legacy background publisher signer", !reportingEnabled || Boolean(legacyPublisherPrivateKey),
+    reportingEnabled ? (legacyPublisherPrivateKey ? "Legacy cron signer secret is present; value intentionally not displayed" : "Background publication is enabled but its legacy signer secret is missing") : "Background publisher disabled; interactive local wallet signing does not require this secret");
   const factoriesRaw = String(getNetworkEnvValue("TRON_DEX_FACTORY_ADDRESSES_JSON", profileNetwork, "[]"));
   let factories = [];
 
@@ -80,8 +81,8 @@ async function main() {
     oracleAddress ? "Address format accepted; deployed bytecode will be checked" : "TRON_ORACLE_CONTRACT_ADDRESS is missing");
   record("Reporter address", validTronAddress(reporterAddress),
     reporterAddress ? "Public reporter address configured" : "Set TRON_ORACLE_REPORTER_ADDRESS to the intended signing address");
-  record("Reporter private key", privateKeyConfigured,
-    privateKeyConfigured ? "Secret is present; value intentionally not displayed" : "Reporter secret is not configured");
+  record("Reporter signing mode", true,
+    "Interactive oracle publication uses the authenticated wallet signer in the client; no reporter private key is required in Render");
 
   if (config && mainnetConfigValid) {
     try {
@@ -104,14 +105,6 @@ async function main() {
   if (config && webClient && validTronAddress(oracleAddress) && validTronAddress(reporterAddress)) {
     try {
       const web = webClient;
-      if (privateKeyConfigured) {
-        const signerWeb = new TronWeb({ fullHost: config.fullHost, headers: rpcHeaders, privateKey: reporterPrivateKey });
-        const derivedReporterAddress = signerWeb.defaultAddress.base58;
-        const matchesConfiguredReporter = Boolean(derivedReporterAddress) &&
-          signerWeb.address.toHex(derivedReporterAddress) === signerWeb.address.toHex(reporterAddress);
-        record("Reporter key/address match", matchesConfiguredReporter,
-          matchesConfiguredReporter ? "Protected reporter key derives the configured public reporter address" : "Reporter private key does not derive TRON_ORACLE_REPORTER_ADDRESS");
-      }
       const [oracleCode, usdtCode] = await Promise.all([
         web.trx.getContract(oracleAddress),
         web.trx.getContract(USDT_MAINNET)
@@ -155,9 +148,10 @@ async function main() {
         const reporterAuthorized = authorized === true || String(authorized).toLowerCase() === "true";
         record("Reporter authorization", reporterAuthorized,
           reporterAuthorized ? "Configured reporter is authorized" : "Configured reporter is not authorized by the oracle owner");
-        record("Reporter/owner separation", validTronAddress(owner) &&
-          web.address.toHex(owner) !== web.address.toHex(reporterAddress),
-          "Reporter signing account must be separate from the oracle owner");
+        record("Reporter/owner relationship", validTronAddress(owner),
+          web.address.toHex(owner) === web.address.toHex(reporterAddress)
+            ? "The existing wallet is both owner and reporter; the contract permits this, and each publication still requires a local wallet signature"
+            : "Reporter is distinct from the owner; the owner must authorize this existing wallet address");
         record("Oracle policy", Number.isInteger(sourceCount) && sourceCount >= 2 && sourceCount <= 20 &&
           Number.isSafeInteger(maxAge) && maxAge >= 60 && maxAge <= 86400,
           `minimumSources=${sourceCount}; maxPriceAge=${maxAge}s`);
