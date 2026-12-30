@@ -40,7 +40,7 @@ export function buildOracleProvenanceDigest({ tokenAddress, priceScaled, observa
   const distinctFactories = new Set(canonical.pools.map(pool => pool.factoryAddress));
   const distinctVenues = new Set(canonical.pools.map(pool => pool.dex));
   const distinctPools = new Set(canonical.pools.map(pool => pool.poolAddress));
-  const validScaledInteger = value => /^\\d+$/.test(String(value)) && BigInt(String(value)) > 0n;
+  const validScaledInteger = value => /^\d+$/.test(String(value)) && BigInt(String(value)) > 0n;
   const validPool = pool =>
     Boolean(pool.poolAddress && pool.factoryAddress && pool.dex) &&
     validScaledInteger(pool.twapPriceScaled) &&
