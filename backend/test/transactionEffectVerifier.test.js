@@ -75,3 +75,48 @@ test("normalizes Base58 prepared wallet and contract addresses against hexadecim
     toAddress: base58To
   }).verified, true);
 });
+
+
+import { verifyNativeTrxTransferEffect } from "../src/server/services/transactionEffectVerifier.js";
+
+const trxContract = {
+  type: "TransferContract",
+  parameter: { value: { owner_address: from, to_address: to, amount: 1000000 } }
+};
+const trxExpected = {
+  transaction: { raw_data: { contract: [trxContract] } },
+  web, signerAddress: from, recipientAddress: to, amountSun: "1000000"
+};
+
+test("verifies the exact native TRX sender, recipient, and SUN amount", () => {
+  assert.deepEqual(verifyNativeTrxTransferEffect(trxExpected), {
+    verified: true, amountSun: "1000000", recipientAddress: to
+  });
+});
+
+test("rejects a native TRX transfer to a different recipient", () => {
+  assert.equal(verifyNativeTrxTransferEffect({
+    ...trxExpected, recipientAddress: "41" + "4".repeat(40)
+  }).verified, false);
+});
+
+test("rejects a native TRX transfer with a different amount", () => {
+  assert.equal(verifyNativeTrxTransferEffect({
+    ...trxExpected, amountSun: "1000001"
+  }).verified, false);
+});
+
+test("rejects a native TRX transfer from a different signer", () => {
+  assert.equal(verifyNativeTrxTransferEffect({
+    ...trxExpected, signerAddress: "41" + "5".repeat(40)
+  }).verified, false);
+});
+
+test("fails closed for non-transfer or malformed confirmed transactions", () => {
+  assert.equal(verifyNativeTrxTransferEffect({
+    ...trxExpected, transaction: { raw_data: { contract: [{ ...trxContract, type: "TriggerSmartContract" }] } }
+  }).verified, false);
+  assert.equal(verifyNativeTrxTransferEffect({
+    ...trxExpected, amountSun: ""
+  }).verified, false);
+});
