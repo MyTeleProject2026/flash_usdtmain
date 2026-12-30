@@ -674,7 +674,7 @@ class _HomeScreenState extends State<HomeScreen>{
                   if(marketPrice==null&&usdtValue!=null)
                     Text('USDT value: $usdtValue',style:const TextStyle(color:Color(0xFFC2E5FF),fontSize:10)),
                   if(marketPrice==null&&marketPriceUsdt==null&&fallbackValuation?['estimatedUsdtValue']!=null)
-                    Text('USDT estimate: ${fallbackValuation['estimatedUsdtValue']}',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10)),
+                    Text('USDT estimate: ${fallbackValuation?['estimatedUsdtValue']}',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
