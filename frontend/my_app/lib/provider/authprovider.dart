@@ -492,6 +492,185 @@ class authprovider with ChangeNotifier {
     };
   }
 
+  /// Requests an unsigned, verified oracle update. No signing occurs here.
+  Future<Map<String, dynamic>> prepareOraclePrice(String tokenAddress) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    return _request('POST', '/api/token/oracle/publish/prepare',
+      body: {'tokenAddress': tokenAddress.trim()});
+  }
+
+  /// Signs and broadcasts only after the UI has shown the prepared transaction
+  /// details and the user explicitly approves the wallet action.
+  Future<Map<String, dynamic>> prepareOracleReporterAuthorization() async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    return _request('POST', '/api/token/oracle/reporter/authorize/prepare', body: const {});
+  }
+
+  Future<Map<String, dynamic>> signAndBroadcastOraclePrice(
+    Map<String, dynamic> prepared,
+  ) => signAndBroadcastOracleTransaction(prepared,
+    methodName: 'Publish verified VexaWallet oracle price');
+
+  Future<Map<String, dynamic>> signAndBroadcastOracleTransaction(
+    Map<String, dynamic> prepared, {required String methodName}
+  ) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final address = _walletAddress;
+    if (address == null) throw Exception('Connect your existing TRON wallet first.');
+    final privateKey = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (privateKey == null || privateKey.trim().isEmpty) {
+      throw Exception('Restore your existing wallet on this device before signing an oracle update.');
+    }
+    final transaction = Map<String, dynamic>.from(prepared['transaction'] as Map);
+    final network = prepared['network']?.toString();
+    final chainId = prepared['chainId']?.toString();
+    if (network == null || network.isEmpty || chainId == null || chainId.isEmpty) {
+      throw Exception('The prepared oracle transaction has no complete network identity.');
+    }
+    if (_selectedNetwork != null && _selectedNetwork != network) {
+      throw Exception('The prepared oracle transaction does not match the active wallet network.');
+    }
+    final signed = TronLocalTransactionSigner.signTransaction(
+      transaction: transaction,
+      privateKeyHex: privateKey,
+      expectedAddress: address,
+      expectedNetwork: network,
+      transactionNetwork: network,
+      expectedChainId: chainId,
+      transactionChainId: chainId,
+    );
+    final txId = signed['txID']?.toString().toLowerCase();
+    if (txId == null || !RegExp(r'^[0-9a-f]{64}({int limit = 50}) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final safeLimit = limit.clamp(1, 100);
+    final response = await _request(
+      'GET',
+      '/api/token/transactions?limit=$safeLimit',
+    );
+    final items = response['transactions'];
+    if (items is! List) {
+      throw const FormatException('The transaction history response is invalid.');
+    }
+    return items
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> loadAccountHistory(
+    String address, {
+    int limit = 50,
+  }) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final normalizedAddress = address.trim();
+    if (normalizedAddress.isEmpty) {
+      throw const FormatException('A TRON wallet address is required to load account history.');
+    }
+    final safeLimit = limit.clamp(1, 50);
+    final query = Uri(
+      path: '/api/token/history',
+      queryParameters: {
+        'address': normalizedAddress,
+        'limit': safeLimit.toString(),
+      },
+    ).toString();
+    return _request('GET', query);
+  }
+
+  Future<Map<String, dynamic>> refreshTransactionStatus(String transactionHash) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final normalizedHash = transactionHash.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalizedHash)) {
+      throw const FormatException('Invalid transaction hash.');
+    }
+    return _request('GET', '/api/token/transactions/$normalizedHash');
+  }
+
+  Future<void> backupWallet(String recoveryPassword) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final key = await _secureStorage.read(key: _walletKeyStorageKey);
+    if (key == null) {
+      throw Exception('No locally stored wallet key is available on this device.');
+    }
+    final encrypted = WalletBackupCrypto.encrypt(key, recoveryPassword);
+    await _request('PUT', '/api/auth/wallet-backup', body: encrypted);
+  }
+
+  Future<void> restoreWallet(String recoveryPassword) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final response = await _request('GET', '/api/auth/wallet-backup');
+    final backup = Map<String, dynamic>.from(response['backup'] as Map);
+    final privateKey = WalletBackupCrypto.decrypt(backup, recoveryPassword);
+    final derived = TronWalletImport.deriveAddress(privateKey);
+    if (_walletAddress != null &&
+        derived.toUpperCase() != _walletAddress!.toUpperCase()) {
+      throw Exception('Recovered key does not match this account wallet.');
+    }
+    await _secureStorage.write(key: _walletKeyStorageKey, value: privateKey);
+    _walletAddress = derived;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('tronWalletAddress', derived);
+    notifyListeners();
+  }
+
+  Future<void> deleteWalletBackup() async {
+    if (_token == null) throw Exception('Please sign in first.');
+    await _request('DELETE', '/api/auth/wallet-backup');
+  }
+
+  Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in ['token', 'userId', 'name', 'email', 'tronWalletAddress', 'selectedTronTokenContract']) {
+      await prefs.remove(key);
+    }
+    _token = null;
+    _userId = null;
+    _name = null;
+    _email = null;
+    _walletAddress = null;
+    _selectedTokenContract = null;
+    notifyListeners();
+  }
+}
+).hasMatch(txId)) {
+      throw Exception('The local wallet signer returned an invalid transaction ID.');
+    }
+    await _request('POST', '/api/token/wallet/sign', body: {
+      'transaction': transaction,
+      'signedTransaction': signed,
+      'loginAddress': address,
+      'method': methodName,
+      'localSigning': true,
+    });
+    await _request('POST', '/api/token/transactions/$txId/broadcast',
+      body: {'transaction': signed});
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final status = await _request('GET', '/api/token/transactions/$txId');
+      if (status['status'] == 'confirmed') {
+        markWalletActivityConfirmed();
+        return {
+          ...prepared,
+          ...status,
+          'transactionHash': txId,
+          'published': prepared['action'] == 'oracle-publish',
+        };
+      }
+      if (status['status'] == 'failed') {
+        throw Exception('The TRON network reported that the oracle update failed.');
+      }
+    }
+    return {
+      ...prepared,
+      'transactionHash': txId,
+      'published': false,
+      'status': 'pending',
+      'message': 'The oracle update was submitted, but a successful on-chain receipt has not yet been confirmed.',
+    };
+  }
+
   Future<List<Map<String, dynamic>>> loadTransactionHistory({int limit = 50}) async {
     if (_token == null) throw Exception('Please sign in first.');
     final safeLimit = limit.clamp(1, 100);
