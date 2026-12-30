@@ -279,7 +279,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
       fallbackValuation={enabled:true,tokenUsdtAssumption:String(tokenUsdtAssumption),usdtUsdPrice:reference.priceUsd,
        estimatedUsdPerToken,estimatedUsdValue:formatUsdValue(raw,decimals,estimatedUsdPerToken),
        source:price.priceUsdt?"usdt-quote+live-usdt-usd-reference":"configured-token-usdt-assumption+live-usdt-usd-reference",
-       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,verifiedAsMarketPrice:false,redeemable:false,
+       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,verifiedAsMarketPrice:false,redeemable:false,spendable:false,
        status:price.priceUsdt?"usdt-quote-converted-estimate":"configured-fallback-estimate"};
      }
     }catch(error){console.warn("USDT reference valuation unavailable:",error.message);}

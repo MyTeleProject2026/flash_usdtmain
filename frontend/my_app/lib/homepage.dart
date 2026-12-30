@@ -464,6 +464,13 @@ class _HomeScreenState extends State<HomeScreen>{
   final combinedUsdCents = pricedTokenCents.isEmpty
     ? null
     : pricedTokenCents.fold<int>(0, (sum, value) => sum + value);
+  final fallbackTokenCents = _tokenBalances
+    .where((item) => item['available'] == true && item['balanceAvailable'] == true)
+    .where((item) => item['estimatedUsdValue'] != null)
+    .map((item) => _usdCents(item['estimatedUsdValue']))
+    .whereType<int>()
+    .toList(growable: false);
+  final fallbackUsdCents = fallbackTokenCents.isEmpty ? null : fallbackTokenCents.fold<int>(0, (sum, value) => sum + value);
   final discoveryDiagnostic=_discovery?['providerDiagnostic'];
   final discoveryMessage=discoveryDiagnostic is Map
     ? (discoveryDiagnostic['summary'] ?? discoveryDiagnostic['message'])?.toString()
@@ -700,11 +707,12 @@ if (_tokenBalances.isNotEmpty) ...[
             const Icon(Icons.functions_rounded, color: VexaColors.cyan, size: 22),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('COMBINED ESTIMATED USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
+              const Text('VERIFIED MARKET USD VALUE', style: TextStyle(color: VexaColors.muted, fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(combinedUsdCents == null ? 'Unavailable' : _formatUsd('${combinedUsdCents ~/ 100}.${(combinedUsdCents % 100).toString().padLeft(2, '0')}'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              if(fallbackUsdCents!=null) Padding(padding:const EdgeInsets.only(top:5),child:Text('Additional fallback estimates: ${_formatUsd('${fallbackUsdCents ~/ 100}.${(fallbackUsdCents % 100).toString().padLeft(2, '0')}')} · excluded from verified total',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10))),
               const SizedBox(height: 3),
-              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or a verified USD quote is unavailable. Estimate only; not redeemable USD or USDT.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
+              Text('${pricedTokenCents.length} valued token balance(s) · ${_tokenBalances.length-pricedTokenCents.length} excluded because balance or a verified USD quote is unavailable. Fallback estimates are excluded from this verified total.', style: const TextStyle(color: VexaColors.muted, fontSize: 10)),
             ])),
           ])),
         ],
