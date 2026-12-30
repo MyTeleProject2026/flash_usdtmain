@@ -70,6 +70,15 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
   const block = await web.trx.getCurrentBlock();
   const nowSeconds = Math.floor(Number(block?.block_header?.raw_data?.timestamp) / 1000);
   if (!Number.isSafeInteger(nowSeconds)) fail(502, "Unable to read the current Mainnet block timestamp");
+  const tokenContract = await web.contract([{
+    constant: true, inputs: [], name: "decimals", outputs: [{ name: "", type: "uint8" }],
+    stateMutability: "view", type: "function"
+  }], tokenAddress);
+  const tokenDecimals = Number(await tokenContract.decimals().call());
+  if (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 30) {
+    fail(409, "The selected token does not expose valid TRC-20 decimal metadata");
+  }
+
   const tokenKey = web.address.toHex(tokenAddress).toLowerCase();
   const rows = await OracleObservation.find({
     network: "mainnet", tokenAddress: tokenKey,
