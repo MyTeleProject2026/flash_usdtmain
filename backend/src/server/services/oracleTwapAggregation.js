@@ -27,6 +27,7 @@ export function aggregateVerifiedPoolTwaps({
   for (const item of observations) {
     const pool = String(item?.poolAddress || "").toLowerCase();
     const factory = String(item?.factoryAddress || "").toLowerCase();
+    const venue = String(item?.dex || "").trim().toLowerCase();
     const price = asPositiveBigInt(item?.twapFromPrevious);
     const timestamp = Number(item?.blockTimestamp);
     const window = Number(item?.twapWindowSeconds);
@@ -48,7 +49,8 @@ export function aggregateVerifiedPoolTwaps({
   }
 
   const uniqueFactories = new Set(candidates.map(item => item.factoryAddress));
-  if (candidates.length < minimumPools || uniqueFactories.size < minimumFactories) {
+  const uniqueVenues = new Set(candidates.map(item => item.venue));
+  if (candidates.length < minimumPools || uniqueFactories.size < minimumFactories || uniqueVenues.size < minimumFactories) {
     return {
       eligibleForReporter: false, oracleEligible: false, medianPriceScaled: null,
       sourceCount: Math.min(uniqueFactories.size, uniqueVenues.size), factoryCount: uniqueFactories.size, venueCount: uniqueVenues.size, poolCount: candidates.length,
@@ -70,7 +72,8 @@ export function aggregateVerifiedPoolTwaps({
   }
 
   const acceptedFactories = new Set(accepted.map(item => item.factoryAddress));
-  if (accepted.length < minimumPools || acceptedFactories.size < minimumFactories) {
+  const acceptedVenues = new Set(accepted.map(item => item.venue));
+  if (accepted.length < minimumPools || acceptedFactories.size < minimumFactories || acceptedVenues.size < minimumFactories) {
     return {
       eligibleForReporter: false, oracleEligible: false, medianPriceScaled: null,
       sourceCount: Math.min(acceptedFactories.size, acceptedVenues.size), factoryCount: acceptedFactories.size, venueCount: acceptedVenues.size, poolCount: accepted.length,
