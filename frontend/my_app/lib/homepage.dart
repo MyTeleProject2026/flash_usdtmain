@@ -23,7 +23,10 @@ class _HomeScreenState extends State<HomeScreen>{
  int _lastWalletActivityRevision=0;
  Future<void> _openTronScanContract(Object? address) async {
   final value=address?.toString().trim()??'';
-  if(!RegExp(r'^T[1-9A-HJ-NP-Za-km-z]{33}
+  if(value.length!=34 || !value.startsWith('T'))return;
+  final uri=Uri.parse('https://tronscan.org/#/contract/$value');
+  await launchUrl(uri,mode:LaunchMode.externalApplication);
+ }
  String? _error;
  @override void didChangeDependencies(){
   super.didChangeDependencies();
