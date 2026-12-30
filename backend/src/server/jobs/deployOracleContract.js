@@ -122,7 +122,7 @@ async function main() {
     contractAddress, ownerAddress, txID: tx.txID,
     blockNumber: receipt.blockNumber, feeSun: receipt.fee,
     minimumSources: Number(minimumSources), maxPriceAgeSeconds: Number(maxPriceAge),
-    paused: Boolean(paused), bytecodeVerified: true, ownerVerified: true
+    paused: paused === true || String(paused).toLowerCase() === "true", bytecodeVerified: true, ownerVerified: true
   }, null, 2));
 }
 
