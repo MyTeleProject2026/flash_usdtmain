@@ -1,0 +1,165 @@
+import TronWeb from "tronweb";
+import OracleObservation from "../models/OracleObservation.js";
+import {
+  getNetworkConfig, getNetworkEnvValue, getProviderHeaders, getTronWeb
+} from "./tronService.js";
+import { assertTronNetworkIdentity } from "./tronChainIdentity.js";
+import { aggregateVerifiedPoolTwaps } from "./oracleTwapAggregation.js";
+import { verifyUsdtPoolCandidatesOnChain } from "./tronPoolVerifier.js";
+import { convertTwapPriceToOracleUnits, buildOracleProvenanceDigest } from "./oracleReporterPolicy.js";
+
+const ORACLE_ABI = [
+  { constant: true, inputs: [{ name: "reporter", type: "address" }], name: "reporters", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "minimumSources", outputs: [{ name: "", type: "uint16" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "maxPriceAge", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [], name: "paused", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" },
+  { constant: true, inputs: [{ name: "token", type: "address" }], name: "getPrice", outputs: [
+    { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+    { name: "sourceCount", type: "uint16" }, { name: "sourceDigest", type: "bytes32" },
+    { name: "stale", type: "bool" }
+  ], stateMutability: "view", type: "function" }
+];
+
+const valueOf = (result, name, index) => result?.[name] ?? result?.[index];
+const fail = (status, message) => { const error = new Error(message); error.status = status; throw error; };
+
+/**
+ * Builds an unsigned Mainnet oracle update for the user's already registered
+ * wallet. No private key is loaded by this service and no transaction is sent.
+ */
+export async function prepareWalletOraclePublication({ tokenAddress, signerAddress }) {
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" ||
+    chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) fail(403, "On-chain oracle publication is restricted to the configured TRON Mainnet profile");
+  const web = getTronWeb(config.network);
+  if (!web.isAddress(tokenAddress) || !web.isAddress(signerAddress)) {
+    fail(400, "A valid TRC-20 token address and registered wallet address are required");
+  }
+  const headers = getProviderHeaders(config.network, config.fullHost);
+  await assertTronNetworkIdentity({
+    network: "mainnet", configuredChainId: config.chainId,
+    rpcUrl: config.fullHost,
+    jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
+    headers
+  });
+
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
+  if (!web.isAddress(oracleAddress)) fail(409, "TRON_ORACLE_CONTRACT_ADDRESS is not configured with a deployed Mainnet oracle");
+  const code = await web.trx.getContract(oracleAddress);
+  if (!code?.bytecode || /^0x?0*$/.test(String(code.bytecode))) fail(409, "Configured oracle address has no deployed contract bytecode");
+  const oracle = await web.contract(ORACLE_ABI, oracleAddress);
+  const [authorized, paused, minimumSourcesRaw, maxAgeRaw] = await Promise.all([
+    oracle.reporters(signerAddress).call(),
+    oracle.paused().call(),
+    oracle.minimumSources().call(),
+    oracle.maxPriceAge().call()
+  ]);
+  if (!(authorized === true || String(authorized).toLowerCase() === "true")) {
+    fail(403, "Your existing wallet is not yet authorized as a reporter by the oracle owner. No new wallet is required, but the owner must authorize this address once.");
+  }
+  if (paused === true || String(paused).toLowerCase() === "true") fail(409, "The deployed oracle is paused");
+  const minimumSources = Number(minimumSourcesRaw);
+  const maxAge = Number(maxAgeRaw);
+  if (!Number.isInteger(minimumSources) || minimumSources < 2 || !Number.isSafeInteger(maxAge) || maxAge < 60) {
+    fail(409, "The deployed oracle source-count or freshness policy is invalid");
+
+  const block = await web.trx.getCurrentBlock();
+  const nowSeconds = Math.floor(Number(block?.block_header?.raw_data?.timestamp) / 1000);
+  if (!Number.isSafeInteger(nowSeconds)) fail(502, "Unable to read the current Mainnet block timestamp");
+  const tokenKey = web.address.toHex(tokenAddress).toLowerCase();
+  const rows = await OracleObservation.find({
+    network: "mainnet", tokenAddress: tokenKey,
+    onChainVerified: true, marketSourceCount: { $gte: 1 },
+    twapFromPrevious: { $ne: null }
+  }).sort({ blockTimestamp: -1 }).limit(200).lean();
+  const latestByPool = new Map();
+  for (const row of rows) if (!latestByPool.has(row.poolAddress)) latestByPool.set(row.poolAddress, row);
+  const aggregate = aggregateVerifiedPoolTwaps({
+    observations: [...latestByPool.values()], nowSeconds,
+    minimumPools: minimumSources, minimumFactories: minimumSources,
+    maximumObservationAgeSeconds: Math.min(15 * 60, maxAge)
+  });
+  if (!aggregate.eligibleForReporter || aggregate.poolCount < minimumSources || aggregate.sourceCount < minimumSources) {
+    fail(409, aggregate.reason || "Insufficient independent verified Mainnet TWAP sources");
+  }
+  const observedAt = Number(aggregate.observationTimestamp);
+  if (!Number.isSafeInteger(observedAt) || observedAt > nowSeconds || nowSeconds - observedAt > maxAge) {
+    fail(409, "The aggregated TWAP observation is outside the deployed oracle freshness policy");
+  }
+
+  const rowsByPool = new Map(rows.map(row => [row.poolAddress, row]));
+  const verification = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: tokenAddress, network: "mainnet", profileNetwork: config.network, tronWeb: web,
+    candidatePools: aggregate.pools.map(pool => {
+      const row = rowsByPool.get(pool.poolAddress);
+      return {
+        poolAddress: pool.poolAddress, dex: row?.dex || "", eligible: true,
+        sourceAgreement: Number(row?.marketSourceCount) >= 2,
+        onChainQuoteOnly: Number(row?.marketSourceCount) < 2,
+        marketPriceUsdt: row?.marketPriceUsdt || null
+      };
+    })
+  });
+  const verifiedFactories = new Map((verification.pools || [])
+    .filter(pool => pool.verified && pool.factoryAddress)
+    .map(pool => [web.address.toHex(pool.poolAddress).toLowerCase(), web.address.toHex(pool.factoryAddress).toLowerCase()]));
+  const allPoolsVerified = aggregate.pools.every(pool =>
+    verifiedFactories.get(web.address.toHex(pool.poolAddress).toLowerCase()) ===
+    web.address.toHex(pool.factoryAddress).toLowerCase());
+  if (!allPoolsVerified) fail(409, "Fresh on-chain verification did not confirm every TWAP pool and its configured factory");
+
+  const current = await oracle.getPrice(tokenAddress).call();
+  const currentUpdatedAt = Number(valueOf(current, "updatedAt", 1) || 0);
+  if (Number.isSafeInteger(currentUpdatedAt) && currentUpdatedAt >= observedAt) {
+    fail(409, "The oracle already contains an equal or newer observation for this token");
+  }
+  const price = convertTwapPriceToOracleUnits(aggregate.medianPriceScaled);
+  const sourceCount = Number(aggregate.sourceCount);
+  const sourceDigest = buildOracleProvenanceDigest({
+    tokenAddress, priceScaled: aggregate.medianPriceScaled,
+    observationTimestamp: observedAt, pools: aggregate.pools
+  });
+  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", config.network, "100000000"));
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0 || feeLimit > 1_000_000_000) {
+    fail(409, "TRON_ORACLE_FEE_LIMIT must be a positive safe integer no greater than 1,000,000,000 SUN");
+  }
+  const parameters = [
+    { type: "address", value: tokenAddress },
+    { type: "uint256", value: String(price) },
+    { type: "uint256", value: String(observedAt) },
+    { type: "uint16", value: String(sourceCount) },
+    { type: "bytes32", value: sourceDigest }
+  ];
+  const built = await web.transactionBuilder.triggerSmartContract(
+    oracleAddress,
+    "updatePrice(address,uint256,uint256,uint16,bytes32)",
+    { feeLimit, callValue: 0, shouldPollResponse: false },
+    parameters,
+    signerAddress
+  );
+  if (!built?.result?.result || !built?.transaction?.txID ||
+      !built.transaction.raw_data || !built.transaction.raw_data_hex) {
+    fail(502, "TRON RPC did not return a complete unsigned oracle transaction");
+  }
+  return {
+    transaction: built.transaction,
+    action: "oracle-publish",
+    network: config.network,
+    chainId: config.chainId,
+    signerAddress,
+    oracleAddress,
+    tokenAddress,
+    price: String(price),
+    priceDecimals: 8,
+    observedAt,
+    sourceCount,
+    sourceDigest,
+    poolCount: aggregate.poolCount,
+    factoryCount: aggregate.factoryCount,
+    feeLimitSun: feeLimit,
+    signingMode: "existing-wallet-local-signature"
+  };
+}
