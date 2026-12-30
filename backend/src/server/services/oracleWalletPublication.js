@@ -8,6 +8,7 @@ import { verifyUsdtPoolCandidatesOnChain } from "./tronPoolVerifier.js";
 import { convertTwapPriceToOracleUnits, buildOracleProvenanceDigest } from "./oracleReporterPolicy.js";
 
 const ORACLE_ABI = [
+  { constant: true, inputs: [], name: "owner", outputs: [{ name: "", type: "address" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [{ name: "reporter", type: "address" }], name: "reporters", outputs: [{ name: "", type: "bool" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [], name: "minimumSources", outputs: [{ name: "", type: "uint16" }], stateMutability: "view", type: "function" },
   { constant: true, inputs: [], name: "maxPriceAge", outputs: [{ name: "", type: "uint256" }], stateMutability: "view", type: "function" },
@@ -164,5 +165,61 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
     factoryCount: aggregate.factoryCount,
     feeLimitSun: feeLimit,
     signingMode: "existing-wallet-local-signature"
+  };
+}
+
+/** Build an unsigned owner-authorized self-registration for the existing wallet. */
+export async function prepareWalletReporterAuthorization({ signerAddress }) {
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" ||
+    chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) fail(403, "Reporter authorization is restricted to the configured TRON Mainnet profile");
+  const web = getTronWeb(config.network);
+  if (!web.isAddress(signerAddress)) fail(400, "A valid existing TRON wallet address is required");
+  const headers = getProviderHeaders(config.network, config.fullHost);
+  await assertTronNetworkIdentity({
+    network: "mainnet", configuredChainId: config.chainId,
+    rpcUrl: config.fullHost,
+    jsonRpcUrl: getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null,
+    headers
+  });
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
+  if (!web.isAddress(oracleAddress)) fail(409, "TRON_ORACLE_CONTRACT_ADDRESS is not configured");
+  const code = await web.trx.getContract(oracleAddress);
+  if (!code?.bytecode || /^0x?0*$/.test(String(code.bytecode))) fail(409, "Configured oracle address has no deployed contract bytecode");
+  const oracle = await web.contract(ORACLE_ABI, oracleAddress);
+  const [owner, alreadyAuthorized] = await Promise.all([
+    oracle.owner().call(), oracle.reporters(signerAddress).call()
+  ]);
+  if (web.address.toHex(owner).toLowerCase() !== web.address.toHex(signerAddress).toLowerCase()) {
+    fail(403, "Only the deployed oracle owner can authorize this wallet. Connect the existing wallet that owns the oracle, or have the current owner authorize this address.");
+  }
+  if (alreadyAuthorized === true || String(alreadyAuthorized).toLowerCase() === "true") {
+    fail(409, "This wallet is already authorized as an oracle reporter");
+  }
+  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", config.network, "100000000"));
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0 || feeLimit > 1_000_000_000) {
+    fail(409, "TRON_ORACLE_FEE_LIMIT must be a positive safe integer no greater than 1,000,000,000 SUN");
+  }
+  const built = await web.transactionBuilder.triggerSmartContract(
+    oracleAddress, "setReporter(address,bool)",
+    { feeLimit, callValue: 0, shouldPollResponse: false },
+    [{ type: "address", value: signerAddress }, { type: "bool", value: true }],
+    signerAddress
+  );
+  if (!built?.result?.result || !built?.transaction?.txID ||
+      !built.transaction.raw_data || !built.transaction.raw_data_hex) {
+    fail(502, "TRON RPC did not return a complete unsigned reporter-authorization transaction");
+  }
+  return {
+    transaction: built.transaction,
+    action: "oracle-authorize-reporter",
+    network: config.network,
+    chainId: config.chainId,
+    signerAddress,
+    oracleAddress,
+    feeLimitSun: feeLimit
   };
 }
