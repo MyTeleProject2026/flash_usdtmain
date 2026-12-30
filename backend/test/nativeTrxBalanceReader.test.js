@@ -101,3 +101,42 @@ test("does not treat SwiftNodes TRON RPC as a TronGrid REST account endpoint", (
   assert.equal(resolveNativeBalanceRestUrl({ apiUrl: "https://rpc.swiftnodes.io/rpc/tron", historyApiUrl: "https://history.provider.example/v1" }), "");
   assert.equal(resolveNativeBalanceRestUrl({ apiUrl: "https://api.trongrid.io/v1" }), "https://api.trongrid.io/v1");
 });
+
+test("preserves HTTP 429 and Retry-After when native RPC and REST reads both fail", async () => {
+  const { createProviderReadCache } = await import("../src/server/services/providerReadCache.js");
+  let time = 1_000;
+  let rpcCalls = 0;
+  let restCalls = 0;
+  const cache = createProviderReadCache({
+    failureCooldownMs: 1_000,
+    maxFailureCooldownMs: 10_000,
+    now: () => time
+  });
+  const load = () => readNativeTrxBalance({
+    address: "TAddress",
+    rpcRead: async () => {
+      rpcCalls += 1;
+      const error = new Error("rate limited");
+      error.status = 429;
+      error.retryAfter = "5";
+      throw error;
+    },
+    restApiUrl: "https://api.trongrid.io",
+    fetchImpl: async () => {
+      restCalls += 1;
+      return jsonResponse({ message: "upstream unavailable" }, 502);
+    }
+  });
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => {
+    assert.equal(error.status, 429);
+    assert.equal(error.retryAfter, "5");
+    return true;
+  });
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 1, "the cached cooldown must prevent an immediate second RPC request");
+  assert.equal(restCalls, 1, "the cached cooldown must prevent an immediate second REST request");
+  time += 5_001;
+  await assert.rejects(cache("native:mainnet:TAddress", load), error => error.status === 429);
+  assert.equal(rpcCalls, 2);
+  assert.equal(restCalls, 2);
+});

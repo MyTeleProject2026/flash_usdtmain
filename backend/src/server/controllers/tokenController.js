@@ -215,6 +215,18 @@ export const getBalance=asyncHandler(async(req,res)=>{
       combined.cause = fallbackError;
       combined.rpcCause = primaryError;
       combined.fallbackCause = fallbackError;
+      // The cache must see transient provider failures from either upstream.
+      const failures = [primaryError, fallbackError];
+      const rateLimited = failures.find(error => Number(error?.status ?? error?.statusCode ?? error?.response?.status) === 429);
+      const transient = rateLimited || failures.find(error => [408, 429, 502, 503, 504].includes(Number(error?.status ?? error?.statusCode ?? error?.response?.status)));
+      if (transient) {
+       combined.status = Number(transient.status ?? transient.statusCode ?? transient.response?.status);
+       combined.retryAfter = transient.retryAfter
+        ?? transient.response?.headers?.["retry-after"]
+        ?? transient.response?.headers?.["Retry-After"]
+        ?? null;
+       if (transient.code) combined.code = transient.code;
+      }
       throw combined;
     }
   }
