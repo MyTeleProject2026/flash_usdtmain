@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
+import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import {
   getNetworkConfig, getTronWeb
 } from "../services/tronService.js";
@@ -48,6 +49,9 @@ async function listMainnetTokens(web) {
       }
     }
   }
+  const requests = await OraclePublicationRequest.find({ network: "mainnet", status: { $in: ["pending_observation", "observing", "awaiting_reporter"] } })
+    .select("tokenAddress").lean();
+  for (const request of requests) configured.push({ contractAddress: request.tokenAddress, source: "publication-request" });
   const unique = new Map();
   for (const token of configured) {
     if (!web.isAddress(String(token.contractAddress || ""))) continue;
