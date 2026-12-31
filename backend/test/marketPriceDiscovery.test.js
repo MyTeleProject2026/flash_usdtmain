@@ -65,3 +65,37 @@ test("does not claim testnet support from mainnet pool data",async()=>{
  assert.equal(result.eligible,false);
  assert.equal(result.oracleEligible,false);
 });
+
+test("retries a temporarily rate-limited market-data provider", async () => {
+ let attempts = 0;
+ const geckoFetch = async () => {
+  attempts++;
+  if (attempts === 1) {
+   return { ok: false, status: 429, headers: { get: () => "0" } };
+  }
+  return { ok: true, json: async () => ({ data: [] }) };
+ };
+ const dexFetch = async () => ({ ok: true, json: async () => [] });
+ const result = await discoverUsdtPoolCandidates({
+  contractAddress: "T444444444444444444444444444444444",
+  network: "mainnet", geckoFetchImpl: geckoFetch, dexFetchImpl: dexFetch
+ });
+ assert.equal(attempts, 2);
+ assert.equal(result.providerStatus.geckoterminal, "ok");
+ assert.equal(result.providerStatus.dexscreener, "ok");
+});
+
+test("does not retry non-transient market-data provider errors", async () => {
+ let attempts = 0;
+ const geckoFetch = async () => {
+  attempts++;
+  return { ok: false, status: 401 };
+ };
+ const dexFetch = async () => ({ ok: true, json: async () => [] });
+ const result = await discoverUsdtPoolCandidates({
+  contractAddress: "T555555555555555555555555555555555",
+  network: "mainnet", geckoFetchImpl: geckoFetch, dexFetchImpl: dexFetch
+ });
+ assert.equal(attempts, 1);
+ assert.equal(result.providerStatus.geckoterminal, "unavailable");
+});
