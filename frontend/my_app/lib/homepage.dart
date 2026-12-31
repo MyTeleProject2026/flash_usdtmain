@@ -421,9 +421,6 @@ class _HomeScreenState extends State<HomeScreen>{
    if(mounted)setState(()=>_loading=false);
   }
  }
- // Quick actions always open their feature screens. The server remains the
- // source of truth for whether a read or transaction can be executed.
- Widget _line(String label,Object? value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.white70))),Flexible(child:Text(value?.toString()??'—',textAlign:TextAlign.right,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600)))]));
  String _formatAmount(String value) {
   final parts=value.split('.');
   final whole=parts.first.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+',');
