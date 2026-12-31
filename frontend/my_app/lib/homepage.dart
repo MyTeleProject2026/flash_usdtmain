@@ -274,6 +274,26 @@ class _HomeScreenState extends State<HomeScreen>{
    if(mounted)setState(()=>_oraclePublishing=false);
   }
  }
+ Future<void> _checkOraclePublicationRequest() async {
+  final auth=context.read<authprovider>();
+  final tokenAddress=_contract.text.trim();
+  if(tokenAddress.isEmpty)return;
+  setState(()=>_oraclePublishing=true);
+  try{
+   final response=await auth.getOraclePublicationRequest(tokenAddress);
+   if(!mounted)return;
+   final request=response['request'] is Map
+     ? Map<String,dynamic>.from(response['request'] as Map)
+     : <String,dynamic>{};
+   final status=request['status']?.toString()??'unknown';
+   final reason=request['reason']?.toString();
+   setState(()=>_error='Oracle request status: '+status+'.'+(reason==null||reason.isEmpty?'':' '+reason));
+  }catch(error){
+   if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
+  }finally{
+   if(mounted)setState(()=>_oraclePublishing=false);
+  }
+ }
  Future<void> _publishOraclePrice() async {
   final auth=context.read<authprovider>();
   final tokenAddress=_contract.text.trim();
@@ -842,7 +862,7 @@ if (_tokenBalances.isNotEmpty) ...[
           ]),
         ),
         const SizedBox(height: 18),
-        if (_contract.text.trim().isNotEmpty && _capabilities?['oracleWalletPublishing'] == true)
+        if (_contract.text.trim().isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: VexaPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -856,13 +876,19 @@ if (_tokenBalances.isNotEmpty) ...[
                 label: const Text('Request verified price for selected token'),
               ),
               const SizedBox(height: 8),
-              FilledButton.icon(
+              OutlinedButton.icon(
+                onPressed: _oraclePublishing || _loading ? null : _checkOraclePublicationRequest,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Check verification request status'),
+              ),
+              if (_capabilities?['oracleWalletPublishing'] == true) const SizedBox(height: 8),
+              if (_capabilities?['oracleWalletPublishing'] == true) FilledButton.icon(
                 onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _publishOraclePrice,
                 icon: _oraclePublishing ? const SizedBox(width: 16,height: 16,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish_rounded),
                 label: Text(_oraclePublishing ? 'Preparing and submitting…' : 'Publish verified price for selected token'),
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
+              if (_capabilities?['oracleWalletPublishing'] == true) const SizedBox(height: 8),
+              if (_capabilities?['oracleWalletPublishing'] == true) OutlinedButton.icon(
                 onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _authorizeOracleReporter,
                 icon: const Icon(Icons.verified_user_outlined),
                 label: const Text('Authorize this existing wallet as reporter'),
