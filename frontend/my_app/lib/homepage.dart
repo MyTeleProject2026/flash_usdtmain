@@ -25,7 +25,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final value=address?.toString().trim()??'';
   if(value.length!=34 || !value.startsWith('T'))return;
   final uri=Uri.parse('https://tronscan.org/#/contract/$value');
-  await launchUrl(uri, LaunchMode.externalApplication);
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
  }
  String? _error;
  String? _lastOracleTransactionHash;
@@ -34,7 +34,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final value=hash?.toString().trim().toLowerCase()??'';
   if(!RegExp(r'^[0-9a-f]{64}$').hasMatch(value))return;
   final uri=Uri.parse('https://tronscan.org/#/transaction/$value');
-  await launchUrl(uri, LaunchMode.externalApplication);
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
  }
  @override void didChangeDependencies(){
   super.didChangeDependencies();
