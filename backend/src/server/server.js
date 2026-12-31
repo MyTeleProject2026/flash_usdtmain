@@ -11,6 +11,9 @@ import PreparedTransaction from "./models/PreparedTransaction.js";
 import { getNetworkConfig } from "./services/tronService.js";
 import { checkMongoReadiness } from "./services/readiness.js";
 import { runTransactionReconciliation } from "./jobs/reconcileTransactions.js";
+import OracleObservation from "./models/OracleObservation.js";
+import OraclePublicationRequest from "./models/OraclePublicationRequest.js";
+import { runOracleObservationCollection } from "./jobs/collectOracleObservations.js";
 
 const app = express();
 const port = Number(process.env.PORT);
@@ -48,6 +51,8 @@ let httpServer;
 let shuttingDown = false;
 let reconciliationTimer = null;
 let reconciliationRunning = false;
+let oracleObservationTimer = null;
+let oracleObservationRunning = false;
 async function runReconciliationTick() {
   if (!isReady || shuttingDown || reconciliationRunning) return;
   reconciliationRunning = true;
@@ -61,15 +66,32 @@ async function runReconciliationTick() {
   }
 }
 
+async function runOracleObservationTick() {
+  if (!isReady || shuttingDown || oracleObservationRunning) return;
+  oracleObservationRunning = true;
+  try {
+    const stats = await runOracleObservationCollection();
+    console.log(JSON.stringify({ event: "oracle_observation_worker_tick", ...stats }));
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "oracle_observation_worker_tick_failed",
+      message: error.message || "Unknown error"
+    }));
+  } finally {
+    oracleObservationRunning = false;
+  }
+}
+
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}; gracefully shutting down HTTP server`);
   if (reconciliationTimer) clearInterval(reconciliationTimer);
+  if (oracleObservationTimer) clearInterval(oracleObservationTimer);
   if (httpServer) {
     await new Promise(resolve => httpServer.close(resolve));
   }
-  while (reconciliationRunning) await new Promise(resolve => setTimeout(resolve, 100));
+  while (reconciliationRunning || oracleObservationRunning) await new Promise(resolve => setTimeout(resolve, 100));
   try {
     await mongoose.disconnect();
     console.log("MongoDB disconnected; shutdown complete");
@@ -104,6 +126,8 @@ async function initializeApplication() {
 
   console.log("Startup: ensuring transaction indexes exist");
   await PreparedTransaction.createIndexes();
+  await OracleObservation.createIndexes();
+  await OraclePublicationRequest.createIndexes();
   isReady = true;
   console.log("Startup complete; API is ready");
   // Reconcile accepted/ambiguous broadcasts and solidified receipts continuously.
@@ -112,6 +136,12 @@ async function initializeApplication() {
   reconciliationTimer = setInterval(() => { void runReconciliationTick(); }, 60_000);
   reconciliationTimer.unref?.();
   console.log("Transaction reconciliation worker scheduled (60-second interval)");
+  // Oracle collection only records verified observations. It never signs or
+  // publishes prices, so no reporter key is needed by this web service.
+  oracleObservationTimer = setInterval(() => { void runOracleObservationTick(); }, 5 * 60_000);
+  oracleObservationTimer.unref?.();
+  console.log("Oracle observation worker scheduled (300-second interval)");
+  void runOracleObservationTick();
 }
 
 // Bind the HTTP port before database initialization so Render can detect the

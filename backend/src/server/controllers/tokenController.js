@@ -3,6 +3,7 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import WalletRequest from "../models/WalletRequest.js";
 import PreparedTransaction from "../models/PreparedTransaction.js";
+import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import { getNetworkConfig, getProviderHeaders, networkFeatureEnabled, networkMasterFeatureEnabled, getNetworkEnvValue, getTokenContract, getTronWeb, getAccountHistory, buildUnsignedTokenTransaction, buildUnsignedTrxTransfer, createTronLinkDeepLink, getWalletDappConfig, classifyConfirmedReceipt, verifyApprovalAllowance, getTokenWriteReadiness, getProviderFailureDiagnostic, getAccountTokenHoldings, getTrc20TokenInfo, assertNetworkWritesEnabled } from "../services/tronService.js";
 import { validatePreparedWalletAuthorization } from "../services/walletAuthorization.js";
 import { broadcastSignedTransaction, validateSignedTransaction } from "../services/signedTransactionBroadcaster.js";
@@ -1540,6 +1541,12 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
       transactionUpdate.$set["operation.verifiedLiquiditySupplyRaw"]=vexaSwapEffect.liquiditySupplyRaw;
     }
     await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
+    if(status==="confirmed"&&prepared.action==="oracle-publish"&&effectVerification?.verified){
+      await OraclePublicationRequest.updateOne(
+        {network:"mainnet",tokenAddress:web.address.toHex(prepared.operation.tokenAddress).toLowerCase()},
+        {$set:{status:"published",publishedAt:new Date(),transactionId:txID,lastCheckedAt:new Date(),reason:null}}
+      );
+    }
     if(status==="confirmed")await User.updateOne({_id:req.user._id,"transactions.txID":{$ne:txID}},{$push:{transactions:{txID,network:prepared.network,contractAddress:actualContract||prepared.contractAddress||"native",status:"confirmed",timestamp:info.blockTimeStamp?new Date(info.blockTimeStamp):new Date()}}});
   }
   res.json({

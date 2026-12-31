@@ -1,8 +1,10 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import { pathToFileURL } from "node:url";
 import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
+import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import {
   getNetworkConfig, getTronWeb
 } from "../services/tronService.js";
@@ -48,6 +50,9 @@ async function listMainnetTokens(web) {
       }
     }
   }
+  const requests = await OraclePublicationRequest.find({ network: "mainnet", status: { $in: ["pending_observation", "observing", "awaiting_reporter"] } })
+    .select("tokenAddress").lean();
+  configured.unshift(...requests.map(request => ({ contractAddress: request.tokenAddress, source: "publication-request" })));
   const unique = new Map();
   for (const token of configured) {
     if (!web.isAddress(String(token.contractAddress || ""))) continue;
@@ -152,13 +157,13 @@ async function observePool({ web, tokenAddress, pool, block, marketSourceCount }
   return { poolAddress: pool.poolAddress, blockNumber, blockTimestamp, twapWindowSeconds, twapAvailable: twapFromPrevious != null };
 }
 
-async function main() {
+export async function runOracleObservationCollection() {
   const config = getNetworkConfig("mainnet");
   if (!/mainnet/i.test(config.network) && !/^tron$/i.test(config.network)) {
     throw new Error("Oracle observation collection is restricted to TRON Mainnet");
   }
-  await connectDb();
   await OracleObservation.createIndexes();
+  await OraclePublicationRequest.createIndexes();
   const web = getTronWeb(config.network);
   const block = await web.trx.getCurrentBlock();
   if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
@@ -204,6 +209,15 @@ async function main() {
         observations: [...latestByPool.values()],
         nowSeconds: Math.floor(Number(block.block_header.raw_data.timestamp) / 1000)
       });
+      const publicationRequest = await OraclePublicationRequest.findOne({
+        network: "mainnet", tokenAddress: normalize(web, tokenAddress)
+      });
+      if (publicationRequest && publicationRequest.status !== "published") {
+        publicationRequest.status = aggregate.eligibleForReporter ? "awaiting_reporter" : "observing";
+        publicationRequest.lastCheckedAt = new Date();
+        publicationRequest.reason = aggregate.eligibleForReporter ? null : (aggregate.reason || "Waiting for fresh independent verified TWAP sources");
+        await publicationRequest.save();
+      }
       console.log(JSON.stringify({
         event: "oracle_twap_candidate", tokenAddress,
         eligibleForReporter: aggregate.eligibleForReporter,
@@ -216,18 +230,33 @@ async function main() {
       failures.push({ tokenAddress, error: error.message });
     }
   }
-  console.log(JSON.stringify({
-    event: "oracle_observation_job_complete", network: config.network,
+  const stats = {
+    network: config.network,
     blockNumber: Number(block.block_header.raw_data.number),
-    tokenCount: tokens.length, tokenLimit: MAX_TOKENS_PER_RUN, checkedTokens, verifiedPools,
-    observationsWritten, failures
-  }));
-  if (failures.length) process.exitCode = 1;
+    tokenCount: tokens.length,
+    tokenLimit: MAX_TOKENS_PER_RUN,
+    checkedTokens,
+    verifiedPools,
+    observationsWritten,
+    failures
+  };
+  console.log(JSON.stringify({ event: "oracle_observation_job_complete", ...stats }));
+  return stats;
 }
 
-main().catch(error => {
-  console.error("Oracle observation job failed:", error.message);
-  process.exitCode = 1;
-}).finally(async () => {
-  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
-});
+async function main() {
+  try {
+    await connectDb();
+    const stats = await runOracleObservationCollection();
+    if (stats.failures.length) process.exitCode = 1;
+  } catch (error) {
+    console.error("Oracle observation job failed:", error.message);
+    process.exitCode = 1;
+  } finally {
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  void main();
+}

@@ -44,18 +44,18 @@ The oracle contract still must be deployed and its reporter mapping must authori
 
 ## Scheduling and operations
 
-Create two separate Render Cron Jobs from the same repository and deployment branch. Set each service's **Root Directory** to `backend` and **Build Command** to `npm ci`.
+Create one Render Cron Job from the same repository and deployment branch. Set **Root Directory** to `backend`, **Build Command** to `npm ci`, **Start Command** to `npm run oracle:observe`, and schedule it every 5 minutes. It uses the backend RPC, MongoDB, market-data providers, and factory configuration. It does not sign or broadcast.
 
-- Observation collector: **Start Command** `npm run oracle:observe`; schedule every 5 minutes. It uses the backend RPC, MongoDB, market-data providers, and factory configuration. It does not sign or broadcast.
 - Do not schedule `npm run oracle:publish` for the existing-wallet mode. That legacy background job requires a private key in its runtime and is intentionally not used by this flow. Use the authenticated VexaWallet dashboard action for wallet-authorized publication.
 - Preflight: run `npm run oracle:preflight` manually from a one-off Render Shell session or controlled operator environment. It is read-only and must pass before activation.
+- Do not configure a reporter private key on either the web service or observer Cron Job. The observer only collects evidence and updates request eligibility. The existing wallet must locally sign each publication transaction.
 
 Give the observation Cron Job the required backend configuration and MongoDB access. Do not configure a reporter private key in Render for interactive publication. The wallet address submitting the update must already be authorized by the oracle contract. The app verifies the successful receipt before displaying a published status. The connected wallet pays the TRX transaction fee.
 
-Run observation collection frequently enough to maintain fresh cumulative-price snapshots, for example every 5 minutes, but do not publish until a full valid TWAP window exists. Run publication no more frequently than needed for the contract freshness policy, for example every 5 minutes after the first valid window. Use separate Render Cron Jobs or a single-instance scheduler, not multiple competing reporter instances.
+Run observation collection every 5 minutes to maintain cumulative-price snapshots, but do not publish until a full valid TWAP window exists. Publication remains an explicit, locally signed wallet action. Do not run multiple observer instances against the same database without a deliberate concurrency design.
 
 Alert on failed observations, insufficient independent pools, failed receipts, low liquidity, source divergence, stale prices, unexpected reporter/owner changes, and contract pause state. Keep an emergency owner/multisig process to pause the oracle and revoke the reporter. Never automatically publish a fallback fixed price.
 
 ## Current activation status
 
-This repository change adds an interactive existing-wallet signing path. It does not deploy a contract, configure Render, authorize the wallet in the contract, or publish prices automatically. The oracle must already be deployed, the existing wallet must be authorized as a reporter, and the account must have enough TRX for the transaction fee. The legacy background publisher remains separate and is not used by this flow.
+The application accepts authenticated shared requests for token verification and the observer prioritizes those requests. Eligible requests still require an authorized existing wallet to sign a publication transaction locally. This repository change does not deploy a contract, configure Render, authorize the wallet in the contract, or publish prices automatically. The oracle must already be deployed, the existing wallet must be authorized as a reporter, and the account must have enough TRX for the transaction fee. The legacy background publisher remains disabled and is not used by this flow.

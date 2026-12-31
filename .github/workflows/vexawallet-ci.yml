@@ -1,0 +1,50 @@
+name: VexaWallet CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/permissionless-oracle-requests]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend syntax, build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Check backend source
+        working-directory: backend
+        run: npm run build
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+  flutter:
+    name: Flutter analysis and web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve Flutter dependencies
+        working-directory: frontend/my_app
+        run: flutter pub get
+      - name: Analyze Flutter source
+        working-directory: frontend/my_app
+        run: flutter analyze --no-pub --no-fatal-infos
+      - name: Build Flutter Web
+        working-directory: frontend/my_app
+        run: flutter build web --release --no-pub
