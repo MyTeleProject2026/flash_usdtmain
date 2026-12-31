@@ -108,6 +108,9 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
 export const getOraclePublicationRequest = asyncHandler(async (req, res) => {
   const network = String(req.query.network || "mainnet").trim().toLowerCase();
   const tokenAddress = String(req.params.tokenAddress || "").trim();
+  if (network !== "mainnet") {
+    return res.status(400).json({ message: "Verified Vexa Oracle publication requests are currently supported on TRON Mainnet only" });
+  }
   const web = getTronWeb(network);
   if (!web.isAddress(tokenAddress)) {
     return res.status(400).json({ message: "A valid TRC-20 contract address is required" });
