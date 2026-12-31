@@ -28,6 +28,14 @@ class _HomeScreenState extends State<HomeScreen>{
   await launchUrl(uri, LaunchMode.externalApplication);
  }
  String? _error;
+ String? _lastOracleTransactionHash;
+ bool _lastOracleTransactionConfirmed=false;
+ Future<void> _openTronScanTransaction(Object? hash) async {
+  final value=hash?.toString().trim().toLowerCase()??'';
+  if(!RegExp(r'^[0-9a-f]{64}$').hasMatch(value))return;
+  final uri=Uri.parse('https://tronscan.org/#/transaction/$value');
+  await launchUrl(uri, LaunchMode.externalApplication);
+ }
  @override void didChangeDependencies(){
   super.didChangeDependencies();
   final auth=context.watch<authprovider>();
@@ -293,9 +301,11 @@ class _HomeScreenState extends State<HomeScreen>{
    final result=await auth.signAndBroadcastOraclePrice(prepared);
    if(!mounted)return;
    final confirmed=result['published']==true&&result['confirmed']==true;
-   setState(()=>_error=confirmed
-     ?'Oracle price confirmed on-chain. Transaction: ${result['transactionHash']}'
-     :'Oracle transaction submitted but not yet confirmed. Transaction: ${result['transactionHash']}');
+   setState((){
+    _lastOracleTransactionHash=result['transactionHash']?.toString();
+    _lastOracleTransactionConfirmed=confirmed;
+    _error=confirmed?'Oracle price confirmed on-chain.':'Oracle transaction submitted; confirmation is pending.';
+   });
    if(confirmed)await _refresh();
   }catch(error){
    if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
@@ -334,9 +344,11 @@ class _HomeScreenState extends State<HomeScreen>{
    final result=await auth.signAndBroadcastOracleTransaction(prepared,methodName:'Authorize existing wallet as VexaWallet oracle reporter');
    if(!mounted)return;
    final confirmed=result['confirmed']==true;
-   setState(()=>_error=confirmed
-     ?'Existing wallet is authorized as oracle reporter. Transaction: ${result['transactionHash']}'
-     :'Reporter authorization was submitted but is not yet confirmed. Transaction: ${result['transactionHash']}');
+   setState((){
+    _lastOracleTransactionHash=result['transactionHash']?.toString();
+    _lastOracleTransactionConfirmed=confirmed;
+    _error=confirmed?'Existing wallet is authorized as oracle reporter.':'Reporter authorization submitted; confirmation is pending.';
+   });
   }catch(error){
    if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
   }finally{
@@ -802,7 +814,14 @@ if (_tokenBalances.isNotEmpty) ...[
           )),
         if (_error != null) Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: VexaNotice(message: _error!, icon: Icons.warning_amber_rounded, color: Colors.orangeAccent),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            VexaNotice(message: _error!, icon: _lastOracleTransactionConfirmed ? Icons.verified_rounded : Icons.info_outline_rounded, color: _lastOracleTransactionConfirmed ? VexaColors.cyan : Colors.orangeAccent),
+            if(_lastOracleTransactionHash!=null) TextButton.icon(
+              onPressed:()=>_openTronScanTransaction(_lastOracleTransactionHash),
+              icon:const Icon(Icons.open_in_new,size:14),
+              label:Text(_lastOracleTransactionConfirmed?'View confirmed transaction on TRONSCAN':'Check transaction on TRONSCAN'),
+            ),
+          ]),
         ),
         const SizedBox(height: 18),
         if (_contract.text.trim().isNotEmpty && _capabilities?['oracleWalletPublishing'] == true)
