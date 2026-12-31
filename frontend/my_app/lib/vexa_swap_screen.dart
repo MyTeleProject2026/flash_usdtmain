@@ -235,6 +235,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
           if(addr(b).toLowerCase()!=_canonicalUsdt.toLowerCase()){
             throw Exception('External recipient delivery is enabled only for the canonical TRON Tether USDT contract. A custom token with a USDT symbol is not sufficient.');
           }
+          if(mounted)setState(()=>_quote=null);
           final transfer=await auth.executeTokenAction('transfer',{
             'contractAddress':addr(b),
             'recipientAddress':recipient,
