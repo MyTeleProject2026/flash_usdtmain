@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getNetworkEnvValue } from "./tronService.js";
+import { isTronMainnetNetwork } from "./oracleNetwork.js";
 
 const USDT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const FACTORY_ABI = [{
@@ -83,7 +84,7 @@ function parseFactories(raw, network, web) {
   const unique = new Map();
   for (const entry of entries) {
     if (!entry || typeof entry !== "object" ||
-        String(entry.network || "").toLowerCase() !== String(network).toLowerCase()) continue;
+        !isTronMainnetNetwork(entry.network) || !isTronMainnetNetwork(network)) continue;
     const factoryAddress = String(entry.factoryAddress || "").trim();
     if (!web.isAddress(factoryAddress) || typeof entry.dexId !== "string" || !entry.dexId.trim()) continue;
     const key = addressKey(web, factoryAddress);
