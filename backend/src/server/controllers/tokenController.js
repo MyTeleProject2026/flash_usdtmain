@@ -1543,7 +1543,7 @@ export const verifyTransaction=asyncHandler(async(req,res)=>{
     await PreparedTransaction.updateOne({txID,userId:req.user._id},transactionUpdate);
     if(status==="confirmed"&&prepared.action==="oracle-publish"&&effectVerification?.verified){
       await OraclePublicationRequest.updateOne(
-        {network:String(prepared.network).toLowerCase(),tokenAddress:web.address.toHex(prepared.operation.tokenAddress).toLowerCase()},
+        {network:"mainnet",tokenAddress:web.address.toHex(prepared.operation.tokenAddress).toLowerCase()},
         {$set:{status:"published",publishedAt:new Date(),transactionId:txID,lastCheckedAt:new Date(),reason:null}}
       );
     }
