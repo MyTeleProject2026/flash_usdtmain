@@ -496,6 +496,23 @@ class authprovider with ChangeNotifier {
   }
 
 
+  /// Queue a verified Mainnet price request. This does not sign or publish a price.
+  Future<Map<String, dynamic>> requestOraclePublication(String tokenAddress) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    final normalized = tokenAddress.trim();
+    if (normalized.isEmpty) throw const FormatException('A token contract address is required.');
+    return _request('POST', '/api/token/oracle/publication-requests',
+        body: {'network': _selectedNetwork ?? 'mainnet', 'tokenAddress': normalized});
+  }
+
+  Future<Map<String, dynamic>> getOraclePublicationRequest(String tokenAddress) async {
+    final normalized = tokenAddress.trim();
+    if (normalized.isEmpty) throw const FormatException('A token contract address is required.');
+    final uri = Uri(path: '/api/token/oracle/publication-requests/$normalized',
+        queryParameters: {'network': _selectedNetwork ?? 'mainnet'});
+    return _request('GET', uri.toString());
+  }
+
   /// Request an unsigned oracle update for the connected account's registered wallet.
   /// The private key is never sent to the backend.
   Future<Map<String, dynamic>> prepareOraclePrice(String tokenAddress) async {
