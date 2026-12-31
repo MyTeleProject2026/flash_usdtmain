@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import TronWeb from "tronweb";
 import {
-  getNetworkConfig, getProviderHeaders
+  getNetworkConfig, getNetworkEnvValue, getProviderHeaders
 } from "../services/tronService.js";
 import { assertTronNetworkIdentity } from "../services/tronChainIdentity.js";
 
@@ -42,9 +42,13 @@ async function main() {
     throw new Error("Artifact ABI does not match the expected VexaPriceOracle constructor and required functions");
   }
   const headers = getProviderHeaders(network, config.fullHost);
+  const jsonRpcUrl = [
+    getNetworkEnvValue("TRON_JSON_RPC_URL", network, ""),
+    getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", network, "")
+  ].map(value => String(value ?? "").trim()).find(Boolean) || null;
   const identity = await assertTronNetworkIdentity({
     network, configuredChainId: config.chainId, rpcUrl: config.fullHost,
-    jsonRpcUrl: process.env.TRON_JSON_RPC_URL || null, headers
+    jsonRpcUrl, headers
   });
   const web = new TronWeb({ fullHost: config.fullHost, headers, privateKey });
   const deployerAddress = web.address.fromPrivateKey(privateKey);
