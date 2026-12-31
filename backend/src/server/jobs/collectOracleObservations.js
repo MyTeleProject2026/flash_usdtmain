@@ -13,6 +13,7 @@ import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js"
 import { verifyUsdtPoolCandidatesOnChain } from "../services/tronPoolVerifier.js";
 import { calculateV2Twap } from "../services/v2Twap.js";
 import { aggregateVerifiedPoolTwaps } from "../services/oracleTwapAggregation.js";
+import { isTronMainnetNetwork } from "../services/oracleNetwork.js";
 
 const USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const Q112 = 1n << 112n;
@@ -41,11 +42,11 @@ async function listMainnetTokens(web) {
   const configured = getConfiguredTokens("mainnet").map(item => ({
     contractAddress: item.contractAddress, source: "configured"
   }));
-  const users = await User.find({ "customTokens.network": "mainnet" })
+  const users = await User.find({ "customTokens.network": { $in: ["mainnet", "tron"] } })
     .select("customTokens").lean();
   for (const user of users) {
     for (const token of user.customTokens || []) {
-      if (String(token.network).toLowerCase() === "mainnet") {
+      if (isTronMainnetNetwork(token.network)) {
         configured.push({ contractAddress: token.contractAddress, source: "user-custom" });
       }
     }
