@@ -1,5 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import { pathToFileURL } from "node:url";
 import connectDb from "../config/dbconnection.js";
 import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
@@ -256,6 +257,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   void main();
 }
