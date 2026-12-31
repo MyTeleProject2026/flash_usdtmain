@@ -49,21 +49,33 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
     }
 
     const now = new Date();
-    const request = await OraclePublicationRequest.findOneAndUpdate(
-      { network: config.network, tokenAddress: normalized },
-      {
-        $setOnInsert: {
+    let request = await OraclePublicationRequest.findOne({
+      network: config.network, tokenAddress: normalized
+    });
+    if (request) {
+      request.requestedBy.addToSet(req.user._id);
+      request.requestCount += 1;
+      request.lastRequestedAt = now;
+      request.lastCheckedAt = now;
+      await request.save();
+    } else {
+      try {
+        request = await OraclePublicationRequest.create({
           network: config.network, tokenAddress: normalized,
           tokenName: name, tokenSymbol: symbol, tokenDecimals: decimals,
-          status: "pending_observation", requestedBy: [req.user._id],
-          requestCount: 1, lastRequestedAt: now
-        },
-        $set: { lastCheckedAt: now },
-        $addToSet: { requestedBy: req.user._id },
-        $inc: { requestCount: 1 }
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    ).lean();
+          requestedBy: [req.user._id], requestCount: 1,
+          status: "pending_observation", lastRequestedAt: now, lastCheckedAt: now
+        });
+      } catch (createError) {
+        if (createError?.code !== 11000) throw createError;
+        request = await OraclePublicationRequest.findOneAndUpdate(
+          { network: config.network, tokenAddress: normalized },
+          { $addToSet: { requestedBy: req.user._id }, $inc: { requestCount: 1 },
+            $set: { lastRequestedAt: now, lastCheckedAt: now } },
+          { new: true }
+        );
+      }
+    }
 
     return res.status(202).json({
       accepted: true,
