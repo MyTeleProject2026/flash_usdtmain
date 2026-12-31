@@ -8,7 +8,9 @@ class VexaSwapScreen extends StatefulWidget {
   @override State<VexaSwapScreen> createState()=>_VexaSwapScreenState();
 }
 class _VexaSwapScreenState extends State<VexaSwapScreen> {
+  static const _canonicalUsdt='TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
   final _amount=TextEditingController();
+  final _recipient=TextEditingController();
   final _liquidityAmount0=TextEditingController();
   final _liquidityAmount1=TextEditingController();
   final _liquidityShares=TextEditingController();
@@ -23,7 +25,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
   Map<String,dynamic>? tokenByAddress(String? a){for(final t in _tokens){if(addr(t).toLowerCase()==(a??'').toLowerCase())return t;}return null;}
   int decimals(Map<String,dynamic>? t)=>int.tryParse(t?['decimals']?.toString()??'')??6;
   @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>load());}
-  @override void dispose(){_amount.dispose();_liquidityAmount0.dispose();_liquidityAmount1.dispose();_liquidityShares.dispose();super.dispose();}
+  @override void dispose(){_amount.dispose();_recipient.dispose();_liquidityAmount0.dispose();_liquidityAmount1.dispose();_liquidityShares.dispose();super.dispose();}
   Future<void> load()async{
     setState(()=>_busy=true);
     try{
@@ -99,8 +101,8 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       final auth=context.read<authprovider>();
       final wallet=auth.walletAddress;
       if(wallet==null)throw Exception('Import or restore your wallet first.');
-      final token0=tokenByAddress(info?['token0']?.toString());
-      final token1=tokenByAddress(info?['token1']?.toString());
+      final token0=tokenByAddress(info['token0']?.toString());
+      final token1=tokenByAddress(info['token1']?.toString());
       if(token0==null||token1==null)throw Exception('Register both pool tokens in the wallet before adding liquidity.');
       final d0=await tokenDecimals(token0),d1=await tokenDecimals(token1);
       final amount0=authprovider.parseUnits(_liquidityAmount0.text.trim(),d0);
@@ -222,8 +224,26 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       if(fresh['requiresApproval']==true)throw Exception('Router allowance is insufficient. Confirm the exact approval first.');
       final result=await auth.executeTokenAction('vexaswap',{'tokenIn':addr(a),'tokenOut':addr(b),'amountInRaw':raw,'minAmountOutRaw':minOut(fresh['amountOutRaw'].toString()),'slippageBps':_slippage});
       if(result['confirmed']==true&&result['actualAmountOutRaw']!=null){
-        final received=formatRaw(result['actualAmountOutRaw'].toString(),await tokenDecimals(b));
-        if(mounted)setState(()=>_message='Confirmed swap. Actual received: '+received+' '+symbol(b)+'. TX: '+(result['transactionHash']?.toString()??''));
+        final actualRaw=result['actualAmountOutRaw'].toString();
+        final received=formatRaw(actualRaw,await tokenDecimals(b));
+        final swapHash=result['transactionHash']?.toString()??'';
+        final recipient=_recipient.text.trim();
+        if(recipient.isNotEmpty){
+          if(addr(b).toLowerCase()!=_canonicalUsdt.toLowerCase()){
+            throw Exception('External recipient delivery is enabled only for the canonical TRON Tether USDT contract. A custom token with a USDT symbol is not sufficient.');
+          }
+          final transfer=await auth.executeTokenAction('transfer',{
+            'contractAddress':addr(b),
+            'recipientAddress':recipient,
+            'amountRaw':actualRaw,
+          });
+          if(transfer['confirmed']!=true||transfer['effectVerification']?['verified']!=true){
+            throw Exception('The swap was confirmed and '+received+' USDT reached your wallet, but the separate recipient transfer is not yet confirmed and verified. Swap TX: '+swapHash+'. Transfer TX: '+(transfer['transactionHash']?.toString()??'not available'));
+          }
+          if(mounted)setState(()=>_message='Swap and external USDT transfer both confirmed. Actual amount sent: '+received+' USDT. Recipient: '+recipient+'. Swap TX: '+swapHash+'. Transfer TX: '+(transfer['transactionHash']?.toString()??''));
+        }else if(mounted){
+          setState(()=>_message='Confirmed swap. Actual received: '+received+' '+symbol(b)+'. TX: '+swapHash);
+        }
         _quote=null;await load();
       }else if(mounted)setState(()=>_message='Swap submitted but actual output is not yet receipt-verified. Do not count the quote as received funds. TX: '+(result['transactionHash']?.toString()??''));
     }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
@@ -255,6 +275,10 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
           selector('Pay token',_from,(v)=>_from=v),const SizedBox(height:12),
           TextField(controller:_amount,style:const TextStyle(color:Colors.white),keyboardType:const TextInputType.numberWithOptions(decimal:true),onChanged:(_){if(_quote!=null)setState(()=>_quote=null);},decoration:const InputDecoration(labelText:'Amount')),
           const SizedBox(height:12),selector('Receive token',_to,(v)=>_to=v),
+          const SizedBox(height:12),
+          TextField(controller:_recipient,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Optional external TRON recipient',hintText:'Leave empty to keep the swap output in this wallet')),
+          const SizedBox(height:6),
+          const VexaNotice(message:'If a recipient is entered, VexaWallet first completes the swap, then sends the actual received canonical Tether USDT in a separate transaction. Both transactions must be confirmed. Custom tokens cannot be delivered as official USDT.'),
           const SizedBox(height:12),
           DropdownButtonFormField<int>(value:_slippage,dropdownColor:VexaColors.panel,decoration:const InputDecoration(labelText:'Slippage tolerance'),items:const [50,100,300,500].map((v)=>DropdownMenuItem(value:v,child:Text('${v/100}%'))).toList(),onChanged:(v){if(v!=null)setState(() {
               _slippage=v;
