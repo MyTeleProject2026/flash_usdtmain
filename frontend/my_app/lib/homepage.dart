@@ -256,6 +256,24 @@ class _HomeScreenState extends State<HomeScreen>{
   }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
  }
+ Future<void> _requestOraclePublication() async {
+  final auth=context.read<authprovider>();
+  final tokenAddress=_contract.text.trim();
+  if(tokenAddress.isEmpty){setState(()=>_error='Select a token contract before requesting Oracle verification.');return;}
+  setState(()=>_oraclePublishing=true);
+  try{
+   final response=await auth.requestOraclePublication(tokenAddress);
+   if(!mounted)return;
+   final request=response['request'] is Map
+     ? Map<String,dynamic>.from(response['request'] as Map)
+     : <String,dynamic>{};
+   setState(()=>_error='Oracle verification request accepted for ${request['tokenSymbol']??tokenAddress}. Status: ${request['status']??'pending_observation'}. This is a request, not an on-chain price publication.');
+  }catch(error){
+   if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
+  }finally{
+   if(mounted)setState(()=>_oraclePublishing=false);
+  }
+ }
  Future<void> _publishOraclePrice() async {
   final auth=context.read<authprovider>();
   final tokenAddress=_contract.text.trim();
@@ -832,6 +850,12 @@ if (_tokenBalances.isNotEmpty) ...[
               const SizedBox(height: 6),
               const Text('Prepare a fresh, independently verified Mainnet TWAP update and sign it with this wallet. Your private key stays on this device. The wallet pays the TRX network fee.', style: TextStyle(color: Colors.white70, fontSize: 11)),
               const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _oraclePublishing || _loading || context.read<authprovider>().token == null ? null : _requestOraclePublication,
+                icon: const Icon(Icons.playlist_add_check_rounded),
+                label: const Text('Request verified price for selected token'),
+              ),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: _oraclePublishing || _loading || context.read<authprovider>().walletAddress == null ? null : _publishOraclePrice,
                 icon: _oraclePublishing ? const SizedBox(width: 16,height: 16,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish_rounded),
