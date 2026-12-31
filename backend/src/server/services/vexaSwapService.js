@@ -1,4 +1,4 @@
-import { getNetworkConfig, getTronWeb, getTokenContract, networkFeatureEnabled } from "./tronService.js";
+import { getNetworkConfig, getNetworkEnvValue, getTronWeb, getTokenContract, networkFeatureEnabled } from "./tronService.js";
 
 const FACTORY_ABI = [
   { constant:true, inputs:[{name:"",type:"address"},{name:"",type:"address"}], name:"getPool", outputs:[{name:"",type:"address"}], stateMutability:"view", type:"function" },
@@ -41,8 +41,8 @@ export function getVexaSwapConfig(network=null,{requireSwap=false}={}) {
   const config=getNetworkConfig(network);
   const enabled=networkFeatureEnabled("TRON_VEXASWAP_ENABLED",config.network,false);
   const swapEnabled=enabled&&networkFeatureEnabled("TRON_VEXASWAP_SWAP_ENABLED",config.network,false);
-  const factoryAddress=String(process.env.TRON_VEXASWAP_FACTORY_ADDRESS||"").trim();
-  const routerAddress=String(process.env.TRON_VEXASWAP_ROUTER_ADDRESS||"").trim();
+  const factoryAddress=String(getNetworkEnvValue("TRON_VEXASWAP_FACTORY_ADDRESS",config.network,"")).trim();
+  const routerAddress=String(getNetworkEnvValue("TRON_VEXASWAP_ROUTER_ADDRESS",config.network,"")).trim();
   if(!enabled) {
     const error=new Error("VexaSwap is disabled. Enable TRON_VEXASWAP_ENABLED in the backend environment after deploying and verifying its contracts.");
     error.status=503;error.expose=true;throw error;
@@ -69,7 +69,8 @@ export function getVexaSwapConfig(network=null,{requireSwap=false}={}) {
 async function readPools(web,config) {
   const factory=await web.contract(FACTORY_ABI,config.factoryAddress);
   const count=Number(await factory.allPoolsLength().call());
-  const maximum=Math.max(1,Math.min(Number(process.env.TRON_VEXASWAP_MAX_POOLS)||1000,5000));
+  const configuredMaximum=Number(getNetworkEnvValue("TRON_VEXASWAP_MAX_POOLS",config.network,"1000"));
+  const maximum=Math.max(1,Math.min(Number.isFinite(configuredMaximum)&&configuredMaximum>0?Math.floor(configuredMaximum):1000,5000));
   if(!Number.isSafeInteger(count)||count<0) {
     const error=new Error("VexaSwap factory returned an invalid pool count.");
     error.status=502;error.expose=true;throw error;
