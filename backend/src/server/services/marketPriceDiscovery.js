@@ -16,13 +16,33 @@ const within = (a, b, maxDeviationPct) => {
   if (!(a > 0) || !(b > 0)) return false;
   return Math.abs(a - b) / ((a + b) / 2) * 100 <= maxDeviationPct;
 };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 const timedFetch = async (fetchImpl, url) => {
-  const response = await fetchImpl(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(12_000)
-  });
-  if (!response.ok) throw new Error("HTTP " + response.status);
-  return response.json();
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetchImpl(url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000)
+      });
+      if (response.ok) return await response.json();
+      const error = new Error("HTTP " + response.status);
+      error.status = response.status;
+      const retryAfter = Number(response.headers?.get?.("retry-after"));
+      error.retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 3000) : null;
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) throw error;
+      lastError = error;
+      await sleep(error.retryAfterMs ?? (500 * (attempt + 1)));
+    } catch (error) {
+      lastError = error;
+      const status = Number(error?.status);
+      if (![429, 500, 502, 503, 504].includes(status) || attempt === 2) throw error;
+      if (!error.retryAfterMs) await sleep(500 * (attempt + 1));
+    }
+  }
+  throw lastError || new Error("Market-data request failed");
 };
 
 async function readGeckoPools({ address, fetchImpl }) {
