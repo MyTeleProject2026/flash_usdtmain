@@ -220,6 +220,9 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
       if(_quotedAmount!=_amount.text.trim())throw Exception('Amount changed. Request a new quote.');
       final auth=context.read<authprovider>(),d=await tokenDecimals(a);
       final raw=authprovider.parseUnits(_amount.text.trim(),d);
+      if(_recipient.text.trim().isNotEmpty&&addr(b).toLowerCase()!=_canonicalUsdt.toLowerCase()){
+        throw Exception('External recipient delivery requires the exact canonical TRON Tether USDT contract as the output token. Select canonical USDT before swapping.');
+      }
       final fresh=await auth.getVexaSwapQuote(tokenIn:addr(a),tokenOut:addr(b),amountInRaw:raw,signerAddress:auth.walletAddress!);
       if(fresh['requiresApproval']==true)throw Exception('Router allowance is insufficient. Confirm the exact approval first.');
       final result=await auth.executeTokenAction('vexaswap',{'tokenIn':addr(a),'tokenOut':addr(b),'amountInRaw':raw,'minAmountOutRaw':minOut(fresh['amountOutRaw'].toString()),'slippageBps':_slippage});
@@ -301,7 +304,7 @@ class _VexaSwapScreenState extends State<VexaSwapScreen> {
             const VexaNotice(message:'An external USD market quote is not a redemption promise. Only a solidified transaction receipt and verified output-token transfer prove the amount received.'),
             const SizedBox(height:12),
             if(needsApproval)FilledButton.icon(onPressed:_approving||_swapping?null:approve,icon:const Icon(Icons.verified_user_outlined),label:Text(_approving?'Approving…':'Approve exact input amount')),
-            if(!needsApproval)FilledButton.icon(onPressed:!canSwap||_swapping?null:swap,icon:const Icon(Icons.swap_horiz_rounded),label:Text(_swapping?'Signing and confirming…':'Review and swap locally')),
+            if(!needsApproval)FilledButton.icon(onPressed:!canSwap||_swapping?null:swap,icon:const Icon(Icons.swap_horiz_rounded),label:Text(_swapping?'Signing and confirming…':(_recipient.text.trim().isEmpty?'Review and swap locally':'Review swap and send canonical USDT'))),
           ])),
         ],
         const SizedBox(height:18),
