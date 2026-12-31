@@ -1,9 +1,12 @@
 import express from "express";
 import { prepareWalletOracleUpdate, prepareWalletReporterAuthorizationUpdate } from "../controllers/oracleWalletController.js";
+import { requestOraclePublication, getOraclePublicationRequest } from "../controllers/oraclePublicationRequestController.js";
 import auth from "../middleware/auth.js";
 import { getNetwork,getBalance,getPublicMarketPrice,getPublicOraclePrice,getPublicMarketPools,getTokenMetadata,getTokenRegistry,getWalletCapabilities,registerCustomToken,getVexaSwapQuote,getVexaSwapPool,getAllowance,getNativeBalance,getHistory,verifyTransaction,prepareTransaction,createWalletConnect,createWalletSign,walletCallback,getWalletRequest,listPreparedTransactions,broadcastPreparedTransaction } from "../controllers/tokenController.js";
 const router=express.Router();
 router.post("/wallet/callback",walletCallback);
+router.post("/oracle/publication-requests",auth,requestOraclePublication);
+router.get("/oracle/publication-requests/:tokenAddress",getOraclePublicationRequest);
 router.post("/oracle/publish/prepare",auth,prepareWalletOracleUpdate);
 router.post("/oracle/reporter/authorize/prepare",auth,prepareWalletReporterAuthorizationUpdate);
 router.get("/network",auth,getNetwork);
