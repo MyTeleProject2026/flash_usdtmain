@@ -62,6 +62,7 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
       tokenName: metadata.name,
       tokenSymbol: metadata.symbol,
       tokenDecimals: metadata.decimals,
+      requestCount: 0,
       status: "pending_observation"
     },
     $addToSet: { requestedBy: req.user._id },
