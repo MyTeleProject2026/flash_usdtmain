@@ -92,7 +92,8 @@ async function main() {
 
   if (config && mainnetConfigValid) {
     try {
-      const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") || null;
+      const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") ||
+        getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", config.network, "") || null;
       rpcHeaders = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
       const chainIdentity = await assertTronNetworkIdentity({
         network: "mainnet", configuredChainId: config.chainId,
