@@ -40,8 +40,10 @@ export async function prepareWalletOraclePublication({ tokenAddress, signerAddre
   if (!web.isAddress(tokenAddress) || !web.isAddress(signerAddress)) {
     fail(400, "A valid TRC-20 token address and registered wallet address are required");
   }
-  const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") ||
-    getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", config.network, "") || null;
+  const jsonRpcUrl = [
+    getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, ""),
+    getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", config.network, "")
+  ].map(value => String(value ?? "").trim()).find(Boolean) || null;
   const headers = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
   await assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: config.chainId,
