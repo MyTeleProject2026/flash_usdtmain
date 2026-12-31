@@ -208,6 +208,15 @@ async function main() {
         observations: [...latestByPool.values()],
         nowSeconds: Math.floor(Number(block.block_header.raw_data.timestamp) / 1000)
       });
+      const publicationRequest = await OraclePublicationRequest.findOne({
+        network: "mainnet", tokenAddress: normalize(web, tokenAddress)
+      });
+      if (publicationRequest && publicationRequest.status !== "published") {
+        publicationRequest.status = aggregate.eligibleForReporter ? "awaiting_reporter" : "observing";
+        publicationRequest.lastCheckedAt = new Date();
+        publicationRequest.reason = aggregate.eligibleForReporter ? null : (aggregate.reason || "Waiting for fresh independent verified TWAP sources");
+        await publicationRequest.save();
+      }
       console.log(JSON.stringify({
         event: "oracle_twap_candidate", tokenAddress,
         eligibleForReporter: aggregate.eligibleForReporter,
