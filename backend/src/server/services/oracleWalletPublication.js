@@ -193,8 +193,10 @@ export async function prepareWalletReporterAuthorization({ signerAddress }) {
   if (!walletPublishingEnabled) fail(403, "Interactive oracle reporter authorization is disabled by Render configuration");
   const web = getTronWeb(config.network);
   if (!web.isAddress(signerAddress)) fail(400, "A valid existing TRON wallet address is required");
-  const jsonRpcUrl = getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, "") ||
-    getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", config.network, "") || null;
+  const jsonRpcUrl = [
+    getNetworkEnvValue("TRON_JSON_RPC_URL", config.network, ""),
+    getNetworkEnvValue("SWIFTNODES_TRON_RPC_URL", config.network, "")
+  ].map(value => String(value ?? "").trim()).find(Boolean) || null;
   const headers = getProviderHeaders(config.network, jsonRpcUrl || config.fullHost);
   await assertTronNetworkIdentity({
     network: "mainnet", configuredChainId: config.chainId,
