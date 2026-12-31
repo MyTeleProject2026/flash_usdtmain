@@ -192,3 +192,12 @@ test("does not trust a factory without an explicit operator DEX venue identity",
   assert.equal(result.verified, false);
   assert.equal(result.verifiedPoolCount, 0);
 });
+
+test("accepts the tron network alias for Mainnet factory configuration", async () => {
+  const result = await verifyUsdtPoolCandidatesOnChain({
+    contractAddress: TOKEN, network: "tron", candidatePools: [candidate],
+    tronWeb: mockWeb(), factoryConfigJson: config
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.verifiedPoolCount, 1);
+});
