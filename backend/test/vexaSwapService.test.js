@@ -1,8 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findVexaSwapPaths, verifyVexaSwapOutput } from "../src/server/services/vexaSwapService.js";
+import { findVexaSwapPaths, getVexaSwapConfig, verifyVexaSwapOutput } from "../src/server/services/vexaSwapService.js";
 
 const edge=(from,to,address)=>({from,to,address});
+
+test("VexaSwap reads factory and router addresses from the selected TRON network profile",()=>{
+  const keys=[
+    "TRON_NETWORK","TRON_NETWORK_ENABLED","TRON_NETWORKS_JSON",
+    "TRON_MAINNET_VEXASWAP_ENABLED","TRON_MAINNET_VEXASWAP_SWAP_ENABLED",
+    "TRON_MAINNET_VEXASWAP_FACTORY_ADDRESS","TRON_MAINNET_VEXASWAP_ROUTER_ADDRESS"
+  ];
+  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+  try{
+    process.env.TRON_NETWORK="mainnet";
+    process.env.TRON_NETWORK_ENABLED="true";
+    process.env.TRON_NETWORKS_JSON=JSON.stringify([{
+      network:"mainnet",enabled:true,rpcUrl:"https://api.trongrid.io",
+      chainId:"728126428",permissions:{}
+    }]);
+    process.env.TRON_MAINNET_VEXASWAP_ENABLED="true";
+    process.env.TRON_MAINNET_VEXASWAP_SWAP_ENABLED="true";
+    process.env.TRON_MAINNET_VEXASWAP_FACTORY_ADDRESS="TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+    process.env.TRON_MAINNET_VEXASWAP_ROUTER_ADDRESS="TJRabPrwbZy45sbavfcjinPJC18kjpRTv8";
+    const config=getVexaSwapConfig("mainnet",{requireSwap:true});
+    assert.equal(config.factoryAddress,process.env.TRON_MAINNET_VEXASWAP_FACTORY_ADDRESS);
+    assert.equal(config.routerAddress,process.env.TRON_MAINNET_VEXASWAP_ROUTER_ADDRESS);
+    assert.equal(config.swapEnabled,true);
+  }finally{
+    for(const key of keys){
+      if(previous[key]===undefined)delete process.env[key];
+      else process.env[key]=previous[key];
+    }
+  }
+});
+
 test("VexaSwap route discovery finds direct and multi-hop routes without cycles",()=>{
   const graph=new Map([
     ["a",[edge("A","B","AB"),edge("A","C","AC")]],
