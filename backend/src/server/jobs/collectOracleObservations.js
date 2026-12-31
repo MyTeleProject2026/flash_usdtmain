@@ -179,10 +179,32 @@ export async function runOracleObservationCollection() {
   for (const tokenAddress of tokens) {
     try {
       const discovery = await discoverUsdtPoolCandidates({ contractAddress: tokenAddress, network: config.network });
+      console.log(JSON.stringify({
+        event: "oracle_market_discovery",
+        tokenAddress,
+        providerStatus: discovery.providerStatus || null,
+        providerSourceCount: discovery.sourceCount || 0,
+        directUsdtPoolCount: discovery.directUsdtPoolCount || 0,
+        eligiblePoolCount: Array.isArray(discovery.pools) ? discovery.pools.filter(item => item.eligible).length : 0,
+        unavailableReason: discovery.unavailableReason || null
+      }));
       const verification = await verifyUsdtPoolCandidatesOnChain({
         contractAddress: tokenAddress, network: config.network,
         candidatePools: discovery.pools, tronWeb: web
       });
+      console.log(JSON.stringify({
+        event: "oracle_onchain_pool_verification",
+        tokenAddress,
+        supported: verification.supported,
+        verifiedPoolCount: verification.verifiedPoolCount || 0,
+        reason: verification.reason || null,
+        poolResults: (verification.pools || []).map(item => ({
+          poolAddress: item.poolAddress || null,
+          factoryAddress: item.factoryAddress || null,
+          verified: item.verified === true,
+          reason: item.reason || null
+        }))
+      }));
       checkedTokens++;
       for (const pool of verification.pools.filter(item => item.verified)) {
         verifiedPools++;
