@@ -489,7 +489,7 @@ export function getReadOnlyTronWebCandidates(networkOverride = null) {
     if (!url) return [];
     let host;
     try { host = new URL(url).host.toLowerCase(); } catch { return []; }
-    const key = url.replace(/\\/+$/, "").toLowerCase() + ":" + candidate.scope;
+    const key = url.replace(/\/+$/, "").toLowerCase() + ":" + candidate.scope;
     if (seen.has(key)) return [];
     seen.add(key);
     return [{
