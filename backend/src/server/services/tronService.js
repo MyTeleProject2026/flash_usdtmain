@@ -476,13 +476,43 @@ export function getTronWeb(networkOverride = null) {
  * /wallet/triggerconstantcontract, which TronWeb contract().call() requires.
  * This endpoint is read-only here; signing and broadcasting always use getTronWeb.
  */
-export function getReadOnlyTronWeb(networkOverride = null) {
+export function getReadOnlyTronWebCandidates(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
-  const readHost = config.apiUrl || config.fullHost;
-  return new TronWeb({
-    fullHost: normalizeTronRpcBaseUrl(readHost),
-    headers: getProviderHeaders(config.network, readHost, config.apiUrl ? "api" : "rpc")
+  const candidates = [
+    { url: config.apiUrl, scope: "api", source: "TRON_API_URL" },
+    { url: config.historyApiUrl, scope: "history", source: "TRON_HISTORY_API_URL" },
+    { url: config.fullHost, scope: "rpc", source: "TRON_RPC_URL" }
+  ];
+  const seen = new Set();
+  return candidates.flatMap(candidate => {
+    const url = String(candidate.url || "").trim();
+    if (!url) return [];
+    let host;
+    try { host = new URL(url).host.toLowerCase(); } catch { return []; }
+    const key = url.replace(/\\/+$/, "").toLowerCase() + ":" + candidate.scope;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{
+      source: candidate.source,
+      host,
+      tronWeb: new TronWeb({
+        fullHost: normalizeTronRpcBaseUrl(url),
+        headers: getProviderHeaders(config.network, url, candidate.scope)
+      })
+    }];
   });
+}
+
+/**
+ * Preserve the original single-provider API for existing callers. Oracle
+ * collection uses the candidate list so an authenticated REST/history endpoint
+ * can fail over to another already-configured read endpoint without changing
+ * transaction signing or broadcasting.
+ */
+export function getReadOnlyTronWeb(networkOverride = null) {
+  const candidates = getReadOnlyTronWebCandidates(networkOverride);
+  if (!candidates.length) throw new Error("No configured TRON read provider is available");
+  return candidates[0].tronWeb;
 }
 export async function getTokenContract(addressOverride, networkOverride = null, { enforceAllowlist = true } = {}) {
   const config = getNetworkConfig(networkOverride);
