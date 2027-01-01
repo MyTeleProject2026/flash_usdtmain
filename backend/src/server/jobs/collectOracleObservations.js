@@ -6,7 +6,7 @@ import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import {
-  getNetworkConfig, getTronWeb
+  getNetworkConfig, getReadOnlyTronWeb
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
@@ -169,7 +169,7 @@ export async function runOracleObservationCollection() {
   }
   await OracleObservation.createIndexes();
   await OraclePublicationRequest.createIndexes();
-  const web = getTronWeb(config.network);
+  const web = getReadOnlyTronWeb(config.network);
   const block = await web.trx.getCurrentBlock();
   if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
     throw new Error("Configured TRON provider did not return a usable current block");
