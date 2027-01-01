@@ -17,6 +17,17 @@ const within = (a, b, maxDeviationPct) => {
   return Math.abs(a - b) / ((a + b) / 2) * 100 <= maxDeviationPct;
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const providerFailure = result => {
+  if (result.status === "fulfilled") return null;
+  const error = result.reason;
+  const status = Number(error?.status || error?.response?.status);
+  const code = String(error?.code || "").slice(0, 64);
+  const message = String(error?.message || "Provider request failed")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[provider URL redacted]")
+    .replace(/(?:api[-_ ]?key|authorization|token|secret|password)=?[^\s&,;]+/gi, "[credential redacted]")
+    .slice(0, 180);
+  return { status: Number.isInteger(status) && status > 0 ? status : null, code: code || null, message };
+};
 
 const timedFetch = async (fetchImpl, url) => {
   let lastError;
@@ -189,6 +200,10 @@ export async function discoverUsdtPoolCandidates({
     providerStatus: {
       geckoterminal: geckoResult.status === "fulfilled" ? "ok" : "unavailable",
       dexscreener: dexResult.status === "fulfilled" ? "ok" : "unavailable"
+    },
+    providerErrors: {
+      geckoterminal: providerFailure(geckoResult),
+      dexscreener: providerFailure(dexResult)
     },
     unavailableReason: eligiblePools.length
       ? "Two market-data providers agree on a direct USDT pool candidate. On-chain pair identity and reserve verification are still required before oracle publication."

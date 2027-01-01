@@ -98,4 +98,6 @@ test("does not retry non-transient market-data provider errors", async () => {
  });
  assert.equal(attempts, 1);
  assert.equal(result.providerStatus.geckoterminal, "unavailable");
+ assert.equal(result.providerErrors.geckoterminal.status, 401);
+ assert.equal(result.providerErrors.dexscreener, null);
 });

@@ -188,6 +188,7 @@ export async function runOracleObservationCollection() {
         event: "oracle_market_discovery",
         tokenAddress,
         providerStatus: discovery.providerStatus || null,
+        providerErrors: discovery.providerErrors || null,
         providerSourceCount: discovery.sourceCount || 0,
         directUsdtPoolCount: discovery.directUsdtPoolCount || 0,
         eligiblePoolCount: Array.isArray(discovery.pools) ? discovery.pools.filter(item => item.eligible).length : 0,
