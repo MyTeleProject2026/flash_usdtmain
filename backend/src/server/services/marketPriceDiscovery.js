@@ -2,6 +2,7 @@ const GECKO_BASE = "https://api.geckoterminal.com/api/v2";
 const DEXSCREENER_BASE = "https://api.dexscreener.com";
 const TRON_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const cache = new Map();
+let geckoRateLimitedUntil = 0;
 const numeric = value => {
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -57,6 +58,12 @@ const timedFetch = async (fetchImpl, url) => {
 };
 
 async function readGeckoPools({ address, fetchImpl }) {
+  if (Date.now() < geckoRateLimitedUntil) {
+    const error = new Error("GeckoTerminal temporarily rate-limited; provider cooldown active");
+    error.status = 429;
+    error.code = "PROVIDER_COOLDOWN";
+    throw error;
+  }
   const url = new URL(`${GECKO_BASE}/networks/tron/tokens/${encodeURIComponent(address)}/pools`);
   url.searchParams.set("include", "base_token,quote_token,dex");
   url.searchParams.set("page", "1");
@@ -151,6 +158,11 @@ export async function discoverUsdtPoolCandidates({
     readGeckoPools({ address, fetchImpl: geckoFetchImpl }),
     readDexScreenerPools({ address, fetchImpl: dexFetchImpl })
   ]);
+  if (geckoResult.status === "rejected" && Number(geckoResult.reason?.status) === 429) {
+    // GeckoTerminal applies shared per-IP limits. Avoid multiplying a 429
+    // across every token in the same collector pass.
+    geckoRateLimitedUntil = Math.max(geckoRateLimitedUntil, Date.now() + 60_000);
+  }
   const gecko = geckoResult.status === "fulfilled" ? geckoResult.value : [];
   const dex = dexResult.status === "fulfilled" ? dexResult.value : [];
   const dexByPool = new Map(dex.filter(pool => pool.poolKey).map(pool => [pool.poolKey, pool]));
