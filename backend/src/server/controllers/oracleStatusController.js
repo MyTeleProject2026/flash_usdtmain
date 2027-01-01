@@ -54,14 +54,22 @@ export const getOracleTokenStatus = asyncHandler(async (req, res) => {
   const oracleAddress = String(
     getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "") || ""
   ).trim();
+  const oracleAddressValid = web.isAddress(oracleAddress);
+  let oracleContractDeployed = false;
+  if (oracleAddressValid) {
+    const deployedContract = await web.trx.getContract(oracleAddress).catch(() => null);
+    const bytecode = String(deployedContract?.bytecode || "").replace(/^0x/i, "");
+    oracleContractDeployed = Boolean(bytecode && /[1-9a-f]/i.test(bytecode));
+  }
 
   return res.json({
     network: config.network,
     chainId: config.chainId,
     tokenAddress: normalized,
     oracle: {
-      configured: web.isAddress(oracleAddress),
-      contractAddress: web.isAddress(oracleAddress) ? oracleAddress : null,
+      addressConfigured: oracleAddressValid,
+      contractDeployed: oracleContractDeployed,
+      contractAddress: oracleAddressValid ? oracleAddress : null,
       publicationEnabled: String(
         getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED", config.network, "false")
       ).toLowerCase() === "true"
