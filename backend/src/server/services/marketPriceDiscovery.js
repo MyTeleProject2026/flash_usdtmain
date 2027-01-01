@@ -23,8 +23,8 @@ const providerFailure = result => {
   const status = Number(error?.status || error?.response?.status);
   const code = String(error?.code || "").slice(0, 64);
   const message = String(error?.message || "Provider request failed")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[provider URL redacted]")
-    .replace(/(?:api[-_ ]?key|authorization|token|secret|password)=?[^\\s&,;]+/gi, "[credential redacted]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[provider URL redacted]")
+    .replace(/(?:api[-_ ]?key|authorization|token|secret|password)=?[^\s&,;]+/gi, "[credential redacted]")
     .slice(0, 180);
   return { status: Number.isInteger(status) && status > 0 ? status : null, code: code || null, message };
 };
