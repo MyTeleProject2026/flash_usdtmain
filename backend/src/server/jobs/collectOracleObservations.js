@@ -37,6 +37,10 @@ const ERC20_ABI = [{
 
 const asBigInt = value => BigInt(String(value));
 const normalize = (web, address) => web.address.toHex(address).toLowerCase();
+const safeFailureMessage = error => String(error?.message || error || "Unknown observation failure")
+  .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[provider URL redacted]")
+  .replace(/(?:api[-_ ]?key|authorization|token|secret|password)=?[^\\s&,;]+/gi, "[credential redacted]")
+  .slice(0, 300);
 
 async function listMainnetTokens(web) {
   const configured = getConfiguredTokens("mainnet").map(item => ({
@@ -188,7 +192,7 @@ export async function runOracleObservationCollection() {
         eligiblePoolCount: Array.isArray(discovery.pools) ? discovery.pools.filter(item => item.eligible).length : 0,
         unavailableReason: discovery.unavailableReason || null
       }));
-      const verification = await verifyUsdtPoolCandidatesOnChain({
+      failureStage = "onchain_factory_and_pair_verification";\n      const verification = await verifyUsdtPoolCandidatesOnChain({
         contractAddress: tokenAddress, network: config.network,
         candidatePools: discovery.pools, tronWeb: web
       });
