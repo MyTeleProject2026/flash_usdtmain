@@ -478,10 +478,17 @@ export function getTronWeb(networkOverride = null) {
  */
 export function getReadOnlyTronWebCandidates(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
+  // Preserve the profile's configured endpoints first, then include legacy
+  // provider URLs already present in Render. These aliases were historically
+  // set by operators but were not included in Oracle's read failover chain.
+  // They are read-only candidates; transaction signing/broadcast still uses
+  // the active profile's configured TRON_RPC_URL only.
   const candidates = [
     { url: config.apiUrl, scope: "api", source: "TRON_API_URL" },
     { url: config.historyApiUrl, scope: "history", source: "TRON_HISTORY_API_URL" },
-    { url: config.fullHost, scope: "rpc", source: "TRON_RPC_URL" }
+    { url: config.fullHost, scope: "rpc", source: "TRON_RPC_URL" },
+    { url: process.env.TRON_JSON_RPC_URL, scope: "rpc", source: "TRON_JSON_RPC_URL" },
+    { url: process.env.SWIFTNODES_TRON_RPC_URL, scope: "rpc", source: "SWIFTNODES_TRON_RPC_URL" }
   ];
   const seen = new Set();
   return candidates.flatMap(candidate => {
