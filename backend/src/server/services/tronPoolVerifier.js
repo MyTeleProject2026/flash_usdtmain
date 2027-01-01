@@ -158,6 +158,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
   }
 
   const checks = [];
+  let lastProviderError = null;
   for (let offset = 0; offset < candidates.length; offset += 2) {
     const batch = candidates.slice(offset, offset + 2);
     checks.push(...await Promise.all(batch.map(async candidate => {
@@ -236,8 +237,10 @@ export async function verifyUsdtPoolCandidatesOnChain({
           maxPriceDeviationPct, blockNumber: block?.block_header?.raw_data?.number ?? null,
           verifiedAt: new Date().toISOString()
         };
-      } catch {
-        // A failed factory/pair call is not evidence that the candidate is valid.
+      } catch (error) {
+        // Preserve provider failures so the collector can try another configured
+        // read endpoint. A rejected RPC call is not evidence that a pool is valid.
+        lastProviderError = error;
         continue;
       }
     }
@@ -245,6 +248,13 @@ export async function verifyUsdtPoolCandidatesOnChain({
     })));
   }
   const verified = checks.filter(item => item.verified);
+  const providerStatus = Number(lastProviderError?.response?.status || lastProviderError?.status ||
+    lastProviderError?.response?.statusCode || 0);
+  if (!verified.length && [401, 403, 405, 408, 429, 500, 502, 503, 504].includes(providerStatus)) {
+    const error = new Error("Configured TRON read provider rejected factory or pair verification (HTTP " + providerStatus + ")");
+    error.status = providerStatus;
+    throw error;
+  }
   const result = {
     supported: true, verified: verified.length > 0, oracleEligible: false,
     verifiedPoolCount: verified.length, minimumUsdtReserve,

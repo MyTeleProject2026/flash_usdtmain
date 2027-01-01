@@ -6,7 +6,7 @@ import User from "../models/User.js";
 import OracleObservation from "../models/OracleObservation.js";
 import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import {
-  getNetworkConfig, getReadOnlyTronWeb
+  getNetworkConfig, getReadOnlyTronWebCandidates
 } from "../services/tronService.js";
 import { getConfiguredTokens } from "../services/tokenRegistry.js";
 import { discoverUsdtPoolCandidates } from "../services/marketPriceDiscovery.js";
@@ -169,12 +169,48 @@ export async function runOracleObservationCollection() {
   }
   await OracleObservation.createIndexes();
   await OraclePublicationRequest.createIndexes();
-  const web = getReadOnlyTronWeb(config.network);
-  const block = await web.trx.getCurrentBlock();
-  if (!block?.block_header?.raw_data?.timestamp || !Number.isFinite(Number(block.block_header.raw_data.number))) {
-    throw new Error("Configured TRON provider did not return a usable current block");
+  const readProviders = getReadOnlyTronWebCandidates(config.network);
+  if (!readProviders.length) throw new Error("No configured TRON read provider is available");
+  let web = null;
+  let block = null;
+  let tokens = [];
+  const providerStartupFailures = [];
+  for (const provider of readProviders) {
+    try {
+      const candidateBlock = await provider.tronWeb.trx.getCurrentBlock();
+      if (!candidateBlock?.block_header?.raw_data?.timestamp ||
+          !Number.isFinite(Number(candidateBlock.block_header.raw_data.number))) {
+        throw new Error("Provider did not return a usable current block");
+      }
+      const candidateTokens = await listMainnetTokens(provider.tronWeb);
+      web = provider.tronWeb;
+      block = candidateBlock;
+      tokens = candidateTokens;
+      console.log(JSON.stringify({
+        event: "oracle_read_provider_selected",
+        source: provider.source,
+        host: provider.host,
+        availableReadProviders: readProviders.length
+      }));
+      break;
+    } catch (error) {
+      providerStartupFailures.push({
+        source: provider.source,
+        host: provider.host,
+        error: safeFailureMessage(error)
+      });
+    }
   }
-  const tokens = await listMainnetTokens(web);
+  if (!web || !block) {
+    throw new Error("No configured TRON read provider passed startup checks: " +
+      providerStartupFailures.map(item => item.source + " " + item.error).join("; "));
+  }
+  if (providerStartupFailures.length) {
+    console.warn(JSON.stringify({
+      event: "oracle_read_provider_startup_fallback",
+      failures: providerStartupFailures
+    }));
+  }
   let checkedTokens = 0;
   let verifiedPools = 0;
   let observationsWritten = 0;
@@ -195,10 +231,45 @@ export async function runOracleObservationCollection() {
         unavailableReason: discovery.unavailableReason || null
       }));
       failureStage = "onchain_factory_and_pair_verification";
-      const verification = await verifyUsdtPoolCandidatesOnChain({
-        contractAddress: tokenAddress, network: config.network,
-        candidatePools: discovery.pools, tronWeb: web
-      });
+      let verification = null;
+      let verificationWeb = web;
+      const verificationFailures = [];
+      for (const provider of readProviders) {
+        try {
+          const candidateVerification = await verifyUsdtPoolCandidatesOnChain({
+            contractAddress: tokenAddress, network: config.network,
+            candidatePools: discovery.pools, tronWeb: provider.tronWeb
+          });
+          verification = candidateVerification;
+          verificationWeb = provider.tronWeb;
+          if (provider.tronWeb !== web) {
+            console.log(JSON.stringify({
+              event: "oracle_read_provider_fallback_used",
+              tokenAddress,
+              source: provider.source,
+              host: provider.host
+            }));
+          }
+          break;
+        } catch (error) {
+          verificationFailures.push({
+            source: provider.source,
+            host: provider.host,
+            error: safeFailureMessage(error)
+          });
+        }
+      }
+      if (!verification) {
+        const last = verificationFailures[verificationFailures.length - 1];
+        throw new Error(last?.error || "All configured TRON read providers failed pool verification");
+      }
+      if (verificationFailures.length) {
+        console.warn(JSON.stringify({
+          event: "oracle_read_provider_verification_fallback",
+          tokenAddress,
+          failures: verificationFailures
+        }));
+      }
       console.log(JSON.stringify({
         event: "oracle_onchain_pool_verification",
         tokenAddress,
@@ -220,7 +291,7 @@ export async function runOracleObservationCollection() {
           const marketCandidate = discovery.pools.find(item =>
             normalize(web, item.poolAddress) === normalize(web, pool.poolAddress));
           const marketSourceCount = marketCandidate?.independentSources?.length || 0;
-          const result = await observePool({ web, tokenAddress, pool, block, marketSourceCount });
+          const result = await observePool({ web: verificationWeb, tokenAddress, pool, block, marketSourceCount });
           observationsWritten++;
           console.log(JSON.stringify({ event: "oracle_observation", tokenAddress, ...result }));
         } catch (error) {
