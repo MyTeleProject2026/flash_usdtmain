@@ -1,6 +1,7 @@
 import asyncHandler from "express-async-handler";
 import OraclePublicationRequest from "../models/OraclePublicationRequest.js";
 import { getNetworkConfig, getTronWeb } from "../services/tronService.js";
+import { normalizeOraclePublicationNetwork } from "../services/oracleNetwork.js";
 
 const CANONICAL_TRON_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const ERC20_METADATA_ABI = [
@@ -16,14 +17,15 @@ const normalizeAddress = (web, address) => web.address.toHex(address).toLowerCas
  * TRC-20. A request is not a price assertion and cannot write to the Oracle.
  */
 export const requestOraclePublication = asyncHandler(async (req, res) => {
-  const network = String(req.body?.network || "mainnet").trim().toLowerCase();
+  const requestedNetwork = String(req.body?.network || "mainnet").trim().toLowerCase();
   const tokenAddress = String(req.body?.tokenAddress || "").trim();
-  if (network !== "mainnet") {
-    return res.status(400).json({ message: "Verified Vexa Oracle publication requests are currently supported on TRON Mainnet only" });
+  const config = getNetworkConfig();
+  const network = normalizeOraclePublicationNetwork(requestedNetwork, config.network);
+  if (!network) {
+    return res.status(400).json({ message: "Verified Vexa Oracle publication requests are currently supported on the configured TRON Mainnet profile only" });
   }
 
-  const config = getNetworkConfig(network);
-  const web = getTronWeb(network);
+  const web = getTronWeb(config.network);
   if (!web.isAddress(tokenAddress)) {
     return res.status(400).json({ message: "A valid TRC-20 contract address is required" });
   }
@@ -56,7 +58,9 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
   }
 
   const now = new Date();
-  const filter = { network: config.network, tokenAddress: normalized };
+  // Oracle observation collection stores Mainnet requests under the canonical
+  // "mainnet" key even when Render labels the active profile "tron".
+  const filter = { network, tokenAddress: normalized };
   const update = {
     $setOnInsert: {
       tokenName: metadata.name,
@@ -97,12 +101,14 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
 });
 
 export const getOraclePublicationRequest = asyncHandler(async (req, res) => {
-  const network = String(req.query.network || "mainnet").trim().toLowerCase();
+  const requestedNetwork = String(req.query.network || "mainnet").trim().toLowerCase();
   const tokenAddress = String(req.params.tokenAddress || "").trim();
-  if (network !== "mainnet") {
-    return res.status(400).json({ message: "Verified Vexa Oracle publication requests are currently supported on TRON Mainnet only" });
+  const config = getNetworkConfig();
+  const network = normalizeOraclePublicationNetwork(requestedNetwork, config.network);
+  if (!network) {
+    return res.status(400).json({ message: "Verified Vexa Oracle publication requests are currently supported on the configured TRON Mainnet profile only" });
   }
-  const web = getTronWeb(network);
+  const web = getTronWeb(config.network);
   if (!web.isAddress(tokenAddress)) {
     return res.status(400).json({ message: "A valid TRC-20 contract address is required" });
   }
