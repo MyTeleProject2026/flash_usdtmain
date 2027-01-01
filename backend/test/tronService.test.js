@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getNetworkConfig, getAvailableNetworkProfiles, networkFeatureEnabled,
-  getProviderHeaders, getAccountHistory, getAccountTokenHoldings, getTrc20TokenInfo, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
+  getProviderHeaders, getReadOnlyTronWebCandidates, getAccountHistory, getAccountTokenHoldings, getTrc20TokenInfo, normalizeTronRpcBaseUrl, getTokenActionFeatureFlag, getTokenWriteReadiness, classifyConfirmedReceipt, getTokenContract,
   assertNetworkWritesEnabled, getProviderFailureDiagnostic, STANDARD_TRC20_ABI, FLASHUSDT_ARTIFACT_ABI, TOKEN_DEV_COMPILED_ARTIFACTS, TOKEN_DEV_TRC20_ABI, TOKEN_DEV_FLASHUSDT_SOURCE_PROFILE, TOKEN_DEV_FLASHUSDT_SOURCE_ABI, TOKEN_DEV_FLASHUSDT_ABI_SIGNATURES
 } from "../src/server/services/tronService.js";
 
@@ -53,6 +53,27 @@ test("normalizes TronGrid REST /v1 suffixes out of the TronWeb RPC base URL", ()
   assert.equal(normalizeTronRpcBaseUrl("https://api.shasta.trongrid.io/v1/"), "https://api.shasta.trongrid.io");
   assert.equal(normalizeTronRpcBaseUrl("https://rpc.swiftnodes.io/rpc/tron"), "https://rpc.swiftnodes.io/rpc/tron");
 });
+
+test("Oracle read-provider candidates use existing API, history, and RPC endpoints with their matching credentials", () => withEnv({
+  ...base,
+  TRON_API_URL: "https://read.provider.example/v1",
+  TRON_API_KEY: "read-secret",
+  TRON_API_KEY_HEADER: "X-Read-Key",
+  TRON_HISTORY_API_URL: "https://history.provider.example/v1",
+  TRON_HISTORY_API_KEY: "history-secret",
+  TRON_HISTORY_API_KEY_HEADER: "X-History-Key"
+}, () => {
+  const providers = getReadOnlyTronWebCandidates();
+  assert.deepEqual(providers.map(item => item.source), [
+    "TRON_API_URL", "TRON_HISTORY_API_URL", "TRON_RPC_URL"
+  ]);
+  assert.deepEqual(providers.map(item => item.host), [
+    "read.provider.example", "history.provider.example", "rpc.operator.example"
+  ]);
+  assert.deepEqual(providers[0].tronWeb.fullNode.headers, { "X-Read-Key": "read-secret" });
+  assert.deepEqual(providers[1].tronWeb.fullNode.headers, { "X-History-Key": "history-secret" });
+  assert.equal(providers[2].tronWeb.fullNode.host, "https://rpc.operator.example");
+}));
 
 test("network config applies TronGrid RPC path normalization without changing REST API URLs", () => withEnv({
   ...base, TRON_RPC_URL: "https://api.trongrid.io/v1/",
