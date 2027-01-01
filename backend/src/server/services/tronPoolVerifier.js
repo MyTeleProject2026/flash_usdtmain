@@ -148,7 +148,7 @@ export async function verifyUsdtPoolCandidatesOnChain({
   const tokenContract = await tronWeb.contract(ERC20_ABI, contractAddress);
   const usdtContract = await tronWeb.contract(ERC20_ABI, USDT_MAINNET);
   const [tokenDecimalsRaw, usdtDecimalsRaw] = await Promise.all([
-    tokenContract.decimals().call(), usdtContract.decimals().call()
+    tokenContract.decimals().call({ from: USDT_MAINNET }), usdtContract.decimals().call({ from: USDT_MAINNET })
   ]);
   const tokenDecimals = Number(tokenDecimalsRaw);
   const usdtDecimals = Number(usdtDecimalsRaw);
@@ -181,14 +181,14 @@ export async function verifyUsdtPoolCandidatesOnChain({
         const factoryCode = await tronWeb.trx.getContract(factoryConfig.factoryAddress);
         if (!factoryCode?.bytecode || /^0x?0*$/.test(String(factoryCode.bytecode))) continue;
         const factory = await tronWeb.contract(FACTORY_ABI, factoryConfig.factoryAddress);
-        const factoryPair = await factory.getPair(contractAddress, USDT_MAINNET).call();
+        const factoryPair = await factory.getPair(contractAddress, USDT_MAINNET).call({ from: USDT_MAINNET });
         const returnedPairKey = addressKey(tronWeb, factoryPair);
         if (!returnedPairKey || /^(?:41)?0{40}$/.test(returnedPairKey.replace(/^0x/, ""))) continue;
         if (addressKey(tronWeb, factoryPair) !== candidateKey) continue;
 
         const pair = await tronWeb.contract(PAIR_ABI, candidateAddress);
         const [token0Raw, token1Raw, reservesRaw, code] = await Promise.all([
-          pair.token0().call(), pair.token1().call(), pair.getReserves().call(),
+          pair.token0().call({ from: USDT_MAINNET }), pair.token1().call({ from: USDT_MAINNET }), pair.getReserves().call({ from: USDT_MAINNET }),
           tronWeb.trx.getContract(candidateAddress)
         ]);
         if (!code?.bytecode || /^0x?0*$/.test(String(code.bytecode))) {
