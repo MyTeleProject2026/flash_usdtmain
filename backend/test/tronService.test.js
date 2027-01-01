@@ -8,7 +8,7 @@ import {
 
 const keys = [
   "TRON_NETWORK","TRON_NETWORK_DISPLAY_NAME","TRON_NETWORK_ENABLED","TRON_CHAIN_ID",
-  "TRON_RPC_URL","TRON_API_URL","TRON_HISTORY_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
+  "TRON_RPC_URL","TRON_JSON_RPC_URL","SWIFTNODES_TRON_RPC_URL","TRON_API_URL","TRON_HISTORY_API_URL","TRON_API_KEY","TRON_API_KEY_HEADER",
   "TRON_HISTORY_API_KEY","TRON_HISTORY_API_KEY_HEADER","TRON_HISTORY_API_KEY_HEADER_MAINNET","TRON_HISTORY_API_KEY_MAINNET",
   "TRONGRID_API_KEY","TRON-PRO-API-KEY","TRON_CONTRACT_ADDRESS",
   "TRON_TOKEN_DECIMALS","TRON_FEE_LIMIT","TRON_WRITES_ENABLED",
@@ -73,6 +73,20 @@ test("Oracle read-provider candidates use existing API, history, and RPC endpoin
   assert.ok(providers.every(item => item.tronWeb?.fullNode));
   assert.deepEqual(getProviderHeaders("operator-network", "https://read.provider.example/v1", "api"), { "X-Read-Key": "read-secret" });
   assert.deepEqual(getProviderHeaders("operator-network", "https://history.provider.example/v1", "history"), { "X-History-Key": "history-secret" });
+}));
+
+test("Oracle read-provider candidates include existing Render RPC aliases after profile endpoints", () => withEnv({
+  ...base,
+  TRON_JSON_RPC_URL: "https://json-rpc.provider.example/rpc",
+  SWIFTNODES_TRON_RPC_URL: "https://rpc.swiftnodes.io/rpc/tron"
+}, () => {
+  const providers = getReadOnlyTronWebCandidates();
+  assert.deepEqual(providers.map(item => item.source), [
+    "TRON_RPC_URL", "TRON_JSON_RPC_URL", "SWIFTNODES_TRON_RPC_URL"
+  ]);
+  assert.deepEqual(providers.map(item => item.host), [
+    "rpc.operator.example", "json-rpc.provider.example", "rpc.swiftnodes.io"
+  ]);
 }));
 
 test("network config applies TronGrid RPC path normalization without changing REST API URLs", () => withEnv({
