@@ -73,8 +73,8 @@ async function observePool({ web, tokenAddress, pool, block, marketSourceCount }
   }
   const pair = await web.contract(PAIR_ABI, pool.poolAddress);
   const [token0Raw, reserves, price0Raw, price1Raw] = await Promise.all([
-    pair.token0().call(), pair.getReserves().call(),
-    pair.price0CumulativeLast().call(), pair.price1CumulativeLast().call()
+    pair.token0().call({ from: USDT }), pair.getReserves().call({ from: USDT }),
+    pair.price0CumulativeLast().call({ from: USDT }), pair.price1CumulativeLast().call({ from: USDT })
   ]);
   const tokenIsToken0 = normalize(web, token0Raw) === normalize(web, tokenAddress);
   const token0IsUsdt = normalize(web, token0Raw) === normalize(web, USDT);
@@ -88,7 +88,7 @@ async function observePool({ web, tokenAddress, pool, block, marketSourceCount }
   const tokenContract = await web.contract(ERC20_ABI, tokenAddress);
   const usdtContract = await web.contract(ERC20_ABI, USDT);
   const [tokenDecimalsRaw, quoteDecimalsRaw] = await Promise.all([
-    tokenContract.decimals().call(), usdtContract.decimals().call()
+    tokenContract.decimals().call({ from: USDT }), usdtContract.decimals().call({ from: USDT })
   ]);
   const tokenDecimals = Number(tokenDecimalsRaw);
   const quoteDecimals = Number(quoteDecimalsRaw);
