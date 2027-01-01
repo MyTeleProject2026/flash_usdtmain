@@ -1,7 +1,27 @@
 import asyncHandler from "express-async-handler";
 import PreparedTransaction from "../models/PreparedTransaction.js";
-import { getTronWeb } from "../services/tronService.js";
+import { getNetworkConfig, getProviderFailureDiagnostic, getTronWeb } from "../services/tronService.js";
 import { prepareWalletOraclePublication, prepareWalletReporterAuthorization } from "../services/oracleWalletPublication.js";
+
+async function prepareWithProviderDiagnostics(operation, callback) {
+  try {
+    return await callback();
+  } catch (error) {
+    if (error?.status) throw error;
+    const message = String(error?.message || "");
+    const looksLikeProviderFailure = Boolean(error?.response || error?.statusCode) ||
+      /HTTP\s+(?:401|403|408|429|5\d\d)|status code\s+(?:401|403|408|429|5\d\d)|fetch failed|timeout|timed out|network error|does not support constant/i.test(message);
+    if (!looksLikeProviderFailure) throw error;
+
+    const config = getNetworkConfig();
+    const diagnostic = getProviderFailureDiagnostic(error, config.fullHost, operation);
+    error.status = diagnostic.upstreamStatus === 429 ? 503 : 502;
+    error.expose = true;
+    error.message = diagnostic.summary;
+    error.providerDiagnostic = diagnostic;
+    throw error;
+  }
+}
 
 /**
  * Prepare, but never sign or broadcast, a verified oracle update for the
@@ -17,7 +37,9 @@ export const prepareWalletOracleUpdate = asyncHandler(async (req, res) => {
   if (!web.isAddress(tokenAddress)) {
     return res.status(400).json({ message: "A valid TRC-20 token contract address is required" });
   }
-  const result = await prepareWalletOraclePublication({ tokenAddress, signerAddress });
+  const result = await prepareWithProviderDiagnostics("oracle_publish_prepare", () =>
+    prepareWalletOraclePublication({ tokenAddress, signerAddress })
+  );
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
   await PreparedTransaction.create({
     txID: result.transaction.txID,
@@ -69,7 +91,9 @@ export const prepareWalletReporterAuthorizationUpdate = asyncHandler(async (req,
   if (!web.isAddress(signerAddress)) {
     return res.status(409).json({ message: "Your account does not have a registered TRON wallet address" });
   }
-  const result = await prepareWalletReporterAuthorization({ signerAddress });
+  const result = await prepareWithProviderDiagnostics("oracle_reporter_authorize_prepare", () =>
+    prepareWalletReporterAuthorization({ signerAddress })
+  );
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
   await PreparedTransaction.create({
     txID: result.transaction.txID,
