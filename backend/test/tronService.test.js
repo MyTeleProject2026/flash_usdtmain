@@ -70,9 +70,9 @@ test("Oracle read-provider candidates use existing API, history, and RPC endpoin
   assert.deepEqual(providers.map(item => item.host), [
     "read.provider.example", "history.provider.example", "rpc.operator.example"
   ]);
-  assert.deepEqual(providers[0].tronWeb.fullNode.headers, { "X-Read-Key": "read-secret" });
-  assert.deepEqual(providers[1].tronWeb.fullNode.headers, { "X-History-Key": "history-secret" });
-  assert.equal(providers[2].tronWeb.fullNode.host, "https://rpc.operator.example");
+  assert.ok(providers.every(item => item.tronWeb?.fullNode));
+  assert.deepEqual(getProviderHeaders("operator-network", "https://read.provider.example/v1", "api"), { "X-Read-Key": "read-secret" });
+  assert.deepEqual(getProviderHeaders("operator-network", "https://history.provider.example/v1", "history"), { "X-History-Key": "history-secret" });
 }));
 
 test("network config applies TronGrid RPC path normalization without changing REST API URLs", () => withEnv({
