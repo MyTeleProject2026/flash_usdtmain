@@ -101,3 +101,24 @@ test("does not retry non-transient market-data provider errors", async () => {
  assert.equal(result.providerErrors.geckoterminal.status, 401);
  assert.equal(result.providerErrors.dexscreener, null);
 });
+
+test("shares GeckoTerminal 429 cooldown across token discovery requests", async () => {
+ let geckoAttempts = 0;
+ const rateLimited = async () => {
+  geckoAttempts++;
+  return { ok: false, status: 429, headers: { get: () => "0" } };
+ };
+ const dexFetch = async () => ({ ok: true, json: async () => [] });
+ const first = await discoverUsdtPoolCandidates({
+  contractAddress: "T666666666666666666666666666666666",
+  network: "mainnet", geckoFetchImpl: rateLimited, dexFetchImpl: dexFetch
+ });
+ assert.equal(first.providerErrors.geckoterminal.status, 429);
+ const attemptsAfterFirst = geckoAttempts;
+ const second = await discoverUsdtPoolCandidates({
+  contractAddress: "T777777777777777777777777777777777",
+  network: "mainnet", geckoFetchImpl: rateLimited, dexFetchImpl: dexFetch
+ });
+ assert.equal(second.providerErrors.geckoterminal.code, "PROVIDER_COOLDOWN");
+ assert.equal(geckoAttempts, attemptsAfterFirst);
+});
