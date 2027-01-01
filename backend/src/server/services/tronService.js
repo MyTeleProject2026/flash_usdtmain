@@ -469,6 +469,21 @@ export function getTronWeb(networkOverride = null) {
   const config = getNetworkConfig(networkOverride);
   return new TronWeb({ fullHost: config.fullHost, headers: getProviderHeaders(config.network, config.fullHost) });
 }
+
+/**
+ * Oracle observation reads use the separately configured REST API endpoint
+ * when available. Some RPC gateways accept wallet queries but do not implement
+ * /wallet/triggerconstantcontract, which TronWeb contract().call() requires.
+ * This endpoint is read-only here; signing and broadcasting always use getTronWeb.
+ */
+export function getReadOnlyTronWeb(networkOverride = null) {
+  const config = getNetworkConfig(networkOverride);
+  const readHost = config.apiUrl || config.fullHost;
+  return new TronWeb({
+    fullHost: normalizeTronRpcBaseUrl(readHost),
+    headers: getProviderHeaders(config.network, readHost, config.apiUrl ? "api" : "rpc")
+  });
+}
 export async function getTokenContract(addressOverride, networkOverride = null, { enforceAllowlist = true } = {}) {
   const config = getNetworkConfig(networkOverride);
   const contractAddress = String(addressOverride || config.contractAddress || "").trim();
