@@ -1,7 +1,7 @@
 import asyncHandler from "express-async-handler";
 import PreparedTransaction from "../models/PreparedTransaction.js";
 import { getNetworkConfig, getProviderFailureDiagnostic, getTronWeb } from "../services/tronService.js";
-import { prepareWalletOraclePublication, prepareWalletReporterAuthorization } from "../services/oracleWalletPublication.js";
+import { prepareWalletOraclePublication, prepareWalletReporterAuthorization, prepareWalletOperatorQuote } from "../services/oracleWalletPublication.js";
 
 async function prepareWithProviderDiagnostics(operation, callback) {
   try {
@@ -117,5 +117,45 @@ export const prepareWalletReporterAuthorizationUpdate = asyncHandler(async (req,
     oracleAddress: result.oracleAddress,
     feeLimitSun: result.feeLimitSun,
     expiresAt
+  });
+});
+
+
+/** Prepare a wallet-signed, explicitly classified operator quote. */
+export const prepareWalletOperatorQuoteUpdate = asyncHandler(async (req, res) => {
+  const signerAddress = String(req.user?.walletAddress || "").trim();
+  const tokenAddress = String(req.body?.tokenAddress || "").trim();
+  const priceUsdt = String(req.body?.priceUsdt ?? "").trim();
+  const web = getTronWeb();
+  if (!web.isAddress(signerAddress)) {
+    return res.status(409).json({ message: "Your account does not have a registered TRON wallet address" });
+  }
+  if (!web.isAddress(tokenAddress)) {
+    return res.status(400).json({ message: "A valid TRC-20 token contract address is required" });
+  }
+  const result = await prepareWithProviderDiagnostics("oracle_operator_quote_prepare", () =>
+    prepareWalletOperatorQuote({ tokenAddress, signerAddress, priceUsdt })
+  );
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+  await PreparedTransaction.create({
+    txID: result.transaction.txID, userId: req.user._id,
+    action: "oracle-operator-quote", network: result.network, chainId: result.chainId,
+    signerAddress, contractAddress: result.oracleAddress,
+    operation: {
+      tokenAddress: result.tokenAddress, price: result.price,
+      priceDecimals: result.priceDecimals, observedAt: result.observedAt,
+      quoteDigest: result.quoteDigest, quoteType: result.quoteType
+    },
+    unsignedRawDataHex: String(result.transaction.raw_data_hex).toLowerCase(),
+    unsignedRawData: result.transaction.raw_data, expiresAt
+  });
+  return res.status(200).json({
+    transaction: result.transaction, action: result.action,
+    network: result.network, chainId: result.chainId,
+    signerAddress: result.signerAddress, oracleAddress: result.oracleAddress,
+    tokenAddress: result.tokenAddress, price: result.price,
+    priceDecimals: result.priceDecimals, observedAt: result.observedAt,
+    quoteDigest: result.quoteDigest, quoteType: result.quoteType,
+    feeLimitSun: result.feeLimitSun, signingMode: result.signingMode, expiresAt
   });
 });
