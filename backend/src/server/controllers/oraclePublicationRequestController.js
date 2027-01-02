@@ -36,20 +36,45 @@ export const requestOraclePublication = asyncHandler(async (req, res) => {
 
   let metadata;
   try {
+    // A deployed TRC-20 must expose decimals so balances and prices can be
+    // scaled correctly. symbol() and name() are optional metadata in practice:
+    // contracts with valid balances should not be blocked just because either
+    // getter is absent, returns bytes32, or is implemented non-standardly.
+    const deployed = await web.trx.getContract(tokenAddress);
+    const bytecode = String(deployed?.bytecode || "").replace(/^0x/i, "");
+    if (!bytecode || /^0+$/.test(bytecode)) {
+      return res.status(422).json({ message: "The selected address has no deployed contract bytecode" });
+    }
+
     const contract = await web.contract(ERC20_METADATA_ABI, tokenAddress);
-    const [decimalsRaw, symbolRaw, nameRaw] = await Promise.all([
-      contract.decimals().call(), contract.symbol().call(), contract.name().call()
-    ]);
+    let decimalsRaw;
+    try {
+      decimalsRaw = await contract.decimals().call();
+    } catch (error) {
+      return res.status(422).json({
+        message: "The selected contract does not expose readable TRC-20 decimals",
+        detail: error.message
+      });
+    }
     const decimals = Number(decimalsRaw);
-    const symbol = String(symbolRaw || "").trim().slice(0, 32);
-    const name = String(nameRaw || "").trim().slice(0, 96);
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) {
       return res.status(422).json({ message: "Token returned invalid TRC-20 decimals" });
     }
-    if (!symbol || !name) {
-      return res.status(422).json({ message: "Token metadata is incomplete; a standard deployed TRC-20 contract is required" });
-    }
-    metadata = { decimals, symbol, name };
+
+    const [symbolResult, nameResult] = await Promise.allSettled([
+      contract.symbol().call(),
+      contract.name().call()
+    ]);
+    const cleanMetadata = value => {
+      if (value == null) return null;
+      const text = String(value).replace(/\\0+$/g, "").trim();
+      return text || null;
+    };
+    metadata = {
+      decimals,
+      symbol: symbolResult.status === "fulfilled" ? cleanMetadata(symbolResult.value)?.slice(0, 32) || null : null,
+      name: nameResult.status === "fulfilled" ? cleanMetadata(nameResult.value)?.slice(0, 96) || null : null
+    };
   } catch (error) {
     return res.status(422).json({
       message: "The selected address could not be verified as a deployed TRC-20 contract",
