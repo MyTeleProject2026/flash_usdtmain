@@ -356,11 +356,13 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenAddress=_contract.text.trim();
   final priceUsdt=_tokenFallbackUsdt.text.trim();
   if(tokenAddress.isEmpty){setState(()=>_error='Select a token contract before configuring an operator quote.');return;}
-  if(!RegExp(r'^\\d+(?:\\.\\d{1,8})?
-  final auth=context.read<authprovider>();
+  if(!RegExp(r'^\\d+(?:\\.\\d{1,8})?$').hasMatch(priceUsdt)||(double.tryParse(priceUsdt)??0)<=0){
+   setState(()=>_error='Enter a positive USDT-per-token operator quote with up to 8 decimal places.');
+   return;
+  }
   setState(()=>_oraclePublishing=true);
   try{
-   final prepared=await auth.prepareOracleReporterAuthorization();
+   final prepared=await auth.prepareOracleOperatorQuote(tokenAddress,priceUsdt);
    if(!mounted)return;
    final feeSun=BigInt.parse(prepared['feeLimitSun'].toString());
    final feeTrx=feeSun/BigInt.from(1000000);
@@ -368,30 +370,32 @@ class _HomeScreenState extends State<HomeScreen>{
     context:context,
     builder:(dialogContext)=>AlertDialog(
      backgroundColor:VexaColors.deep,
-     title:const Text('Authorize existing wallet',style:TextStyle(color:Colors.white)),
+     title:const Text('Publish operator-configured quote',style:TextStyle(color:Colors.white)),
      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Oracle: ${prepared['oracleAddress']}',style:const TextStyle(color:Colors.white70,fontSize:11)),
-      Text('Reporter: ${prepared['signerAddress']}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+      Text('Token contract: $tokenAddress',style:const TextStyle(color:Colors.white70,fontSize:11)),
+      Text('Configured quote: $priceUsdt USDT per token',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+      const Text('Classification: OPERATOR_QUOTE (not verified market pricing)',style:TextStyle(color:Colors.orangeAccent,fontSize:11)),
       const SizedBox(height:8),
       Text('Maximum fee limit: $feeTrx TRX',style:const TextStyle(color:Colors.orangeAccent,fontWeight:FontWeight.w600)),
       const SizedBox(height:8),
-      const Text('This requires the connected existing wallet to be the oracle owner. It authorizes this same address as reporter. The wallet signs locally; no private key is sent to Render.',style:TextStyle(color:Colors.white70,fontSize:11)),
+      const Text('Your connected wallet signs locally. This publishes a quote record only; it does not create or transfer USDT.',style:TextStyle(color:Colors.white70,fontSize:11)),
      ]),
      actions:[
       TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
-      FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Authorize and pay fee')),
+      FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Sign and publish')),
      ],
     ),
    );
    if(approved!=true)return;
-   final result=await auth.signAndBroadcastOracleTransaction(prepared,methodName:'Authorize existing wallet as VexaWallet oracle reporter');
+   final result=await auth.signAndBroadcastOracleTransaction(prepared,methodName:'Publish operator-configured token quote');
    if(!mounted)return;
    final confirmed=result['confirmed']==true;
    setState((){
     _lastOracleTransactionHash=result['transactionHash']?.toString();
     _lastOracleTransactionConfirmed=confirmed;
-    _error=confirmed?'Existing wallet is authorized as oracle reporter.':'Reporter authorization submitted; confirmation is pending.';
+    _error=confirmed?'Operator quote publication confirmed on-chain.':'Operator quote transaction submitted; confirmation is pending.';
    });
+   if(confirmed)await _refresh();
   }catch(error){
    if(mounted)setState(()=>_error=error.toString().replaceFirst('Exception: ',''));
   }finally{
