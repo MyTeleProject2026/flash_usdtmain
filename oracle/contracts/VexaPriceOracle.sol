@@ -12,6 +12,7 @@ contract VexaPriceOracle {
         uint80 roundId;
         uint16 sourceCount;
         bytes32 sourceDigest;
+        uint8 classification; // 1 = independently corroborated market; 2 = operator quote
     }
 
     address public owner;
@@ -27,6 +28,8 @@ contract VexaPriceOracle {
     event ReporterUpdated(address indexed reporter, bool enabled);
     event PriceUpdated(address indexed token, uint80 indexed roundId, int256 answer,
         uint256 updatedAt, uint16 sourceCount, bytes32 sourceDigest);
+    event OperatorQuoteUpdated(address indexed token, uint80 indexed roundId, int256 answer,
+        uint256 updatedAt, bytes32 sourceDigest);
     event PriceInvalidated(address indexed token, uint80 indexed roundId);
     event PauseUpdated(bool paused);
     event OraclePolicyUpdated(uint256 maxPriceAge, uint16 minimumSources);
@@ -98,9 +101,43 @@ contract VexaPriceOracle {
             updatedAt: observedAt,
             roundId: nextRound,
             sourceCount: sourceCount,
-            sourceDigest: sourceDigest
+            sourceDigest: sourceDigest,
+            classification: 1
         });
         emit PriceUpdated(token, nextRound, int256(price), observedAt, sourceCount, sourceDigest);
+    }
+
+    /// @notice Publish an explicitly operator-configured quote, not a market observation.
+    /// @dev This method deliberately does not satisfy or bypass the market-source policy.
+    ///      Consumers must display classification=2 as an operator quote, never as
+    ///      independently verified market pricing or redeemable USDT.
+    function updateOperatorQuote(address token, uint256 price, uint256 observedAt,
+        bytes32 quoteDigest) external onlyReporter {
+        require(!paused, "VEXA: paused");
+        require(token != address(0), "VEXA: zero token");
+        require(price > 0 && price <= uint256(type(int256).max), "VEXA: invalid price");
+        require(observedAt <= block.timestamp, "VEXA: future quote");
+        require(block.timestamp - observedAt <= maxPriceAge, "VEXA: stale quote");
+        require(quoteDigest != bytes32(0), "VEXA: missing quote provenance");
+        require(token.code.length > 0, "VEXA: token has no code");
+
+        PriceData storage previous = prices[token];
+        require(observedAt > previous.updatedAt, "VEXA: quote not newer");
+        require(previous.roundId < type(uint80).max, "VEXA: round overflow");
+        uint80 nextRound = previous.roundId + 1;
+        prices[token] = PriceData({
+            answer: int256(price),
+            updatedAt: observedAt,
+            roundId: nextRound,
+            sourceCount: 0,
+            sourceDigest: quoteDigest,
+            classification: 2
+        });
+        emit OperatorQuoteUpdated(token, nextRound, int256(price), observedAt, quoteDigest);
+    }
+
+    function getPriceClassification(address token) external view returns (uint8) {
+        return prices[token].classification;
     }
 
     function invalidatePrice(address token) external onlyReporter {
