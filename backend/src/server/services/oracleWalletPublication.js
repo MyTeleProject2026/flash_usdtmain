@@ -240,3 +240,59 @@ export async function prepareWalletReporterAuthorization({ signerAddress }) {
     feeLimitSun: feeLimit
   };
 }
+
+/**
+ * Prepare an explicitly classified operator quote. This does not write to the
+ * verified-market price mapping and requires the connected authorized reporter.
+ */
+export async function prepareWalletOperatorQuote({ tokenAddress, signerAddress, priceUsdt }) {
+  const config = getNetworkConfig();
+  const chainId = String(config.chainId || "").trim().toLowerCase();
+  const isMainnet = /mainnet/i.test(String(config.networkKind || config.networkClass || config.network)) ||
+    String(config.network).toLowerCase() === "tron" || chainId === "728126428" || chainId === "0x2b6653dc";
+  if (!isMainnet) fail(403, "Operator quote publication is restricted to TRON Mainnet");
+  if (String(getNetworkEnvValue("TRON_ORACLE_WALLET_PUBLISHING_ENABLED", config.network, "false")).trim().toLowerCase() !== "true") {
+    fail(403, "Interactive oracle publication is disabled by Render configuration");
+  }
+  const web = getTronWeb(config.network);
+  if (!web.isAddress(tokenAddress) || !web.isAddress(signerAddress)) fail(400, "Valid token and signer addresses are required");
+  const parsed = Number(priceUsdt);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1e12 || !/^\d+(?:\.\d{1,8})?$/.test(String(priceUsdt).trim())) {
+    fail(400, "USDT-per-token quote must be a positive decimal with at most 8 decimal places");
+  }
+  const price = BigInt(Math.round(parsed * 1e8));
+  if (price <= 0n) fail(400, "Quote is below the supported precision");
+  const oracleAddress = String(getNetworkEnvValue("TRON_ORACLE_CONTRACT_ADDRESS", config.network, "")).trim();
+  if (!web.isAddress(oracleAddress)) fail(409, "TRON_ORACLE_CONTRACT_ADDRESS is not configured");
+  const code = await web.trx.getContract(oracleAddress);
+  if (!code?.bytecode || /^0x?0*$/.test(String(code.bytecode))) fail(409, "Configured oracle address has no deployed contract bytecode");
+  const oracleAbi = [
+    { constant: true, inputs: [{name:"reporter",type:"address"}], name:"reporters", outputs:[{name:"",type:"bool"}], stateMutability:"view", type:"function" }
+  ];
+  const oracle = await web.contract(oracleAbi, oracleAddress);
+  const authorized = await oracle.reporters(signerAddress).call();
+  if (!(authorized === true || String(authorized).toLowerCase() === "true")) fail(403, "Connected wallet is not an authorized Oracle reporter");
+  const tokenContract = await web.contract([{constant:true,inputs:[],name:"decimals",outputs:[{name:"",type:"uint8"}],stateMutability:"view",type:"function"}], tokenAddress);
+  const tokenDecimals = Number(await tokenContract.decimals().call());
+  if (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 30) fail(422, "Selected address is not a valid deployed TRC-20 token");
+  const observedAt = Math.floor(Date.now() / 1000);
+  const quoteDigest = web.sha3(web.utils.utf8ToHex(JSON.stringify({
+    type: "OPERATOR_QUOTE", tokenAddress: web.address.toHex(tokenAddress),
+    priceUsdt: String(priceUsdt).trim(), observedAt, signerAddress: web.address.toHex(signerAddress)
+  })));
+  const feeLimit = Number(getNetworkEnvValue("TRON_ORACLE_FEE_LIMIT", config.network, "100000000"));
+  if (!Number.isSafeInteger(feeLimit) || feeLimit <= 0 || feeLimit > 1_000_000_000) fail(409, "TRON_ORACLE_FEE_LIMIT is invalid");
+  const built = await web.transactionBuilder.triggerSmartContract(
+    oracleAddress, "updateOperatorQuote(address,uint256,uint256,bytes32)",
+    { feeLimit, callValue: 0, shouldPollResponse: false },
+    [{type:"address",value:tokenAddress},{type:"uint256",value:String(price)},{type:"uint256",value:String(observedAt)},{type:"bytes32",value:quoteDigest}],
+    signerAddress
+  );
+  if (!built?.result?.result || !built?.transaction?.txID || !built.transaction.raw_data || !built.transaction.raw_data_hex) {
+    fail(502, "TRON RPC did not return a complete unsigned operator-quote transaction");
+  }
+  return { transaction: built.transaction, action:"oracle-operator-quote", network:config.network,
+    chainId:config.chainId, signerAddress, oracleAddress, tokenAddress,
+    price:String(price), priceDecimals:8, observedAt, quoteDigest,
+    quoteType:"OPERATOR_QUOTE", feeLimitSun:feeLimit, signingMode:"existing-wallet-local-signature" };
+}
