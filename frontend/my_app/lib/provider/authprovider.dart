@@ -524,6 +524,15 @@ class authprovider with ChangeNotifier {
         body: {'tokenAddress': normalized});
   }
 
+  /// Prepare a separately classified operator quote for the selected contract.
+  Future<Map<String, dynamic>> prepareOracleOperatorQuote(String tokenAddress, String priceUsdt) async {
+    if (_token == null) throw Exception('Please sign in first.');
+    if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
+    if (tokenAddress.trim().isEmpty) throw const FormatException('A token contract address is required.');
+    return _request('POST', '/api/token/oracle/operator-quote/prepare',
+        body: {'tokenAddress': tokenAddress.trim(), 'priceUsdt': priceUsdt.trim()});
+  }
+
   Future<Map<String, dynamic>> prepareOracleReporterAuthorization() async {
     if (_token == null) throw Exception('Please sign in first.');
     if (_walletAddress == null) throw Exception('Connect your existing TRON wallet first.');
