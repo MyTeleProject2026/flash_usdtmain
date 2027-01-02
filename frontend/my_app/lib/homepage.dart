@@ -500,12 +500,15 @@ class _HomeScreenState extends State<HomeScreen>{
   final fallbackValuation=_token?['fallbackValuation'] is Map?Map<String,dynamic>.from(_token!['fallbackValuation'] as Map):null;
   final fallbackUsdValue=_token?['estimatedUsdValue'];
   final fallbackPriceUsdt=fallbackValuation?['tokenUsdtAssumption'];
+  final operatorQuote=_token?['operatorQuote'] is Map?Map<String,dynamic>.from(_token!['operatorQuote'] as Map):null;
+  final operatorQuoteValuation=_token?['operatorQuoteValuation'] is Map?Map<String,dynamic>.from(_token!['operatorQuoteValuation'] as Map):null;
+  final operatorEstimatedUsdValue=_token?['operatorEstimatedUsdValue'];
   final hasMarketPrice=marketPrice!=null||marketPriceUsdt!=null;
-  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null||fallbackValuation!=null;
+  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null||fallbackValuation!=null||operatorEstimatedUsdValue!=null;
   final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
-    :_formatUsd(usdValue??fallbackUsdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null||fallbackUsdValue!=null);
+    :_formatUsd(usdValue??fallbackUsdValue??operatorEstimatedUsdValue,balanceAvailable:_token?['balanceAvailable']==true,priceAvailable:marketPrice!=null||fallbackUsdValue!=null||operatorEstimatedUsdValue!=null);
   final configuredPrice=fallbackValuation?['configured']==true;
   final crossVerifiedPrice=priceVerificationLevel=='cross_verified';
   final reserveVerifiedPrice=priceVerificationLevel=='on_chain_reserve_verified';
@@ -738,18 +741,24 @@ class _HomeScreenState extends State<HomeScreen>{
                     Text('USDT value: $usdtValue',style:const TextStyle(color:Color(0xFFC2E5FF),fontSize:10)),
                   if(marketPrice==null&&marketPriceUsdt==null&&fallbackValuation?['estimatedUsdtValue']!=null)
                     Text('USDT estimate: ${fallbackValuation?['estimatedUsdtValue']}',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10)),
+                  if(operatorQuoteValuation?['estimatedUsdtValue']!=null)
+                    Text('Operator quote estimate: ${operatorQuoteValuation?['estimatedUsdtValue']}',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:10)),
+                  if(operatorQuoteValuation!=null)
+                    const Text('Valuation only · not a verified market price or redeemable USDT',style:TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                 ])),
                 Container(width: 1, height: 38, color: Colors.white24), const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
+                  Text(operatorQuote!=null ? 'ON-CHAIN OPERATOR QUOTE / TOKEN' : configuredPrice ? 'CONFIGURED PRICE / TOKEN' : 'MARKET PRICE / TOKEN', style: TextStyle(color: Color(0xFFC2E5FF), fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(marketPrice != null
                     ? _formatPrice(marketPrice)+' USD'
                     : marketPriceUsdt != null
                       ? _formatPrice(marketPriceUsdt)+' USDT'
-                      : fallbackPriceUsdt != null
-                        ? _formatPrice(fallbackPriceUsdt)+' USDT (estimate)'
-                        : (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable'),
+                      : operatorQuote?['priceUsdtPerToken'] != null
+                        ? _formatPrice(operatorQuote?['priceUsdtPerToken'])+' USDT (operator quote)'
+                        : fallbackPriceUsdt != null
+                          ? _formatPrice(fallbackPriceUsdt)+' USDT (estimate)'
+                          : (_token?['priceUnavailableReason'] == null ? 'Not configured' : 'Unavailable'),
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                   if(crossVerifiedPrice)
                     const Text('GeckoTerminal + DEX Screener + on-chain reserves',style:TextStyle(color:Color(0xFFC2E5FF),fontSize:9)),
@@ -831,19 +840,23 @@ if (_tokenBalances.isNotEmpty) ...[
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null)
                       Text('${_formatPrice(item['marketPriceUsd']??item['marketPriceUsdt'])} / token · ${item['marketPriceUsd']!=null?'USD':'USDT'} · ${item['priceVerificationLevel']??'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
-                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['fallbackValuation'] is Map)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote'] is Map)
+                      Text('${_formatPrice((item['operatorQuote'] as Map)['priceUsdtPerToken'])} USDT / token · on-chain operator quote',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote']==null&&item['fallbackValuation'] is Map)
                       Text('${_formatPrice((item['fallbackValuation'] as Map)['tokenUsdtAssumption'])} USDT / token · configured estimate',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null&&item['estimatedUsdValue']!=null)
                       Text('${_formatUsd(item['estimatedUsdValue'])} est. · configured',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
-                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['usdtValue']!=null)
+                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['operatorEstimatedUsdValue']!=null)
+                      Text('${_formatUsd(item['operatorEstimatedUsdValue'])} est. · operator quote, not market price',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
+                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['operatorEstimatedUsdValue']==null&&item['usdtValue']!=null)
                       Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['usdtValue']==null&&item['estimatedUsdtValue']!=null)
                       Text('${item['estimatedUsdtValue']} est. · configured',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                     if(item['usdValue']==null && item['usdtValue']==null && item['balanceAvailable']!=true && (item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null))
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
-                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['fallbackValuation']==null&&error==null)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote']==null&&item['fallbackValuation']==null&&error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                   ]),
                 ]),

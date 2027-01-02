@@ -353,6 +353,23 @@ export const getBalance=asyncHandler(async(req,res)=>{
   } catch(error) {
    console.warn("USDT reference valuation unavailable:",error.message);
   }
+  const operatorQuote=await readPublishedOperatorQuote({tronWeb,config,tokenAddress:contractAddress});
+  let operatorQuoteValuation=null;
+  if(operatorQuote && raw!=null && decimals!=null){
+   try{
+    const reference=await getUsdtUsdReference(config.network);
+    const estimate=calculateFallbackValuation({
+     rawBalance:raw,decimals,tokenUsdtAssumption:operatorQuote.priceUsdtPerToken,
+     usdtUsdPrice:reference.available?reference.priceUsd:null,
+     referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,marketQuote:true
+    });
+    operatorQuoteValuation=estimate?{
+     ...estimate,configured:false,source:"on-chain-operator-quote",
+     status:"operator-quote-estimate",classification:"operator_quote",
+     verifiedAsMarketPrice:false,redeemable:false,valuationOnly:true
+    }:null;
+   }catch(error){console.warn("Operator quote USD conversion unavailable:",error.message);}
+  }
   const balance=raw==null||decimals==null?null:formatUnits(raw,decimals);
  res.json({
   address,network:config.network,chainId:config.chainId,contractAddress,name:nv,symbol:sv,decimals,
@@ -367,7 +384,9 @@ export const getBalance=asyncHandler(async(req,res)=>{
   priceVerificationLevel:price.verificationLevel||"unavailable",
   priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  priceOracleAddress:price.oracleAddress||operatorQuote?.oracleAddress||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),fallbackValuation,estimatedUsdValue:fallbackValuation?.estimatedUsdValue||null,
+  operatorQuote,operatorQuoteValuation,operatorEstimatedUsdValue:operatorQuoteValuation?.estimatedUsdValue||null,
   usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT"
  });
 });
@@ -390,23 +409,33 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   usdVerificationLevel:price.usdVerificationLevel||null,
   independentSources:price.independentSources||[],poolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  oracleAddress:price.oracleAddress||null,
   oracleEligible:price.oracleEligible===true,isMarketQuote:price.priceUsd!=null||price.priceUsdt!=null});
 });
 
-const PUBLIC_ORACLE_ABI = [{
- constant: true,
- inputs: [{ name: "token", type: "address" }],
- name: "getPrice",
- outputs: [
-  { name: "answer", type: "int256" },
-  { name: "updatedAt", type: "uint256" },
-  { name: "sourceCount", type: "uint16" },
-  { name: "sourceDigest", type: "bytes32" },
-  { name: "stale", type: "bool" }
- ],
- stateMutability: "view",
- type: "function"
-}];
+const PUBLIC_ORACLE_ABI = [
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getPrice",
+  outputs: [
+   { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+   { name: "sourceCount", type: "uint16" }, { name: "sourceDigest", type: "bytes32" },
+   { name: "stale", type: "bool" }
+  ], stateMutability: "view", type: "function"
+ },
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getPriceClassification",
+  outputs: [{ name: "classification", type: "uint8" }],
+  stateMutability: "view", type: "function"
+ },
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getOperatorQuote",
+  outputs: [
+   { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+   { name: "roundId", type: "uint80" }, { name: "quoteDigest", type: "bytes32" },
+   { name: "stale", type: "bool" }
+  ], stateMutability: "view", type: "function"
+ }
+];
 
 const formatOracleUnits = raw => {
  const value = BigInt(String(raw));
@@ -449,6 +478,42 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
  }
  const oracle = await tronWeb.contract(PUBLIC_ORACLE_ABI, oracleAddress);
  const result = await oracle.getPrice(verifiedToken).call();
+ // New Oracle deployments expose an explicit classification and a physically
+ // separate operator-quote mapping. Older deployed contracts remain readable:
+ // their getPrice mapping is still the verified-market publication interface.
+ let priceClassification = 1;
+ let operatorQuote = null;
+ try {
+  const classification = await oracle.getPriceClassification(verifiedToken).call();
+  priceClassification = Number(classification);
+ } catch {
+  priceClassification = 1;
+ }
+ try {
+  const quote = await oracle.getOperatorQuote(verifiedToken).call();
+  const quoteRaw = String(quote?.answer ?? quote?.[0] ?? "0");
+  const quoteUpdatedAt = Number(String(quote?.updatedAt ?? quote?.[1] ?? "0"));
+  const quoteStaleRaw = quote?.stale ?? quote?.[4] ?? true;
+  const quoteStale = quoteStaleRaw === true || String(quoteStaleRaw).toLowerCase() === "true";
+  const quoteAnswer = BigInt(quoteRaw);
+  const now = Math.floor(Date.now() / 1000);
+  if (!quoteStale && quoteAnswer > 0n && Number.isSafeInteger(quoteUpdatedAt) &&
+      quoteUpdatedAt > 0 && quoteUpdatedAt <= now + 30 && now - quoteUpdatedAt <= 86400) {
+   operatorQuote = {
+    priceUsdtPerToken: formatOracleUnits(quoteRaw),
+    answerRaw: quoteAnswer.toString(),
+    updatedAt: quoteUpdatedAt,
+    roundId: Number(quote?.roundId ?? quote?.[2] ?? 0),
+    quoteDigest: String(quote?.quoteDigest ?? quote?.[3] ?? "0x"),
+    classification: "operator_quote",
+    verifiedAsMarketPrice: false,
+    redeemable: false,
+    valuationOnly: true
+   };
+  }
+ } catch {
+  // Legacy Oracle instances do not expose the separate operator quote getter.
+ }
  const answerRaw = String(result?.answer ?? result?.[0] ?? "0");
  const updatedAtRaw = String(result?.updatedAt ?? result?.[1] ?? "0");
  const sourceCount = Number(result?.sourceCount ?? result?.[2] ?? 0);
@@ -463,15 +528,57 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
   network: config.network, chainId: config.chainId,
   tokenAddress: verifiedToken, oracleAddress,
   quoteCurrency: "USDT", priceScale: 8,
-  priceUsdtPerToken: available ? formatOracleUnits(answerRaw) : null,
+  priceUsdtPerToken: available && priceClassification === 1 ? formatOracleUnits(answerRaw) : null,
   answerRaw: answer.toString(), updatedAt: Number.isSafeInteger(updatedAt) ? updatedAt : null,
-  sourceCount, sourceDigest, stale: !available,
-  oracleConfigured: true, oraclePriceAvailable: available,
+  sourceCount, sourceDigest, stale: !(available && priceClassification === 1),
+  classification: available && priceClassification === 1 ? "verified_market" : "unavailable",
+  verifiedAsMarketPrice: available && priceClassification === 1,
+  operatorQuote,
+  oracleConfigured: true, oraclePriceAvailable: available && priceClassification === 1,
   source: "VexaPriceOracle on-chain read",
   disclaimer: "Reporter-published market observation only. It does not prove backing, redemption, or guaranteed liquidity."
  });
 });
 
+
+/** Read the separately stored, explicitly non-market operator quote. */
+export async function readPublishedOperatorQuote({ tronWeb, config, tokenAddress }) {
+ try {
+  if (!tronWeb || !config || !isTronMainnetConfig(config.network, config) ||
+      !tronWeb.isAddress(tokenAddress)) return null;
+  const oracleAddress = String(getNetworkEnvValue(
+   "TRON_ORACLE_CONTRACT_ADDRESS", config.network,
+   process.env.TRON_ORACLE_CONTRACT_ADDRESS || ""
+  )).trim();
+  if (!tronWeb.isAddress(oracleAddress)) return null;
+  const deployed = await tronWeb.trx.getContract(oracleAddress);
+  if (!deployed?.bytecode || /^0x?0*$/.test(String(deployed.bytecode))) return null;
+  const oracle = await tronWeb.contract(PUBLIC_ORACLE_ABI, oracleAddress);
+  const result = await oracle.getOperatorQuote(tokenAddress).call();
+  const answerRaw = String(result?.answer ?? result?.[0] ?? "0");
+  const updatedAt = Number(String(result?.updatedAt ?? result?.[1] ?? "0"));
+  const staleRaw = result?.stale ?? result?.[4] ?? true;
+  const stale = staleRaw === true || String(staleRaw).toLowerCase() === "true";
+  const answer = BigInt(answerRaw);
+  const now = Math.floor(Date.now() / 1000);
+  const maxAge = Number(getNetworkEnvValue(
+   "TRON_ORACLE_MAX_PRICE_AGE_SECONDS", config.network,
+   process.env.TRON_ORACLE_MAX_PRICE_AGE_SECONDS || "900"
+  ));
+  if (stale || answer <= 0n || !Number.isSafeInteger(updatedAt) ||
+      updatedAt <= 0 || updatedAt > now + 30 || !Number.isInteger(maxAge) ||
+      maxAge < 60 || now - updatedAt > maxAge) return null;
+  return {
+   priceUsdtPerToken: formatOracleUnits(answerRaw), answerRaw: answer.toString(),
+   updatedAt: new Date(updatedAt * 1000).toISOString(),
+   oracleAddress,
+   roundId: Number(result?.roundId ?? result?.[2] ?? 0),
+   quoteDigest: String(result?.quoteDigest ?? result?.[3] ?? "0x"),
+   classification: "operator_quote", verifiedAsMarketPrice: false,
+   redeemable: false, valuationOnly: true
+  };
+ } catch { return null; }
+}
 
 /** Read only a fresh answer already published to the configured TRON oracle. */
 export async function readPublishedOraclePrice({ tronWeb, config, tokenAddress }) {
@@ -792,6 +899,25 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     } catch(error) {
      console.warn("USDT reference valuation unavailable for token registry:",error.message);
     }
+    const operatorQuote=await readPublishedOperatorQuote({tronWeb,config,tokenAddress:contractAddress});
+    let operatorQuoteValuation=null;
+    if(operatorQuote){
+     try{
+      const reference=await getUsdtUsdReference(config.network);
+      const estimate=calculateFallbackValuation({
+       rawBalance:balanceResult.raw,decimals,
+       tokenUsdtAssumption:operatorQuote.priceUsdtPerToken,
+       usdtUsdPrice:reference.available?reference.priceUsd:null,
+       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,
+       marketQuote:true
+      });
+      operatorQuoteValuation=estimate?{
+       ...estimate,configured:false,source:"on-chain-operator-quote",
+       status:"operator-quote-estimate",classification:"operator_quote",
+       verifiedAsMarketPrice:false,redeemable:false,valuationOnly:true
+      }:null;
+     }catch(error){console.warn("Operator quote USD conversion unavailable for token registry:",error.message);}
+    }
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
      decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
@@ -799,7 +925,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
      priceVerificationLevel:price.verificationLevel||"unavailable",
      priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
-     priceOracleAddress:price.oracleAddress||null,
+     priceOracleAddress:price.oracleAddress||operatorQuote?.oracleAddress||null,
+     operatorQuote,operatorQuoteValuation,
+     operatorEstimatedUsdValue:operatorQuoteValuation?.estimatedUsdValue||null,
      symbolMatchesCanonicalUsdt:String(symbol||"").trim().toUpperCase()==="USDT",
      isCanonicalUsdtContract:normalizeAddress(contractAddress)===normalizeAddress(CANONICAL_TRON_USDT),
      canonicalQuoteTokenAddress:CANONICAL_TRON_USDT,
