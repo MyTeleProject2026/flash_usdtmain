@@ -356,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final tokenAddress=_contract.text.trim();
   final priceUsdt=_tokenFallbackUsdt.text.trim();
   if(tokenAddress.isEmpty){setState(()=>_error='Select a token contract before configuring an operator quote.');return;}
-  if(!RegExp(r'^\\d+(?:\\.\\d{1,8})?$').hasMatch(priceUsdt)||(double.tryParse(priceUsdt)??0)<=0){
+  if(!RegExp(r'^\d+(?:\.\d{1,8})?$').hasMatch(priceUsdt)||(double.tryParse(priceUsdt)??0)<=0){
    setState(()=>_error='Enter a positive USDT-per-token operator quote with up to 8 decimal places.');
    return;
   }
