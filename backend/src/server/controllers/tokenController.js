@@ -384,6 +384,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   priceVerificationLevel:price.verificationLevel||"unavailable",
   priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  priceOracleAddress:price.oracleAddress||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),fallbackValuation,estimatedUsdValue:fallbackValuation?.estimatedUsdValue||null,
   operatorQuote,operatorQuoteValuation,operatorEstimatedUsdValue:operatorQuoteValuation?.estimatedUsdValue||null,
   usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT"
@@ -408,6 +409,7 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   usdVerificationLevel:price.usdVerificationLevel||null,
   independentSources:price.independentSources||[],poolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
+  oracleAddress:price.oracleAddress||null,
   oracleEligible:price.oracleEligible===true,isMarketQuote:price.priceUsd!=null||price.priceUsdt!=null});
 });
 
@@ -528,7 +530,7 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
   quoteCurrency: "USDT", priceScale: 8,
   priceUsdtPerToken: available && priceClassification === 1 ? formatOracleUnits(answerRaw) : null,
   answerRaw: answer.toString(), updatedAt: Number.isSafeInteger(updatedAt) ? updatedAt : null,
-  sourceCount, sourceDigest, stale: !available,
+  sourceCount, sourceDigest, stale: !(available && priceClassification === 1),
   classification: available && priceClassification === 1 ? "verified_market" : "unavailable",
   verifiedAsMarketPrice: available && priceClassification === 1,
   operatorQuote,
