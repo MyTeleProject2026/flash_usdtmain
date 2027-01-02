@@ -840,19 +840,23 @@ if (_tokenBalances.isNotEmpty) ...[
                     Text(balance??'Unavailable',style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w700)),
                     if(item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null)
                       Text('${_formatPrice(item['marketPriceUsd']??item['marketPriceUsdt'])} / token · ${item['marketPriceUsd']!=null?'USD':'USDT'} · ${item['priceVerificationLevel']??'market quote'}',style:const TextStyle(color:VexaColors.cyan,fontSize:9,fontWeight:FontWeight.w600)),
-                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['fallbackValuation'] is Map)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote'] is Map)
+                      Text('${_formatPrice((item['operatorQuote'] as Map)['priceUsdtPerToken'])} USDT / token · on-chain operator quote',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9,fontWeight:FontWeight.w600)),
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote']==null&&item['fallbackValuation'] is Map)
                       Text('${_formatPrice((item['fallbackValuation'] as Map)['tokenUsdtAssumption'])} USDT / token · configured estimate',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9,fontWeight:FontWeight.w600)),
                     if(item['usdValue']!=null)
                       Text('${_formatUsd(item['usdValue'])} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null&&item['estimatedUsdValue']!=null)
                       Text('${_formatUsd(item['estimatedUsdValue'])} est. · configured',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
-                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['usdtValue']!=null)
+                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['operatorEstimatedUsdValue']!=null)
+                      Text('${_formatUsd(item['operatorEstimatedUsdValue'])} est. · operator quote, not market price',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
+                    if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['operatorEstimatedUsdValue']==null&&item['usdtValue']!=null)
                       Text('${item['usdtValue']} est.',style:const TextStyle(color:VexaColors.muted,fontSize:9)),
                     if(item['usdValue']==null&&item['estimatedUsdValue']==null&&item['usdtValue']==null&&item['estimatedUsdtValue']!=null)
                       Text('${item['estimatedUsdtValue']} est. · configured',style:const TextStyle(color:Color(0xFFFFD28A),fontSize:9)),
                     if(item['usdValue']==null && item['usdtValue']==null && item['balanceAvailable']!=true && (item['marketPriceUsd']!=null||item['marketPriceUsdt']!=null))
                       const Text('Balance unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
-                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['fallbackValuation']==null&&error==null)
+                    if(item['marketPriceUsd']==null&&item['marketPriceUsdt']==null&&item['operatorQuote']==null&&item['fallbackValuation']==null&&error==null)
                       const Text('Price unavailable',style:TextStyle(color:Colors.orangeAccent,fontSize:9)),
                   ]),
                 ]),
