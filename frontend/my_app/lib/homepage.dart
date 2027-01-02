@@ -504,7 +504,7 @@ class _HomeScreenState extends State<HomeScreen>{
   final operatorQuoteValuation=_token?['operatorQuoteValuation'] is Map?Map<String,dynamic>.from(_token!['operatorQuoteValuation'] as Map):null;
   final operatorEstimatedUsdValue=_token?['operatorEstimatedUsdValue'];
   final hasMarketPrice=marketPrice!=null||marketPriceUsdt!=null;
-  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null||fallbackValuation!=null;
+  final hasAnyValuation=hasMarketPrice||fallbackUsdValue!=null||fallbackValuation!=null||operatorEstimatedUsdValue!=null;
   final priceVerificationLevel=_token?['priceVerificationLevel']?.toString();
   final estimatedUsdLabel=_token==null
     ?'Waiting for balance'
