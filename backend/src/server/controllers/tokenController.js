@@ -508,7 +508,7 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
   network: config.network, chainId: config.chainId,
   tokenAddress: verifiedToken, oracleAddress,
   quoteCurrency: "USDT", priceScale: 8,
-  priceUsdtPerToken: available ? formatOracleUnits(answerRaw) : null,
+  priceUsdtPerToken: available && priceClassification === 1 ? formatOracleUnits(answerRaw) : null,
   answerRaw: answer.toString(), updatedAt: Number.isSafeInteger(updatedAt) ? updatedAt : null,
   sourceCount, sourceDigest, stale: !available,
   classification: available && priceClassification === 1 ? "verified_market" : "unavailable",
