@@ -80,3 +80,53 @@ In multi-profile mode, network access requires the selected profile's `enabled: 
 Transaction preparation is controlled by the matching operation switch (`TRON_TRANSFER_ENABLED`, `TRON_TOKEN_WITHDRAW_ENABLED`, `TRON_TRX_TRANSFER_ENABLED`, `TRON_APPROVE_ENABLED`, `TRON_TRANSFER_FROM_ENABLED`, `TRON_MINT_ENABLED`, or `TRON_BURN_ENABLED`) for the selected profile. There is no mandatory global `TRON_WRITES_ENABLED` gate, and legacy balance-write switches do not gate these operations. An explicit network-specific Render switch takes precedence over a generic Render switch; generic Render switches take precedence over the profile JSON `permissions` fallback. In legacy single-network mode, `TRON_NETWORK_ENABLED=true` is still required. The connected wallet must still sign. Contract owner/minter roles, balances, allowances, network fees and contract method support remain authoritative.
 
 The authenticated API endpoints `GET /api/token/network`, `GET /api/token/capabilities`, and `GET /api/token/tokens` expose the active network, feature permissions and configured token registry without exposing provider credentials.
+
+
+## Integrate the separate MOCK-USDT project (Nile testnet only)
+
+The companion repository [MOCK-USDT](https://github.com/MyTeleProject2026/MOCK-USDT) contains a small OpenZeppelin ERC-20-compatible contract intended for TRON testing. Its current `MockUSDT.sol` has these properties:
+
+- Token name: `Tether USD`
+- Symbol: `USDT`
+- Decimals: `6`
+- Constructor mints the supplied initial amount to the deployer.
+- It does not currently implement an owner-only `mint` function or a redemption function. The README's claim about arbitrary minting is therefore not accurate for the checked-in Solidity source.
+- The contract source does not create a DEX pool, USDT backing, a price oracle, or a right to redeem real Tether.
+
+Because the name and symbol imitate genuine Tether, register this contract in VexaWallet only as an explicitly labelled **mock/test token on Nile**. Never register it as the canonical Mainnet USDT contract, never use the symbol alone to identify real USDT, and never assign it a 1:1 redeemable valuation.
+
+### Safe integration sequence
+
+1. Deploy the mock contract to TRON Nile using the companion repository's `tronbox.js` Nile network configuration. Do not deploy it to Mainnet.
+2. Record the deployed contract address from the successful deployment output and verify the contract page and transaction on Nile's TRONSCAN explorer.
+3. Add the deployed address to the Nile token registry below. Keep `priceSource` set to `none` and `priceEnabled` set to `false`; the wallet will still read its actual on-chain balance and support standard TRC-20 operations permitted by the selected network.
+4. Confirm the active VexaWallet network is the Nile profile before importing or transacting with the mock token. Never copy the Nile address into the Mainnet token registry.
+5. Test transfer and receipt verification using Nile test funds only. A successful testnet transfer is not a Mainnet transfer and does not create real USDT value.
+
+Example token registry entry (replace the placeholder only after a successful Nile deployment):
+
+```json
+[
+  {
+    "network": "nile",
+    "contractAddress": "YOUR_DEPLOYED_NILE_MOCK_USDT_ADDRESS",
+    "name": "Mock USDT (Nile test token)",
+    "symbol": "MOCK-USDT",
+    "decimals": 6,
+    "priceSource": "none",
+    "priceEnabled": false
+  }
+]
+```
+
+The display name and symbol above are wallet-side labels; the deployed contract itself still reports `Tether USD` and `USDT`. The wallet should make its mock/test status prominent so users do not confuse it with canonical Tether.
+
+### Companion repository issues to resolve before relying on its test script
+
+- `test.js` reads `FULL_NODE_DEVELOPMENT`, while the documented deployment target is Nile. Set the test RPC explicitly to Nile (or update the script to use a clearly named `FULL_NODE_NILE` variable) before testing a Nile deployment.
+- The script requires `TEST_PRIVATE_KEY` but also constructs `ownerWeb` from `OWNER_PRIVATE_KEY` without validating that it exists.
+- The script sends a transfer but does not wait for or assert a confirmed receipt, and it contains no assertions for decimals, total supply, balances, or transfer effects.
+- `sample-env` contains a dummy private-key-looking value. Do not use it as a credential. Keep real keys in a local ignored `.env` file or wallet signer; never commit them or put them in Render.
+- The migration's initial supply argument is expressed in raw six-decimal units. Keep that unit conversion explicit when changing the supply.
+
+The companion repository is a test-token source, not a source of DEX factory addresses or a VexaPriceOracle deployment. It must remain separate from the Mainnet Oracle publication and genuine USDT valuation pipeline.
