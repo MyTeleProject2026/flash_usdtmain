@@ -384,7 +384,7 @@ export const getBalance=asyncHandler(async(req,res)=>{
   priceVerificationLevel:price.verificationLevel||"unavailable",
   priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
   oraclePublished:price.oraclePublished===true,onChainVerified:price.onChainVerified===true,
-  priceOracleAddress:price.oracleAddress||null,
+  priceOracleAddress:price.oracleAddress||operatorQuote?.oracleAddress||null,
   usdValue:raw==null||decimals==null?null:formatUsdValue(raw,decimals,price.priceUsd),fallbackValuation,estimatedUsdValue:fallbackValuation?.estimatedUsdValue||null,
   operatorQuote,operatorQuoteValuation,operatorEstimatedUsdValue:operatorQuoteValuation?.estimatedUsdValue||null,
   usdtValue:raw==null||decimals==null||price.priceUsdt==null?null:formatUsdValue(raw,decimals,price.priceUsdt).replace("$","")+" USDT"
@@ -571,6 +571,7 @@ export async function readPublishedOperatorQuote({ tronWeb, config, tokenAddress
   return {
    priceUsdtPerToken: formatOracleUnits(answerRaw), answerRaw: answer.toString(),
    updatedAt: new Date(updatedAt * 1000).toISOString(),
+   oracleAddress,
    roundId: Number(result?.roundId ?? result?.[2] ?? 0),
    quoteDigest: String(result?.quoteDigest ?? result?.[3] ?? "0x"),
    classification: "operator_quote", verifiedAsMarketPrice: false,
