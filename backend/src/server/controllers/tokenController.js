@@ -393,20 +393,29 @@ export const getPublicMarketPrice=asyncHandler(async(req,res)=>{
   oracleEligible:price.oracleEligible===true,isMarketQuote:price.priceUsd!=null||price.priceUsdt!=null});
 });
 
-const PUBLIC_ORACLE_ABI = [{
- constant: true,
- inputs: [{ name: "token", type: "address" }],
- name: "getPrice",
- outputs: [
-  { name: "answer", type: "int256" },
-  { name: "updatedAt", type: "uint256" },
-  { name: "sourceCount", type: "uint16" },
-  { name: "sourceDigest", type: "bytes32" },
-  { name: "stale", type: "bool" }
- ],
- stateMutability: "view",
- type: "function"
-}];
+const PUBLIC_ORACLE_ABI = [
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getPrice",
+  outputs: [
+   { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+   { name: "sourceCount", type: "uint16" }, { name: "sourceDigest", type: "bytes32" },
+   { name: "stale", type: "bool" }
+  ], stateMutability: "view", type: "function"
+ },
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getPriceClassification",
+  outputs: [{ name: "classification", type: "uint8" }],
+  stateMutability: "view", type: "function"
+ },
+ {
+  constant: true, inputs: [{ name: "token", type: "address" }], name: "getOperatorQuote",
+  outputs: [
+   { name: "answer", type: "int256" }, { name: "updatedAt", type: "uint256" },
+   { name: "roundId", type: "uint80" }, { name: "quoteDigest", type: "bytes32" },
+   { name: "stale", type: "bool" }
+  ], stateMutability: "view", type: "function"
+ }
+];
 
 const formatOracleUnits = raw => {
  const value = BigInt(String(raw));
@@ -449,6 +458,42 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
  }
  const oracle = await tronWeb.contract(PUBLIC_ORACLE_ABI, oracleAddress);
  const result = await oracle.getPrice(verifiedToken).call();
+ // New Oracle deployments expose an explicit classification and a physically
+ // separate operator-quote mapping. Older deployed contracts remain readable:
+ // their getPrice mapping is still the verified-market publication interface.
+ let priceClassification = 1;
+ let operatorQuote = null;
+ try {
+  const classification = await oracle.getPriceClassification(verifiedToken).call();
+  priceClassification = Number(classification);
+ } catch {
+  priceClassification = 1;
+ }
+ try {
+  const quote = await oracle.getOperatorQuote(verifiedToken).call();
+  const quoteRaw = String(quote?.answer ?? quote?.[0] ?? "0");
+  const quoteUpdatedAt = Number(String(quote?.updatedAt ?? quote?.[1] ?? "0"));
+  const quoteStaleRaw = quote?.stale ?? quote?.[4] ?? true;
+  const quoteStale = quoteStaleRaw === true || String(quoteStaleRaw).toLowerCase() === "true";
+  const quoteAnswer = BigInt(quoteRaw);
+  const now = Math.floor(Date.now() / 1000);
+  if (!quoteStale && quoteAnswer > 0n && Number.isSafeInteger(quoteUpdatedAt) &&
+      quoteUpdatedAt > 0 && quoteUpdatedAt <= now + 30 && now - quoteUpdatedAt <= 86400) {
+   operatorQuote = {
+    priceUsdtPerToken: formatOracleUnits(quoteRaw),
+    answerRaw: quoteAnswer.toString(),
+    updatedAt: quoteUpdatedAt,
+    roundId: Number(quote?.roundId ?? quote?.[2] ?? 0),
+    quoteDigest: String(quote?.quoteDigest ?? quote?.[3] ?? "0x"),
+    classification: "operator_quote",
+    verifiedAsMarketPrice: false,
+    redeemable: false,
+    valuationOnly: true
+   };
+  }
+ } catch {
+  // Legacy Oracle instances do not expose the separate operator quote getter.
+ }
  const answerRaw = String(result?.answer ?? result?.[0] ?? "0");
  const updatedAtRaw = String(result?.updatedAt ?? result?.[1] ?? "0");
  const sourceCount = Number(result?.sourceCount ?? result?.[2] ?? 0);
@@ -466,7 +511,10 @@ export const getPublicOraclePrice = asyncHandler(async (req, res) => {
   priceUsdtPerToken: available ? formatOracleUnits(answerRaw) : null,
   answerRaw: answer.toString(), updatedAt: Number.isSafeInteger(updatedAt) ? updatedAt : null,
   sourceCount, sourceDigest, stale: !available,
-  oracleConfigured: true, oraclePriceAvailable: available,
+  classification: available && priceClassification === 1 ? "verified_market" : "unavailable",
+  verifiedAsMarketPrice: available && priceClassification === 1,
+  operatorQuote,
+  oracleConfigured: true, oraclePriceAvailable: available && priceClassification === 1,
   source: "VexaPriceOracle on-chain read",
   disclaimer: "Reporter-published market observation only. It does not prove backing, redemption, or guaranteed liquidity."
  });
