@@ -899,6 +899,25 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
     } catch(error) {
      console.warn("USDT reference valuation unavailable for token registry:",error.message);
     }
+    const operatorQuote=await readPublishedOperatorQuote({tronWeb,config,tokenAddress:contractAddress});
+    let operatorQuoteValuation=null;
+    if(operatorQuote){
+     try{
+      const reference=await getUsdtUsdReference(config.network);
+      const estimate=calculateFallbackValuation({
+       rawBalance:balanceResult.raw,decimals,
+       tokenUsdtAssumption:operatorQuote.priceUsdtPerToken,
+       usdtUsdPrice:reference.available?reference.priceUsd:null,
+       referenceSource:reference.source,referenceUpdatedAt:reference.updatedAt,
+       marketQuote:true
+      });
+      operatorQuoteValuation=estimate?{
+       ...estimate,configured:false,source:"on-chain-operator-quote",
+       status:"operator-quote-estimate",classification:"operator_quote",
+       verifiedAsMarketPrice:false,redeemable:false,valuationOnly:true
+      }:null;
+     }catch(error){console.warn("Operator quote USD conversion unavailable for token registry:",error.message);}
+    }
     return {
      contractAddress,name,symbol,decimals,configuredDecimals:tokenConfig?.decimals??null,
      decimalsMatch:!mismatch,priceSource:price.source,marketPriceUsd:price.priceUsd,marketPriceUsdt:price.priceUsdt||null,
@@ -906,7 +925,9 @@ export const getTokenRegistry=asyncHandler(async(req,res)=>{
      priceUpdatedAt:price.updatedAt,priceUnavailableReason:price.unavailableReason||null,
      priceVerificationLevel:price.verificationLevel||"unavailable",
      priceIndependentSources:price.independentSources||[],pricePoolAddress:price.poolAddress||null,
-     priceOracleAddress:price.oracleAddress||null,
+     priceOracleAddress:price.oracleAddress||operatorQuote?.oracleAddress||null,
+     operatorQuote,operatorQuoteValuation,
+     operatorEstimatedUsdValue:operatorQuoteValuation?.estimatedUsdValue||null,
      symbolMatchesCanonicalUsdt:String(symbol||"").trim().toUpperCase()==="USDT",
      isCanonicalUsdtContract:normalizeAddress(contractAddress)===normalizeAddress(CANONICAL_TRON_USDT),
      canonicalQuoteTokenAddress:CANONICAL_TRON_USDT,
