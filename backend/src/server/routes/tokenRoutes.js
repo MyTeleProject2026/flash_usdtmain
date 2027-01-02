@@ -1,5 +1,5 @@
 import express from "express";
-import { prepareWalletOracleUpdate, prepareWalletReporterAuthorizationUpdate } from "../controllers/oracleWalletController.js";
+import { prepareWalletOracleUpdate, prepareWalletReporterAuthorizationUpdate, prepareWalletOperatorQuoteUpdate } from "../controllers/oracleWalletController.js";
 import { requestOraclePublication, getOraclePublicationRequest } from "../controllers/oraclePublicationRequestController.js";
 import { getOracleTokenStatus } from "../controllers/oracleStatusController.js";
 import auth from "../middleware/auth.js";
@@ -11,6 +11,7 @@ router.get("/oracle/status/:tokenAddress",getOracleTokenStatus);
 router.get("/oracle/markets/discover/:contractAddress",getPublicMarketPools);
 router.get("/oracle/publication-requests/:tokenAddress",getOraclePublicationRequest);
 router.post("/oracle/publish/prepare",auth,prepareWalletOracleUpdate);
+router.post("/oracle/operator-quote/prepare",auth,prepareWalletOperatorQuoteUpdate);
 router.post("/oracle/reporter/authorize/prepare",auth,prepareWalletReporterAuthorizationUpdate);
 router.get("/network",auth,getNetwork);
 router.get("/capabilities",auth,getWalletCapabilities);
